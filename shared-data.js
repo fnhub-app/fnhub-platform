@@ -6236,29 +6236,56 @@ function _sowItemSuggestions(category){
       sows.forEach(function(sw){ var items=(sw&&sw.items)||[]; items.forEach(function(it){ if(it&&it.category===category&&it.description) push(it.description); }); });
     });
   }catch(e){}
-  return out.slice(0, 14);
+  return out.slice(0, 60);
 }
-// Render the tap-to-fill suggestion chips under a work-item row's description,
-// keyed off that row's selected category. Re-run on add and on category change.
+// The current "search segment" of a work-item description = the text after the
+// last comma, so a description can list several work items ("a, b, c") and the
+// chips filter/restart for whichever one the user is typing now.
+function _sowDescSegment(value){
+  var v = String(value==null?'':value);
+  var li = v.lastIndexOf(',');
+  return (li===-1 ? v : v.slice(li+1)).trim();
+}
+// Render the type-or-tap suggestion chips under a work-item row's description.
+// Filters the category's suggestions by the current segment (typeahead); a
+// comma starts a fresh search for the next item. Re-run on add, on category
+// change, and on every keystroke in the description.
 function _sowRenderItemSuggestions(idx){
   var mount=document.querySelector('[data-sow-sugg="'+idx+'"]'); if(!mount) return;
   var row=document.getElementById('sow_item_'+idx); if(!row){ mount.style.display='none'; return; }
   var catSel=row.querySelector('[data-sow="category"]');
+  var descInp=row.querySelector('[data-sow="description"]');
   var cat=catSel?catSel.value:'';
-  var sugg=_sowItemSuggestions(cat);
-  if(!cat||!sugg.length){ mount.innerHTML=''; mount.style.display='none'; return; }
+  var all=_sowItemSuggestions(cat);
+  if(!cat||!all.length){ mount.innerHTML=''; mount.style.display='none'; return; }
+  // Typeahead filter on the current segment: exact match hidden (already filled),
+  // prefix matches first, then substring matches. Empty segment = show all.
+  var seg=_sowDescSegment(descInp?descInp.value:'').toLowerCase();
+  var list=all;
+  if(seg){
+    var starts=[], contains=[];
+    all.forEach(function(s){ var l=s.toLowerCase(); if(l===seg) return; if(l.indexOf(seg)===0) starts.push(s); else if(l.indexOf(seg)>-1) contains.push(s); });
+    list=starts.concat(contains);
+  }
+  list=list.slice(0,14);
+  if(!list.length){ mount.innerHTML=''; mount.style.display='none'; return; }
   var esc=function(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
-  var chips=sugg.map(function(s){
+  var chips=list.map(function(s){
     return '<button type="button" data-sugg-val="'+esc(s)+'" title="Use this description" style="background:var(--surface);border:1px solid var(--border);color:var(--accent-ink,var(--text));border-radius:999px;padding:3px 10px;font-size:11px;line-height:1.5;cursor:pointer;white-space:nowrap;">'+esc(s)+'</button>';
   }).join('');
   mount.innerHTML='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">'
-    +'<span style="font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);">Tap to fill</span>'
+    +'<span style="font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);">Type or tap</span>'
     +chips+'</div>';
   mount.style.display='';
   Array.prototype.slice.call(mount.querySelectorAll('[data-sugg-val]')).forEach(function(btn){
     btn.addEventListener('click',function(){
-      var desc=row.querySelector('[data-sow="description"]');
-      if(desc){ desc.value=btn.getAttribute('data-sugg-val'); try{ desc.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){} desc.focus(); }
+      if(!descInp) return;
+      // Fill the CURRENT segment (after the last comma), keeping earlier items.
+      var v=String(descInp.value||''), li=v.lastIndexOf(','), chip=btn.getAttribute('data-sugg-val');
+      descInp.value=(li===-1) ? chip : (v.slice(0,li+1).replace(/\s+$/,'')+' '+chip);
+      try{ descInp.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){}   // also re-renders via the input listener
+      descInp.focus();
+      _sowRenderItemSuggestions(idx);
     });
   });
 }
@@ -6287,6 +6314,8 @@ function addSowItem(data){
   });
   var _catSel=div.querySelector('[data-sow="category"]');
   if(_catSel) _catSel.addEventListener('change',function(){ _sowRenderItemSuggestions(idx); });
+  var _descInp=div.querySelector('[data-sow="description"]');
+  if(_descInp) _descInp.addEventListener('input',function(){ _sowRenderItemSuggestions(idx); });
   _sowRenderItemSuggestions(idx);
   recalcSowTotal();
 }
