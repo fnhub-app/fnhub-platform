@@ -6213,25 +6213,81 @@ function _updateRbaAllocSummary(totalCost, eligiblePools, budgetData) {
     statusBadge.textContent='Pending Approval'; statusBadge.style.background='var(--bg)'; statusBadge.style.color='var(--muted)';
   }
 }
+// Suggested work descriptions for a work-item category, Alexa-chip style:
+// the curated maintenance catalog (mrq-tree.js) FIRST, then any descriptions
+// staff have actually typed on past work orders for the same category (from
+// _sowCache), deduped case-insensitively. Returns [] when no category is set.
+function _sowItemSuggestions(category){
+  if(!category) return [];
+  var out=[], seen={};
+  var push=function(s){ s=(s==null?'':String(s)).trim(); if(!s) return; var k=s.toLowerCase(); if(seen[k]) return; seen[k]=1; out.push(s); };
+  // 1) Curated catalog — the single source shared with the Renovation
+  //    Questionnaire and the tenant portal (window.MRQ_TREE.TRADES).
+  try{
+    var trades=(window.MRQ_TREE&&window.MRQ_TREE.TRADES)||[];
+    trades.forEach(function(t){ if(t&&t.cat===category&&t.components){ t.components.forEach(function(c){ (c&&c.issues||[]).forEach(function(iss){ push(iss); }); }); } });
+  }catch(e){}
+  // 2) Historical descriptions from saved work orders for this category.
+  try{
+    var cache=window._sowCache||{};
+    Object.keys(cache).forEach(function(uid){
+      var wrap=cache[uid];
+      var sows=(wrap&&Array.isArray(wrap.sows))?wrap.sows:(wrap?[wrap]:[]);   // tolerate the {sows:[]} wrapper and the legacy bare-sow shape
+      sows.forEach(function(sw){ var items=(sw&&sw.items)||[]; items.forEach(function(it){ if(it&&it.category===category&&it.description) push(it.description); }); });
+    });
+  }catch(e){}
+  return out.slice(0, 14);
+}
+// Render the tap-to-fill suggestion chips under a work-item row's description,
+// keyed off that row's selected category. Re-run on add and on category change.
+function _sowRenderItemSuggestions(idx){
+  var mount=document.querySelector('[data-sow-sugg="'+idx+'"]'); if(!mount) return;
+  var row=document.getElementById('sow_item_'+idx); if(!row){ mount.style.display='none'; return; }
+  var catSel=row.querySelector('[data-sow="category"]');
+  var cat=catSel?catSel.value:'';
+  var sugg=_sowItemSuggestions(cat);
+  if(!cat||!sugg.length){ mount.innerHTML=''; mount.style.display='none'; return; }
+  var esc=function(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
+  var chips=sugg.map(function(s){
+    return '<button type="button" data-sugg-val="'+esc(s)+'" title="Use this description" style="background:var(--surface);border:1px solid var(--border);color:var(--accent-ink,var(--text));border-radius:999px;padding:3px 10px;font-size:11px;line-height:1.5;cursor:pointer;white-space:nowrap;">'+esc(s)+'</button>';
+  }).join('');
+  mount.innerHTML='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">'
+    +'<span style="font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);">Tap to fill</span>'
+    +chips+'</div>';
+  mount.style.display='';
+  Array.prototype.slice.call(mount.querySelectorAll('[data-sugg-val]')).forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var desc=row.querySelector('[data-sow="description"]');
+      if(desc){ desc.value=btn.getAttribute('data-sugg-val'); try{ desc.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){} desc.focus(); }
+    });
+  });
+}
 function addSowItem(data){
   var cont=document.getElementById('sow_items');if(!cont)return;
   var idx=_sowItemIdx++;
   var catOpts=SOW_CATEGORIES.map(function(cat){return '<option value="'+cat+'"'+(data&&data.category===cat?' selected':'')+'>'+cat+'</option>';}).join('');
   var div=document.createElement('div');div.id='sow_item_'+idx;
-  div.style.cssText='display:grid;grid-template-columns:160px 1fr 110px auto;gap:8px;align-items:start;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;';
-  div.innerHTML='<select data-sow="category" style="font-size:12px;padding:6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);"><option value="">Category</option>'+catOpts+'</select>'
+  div.style.cssText='background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;';
+  div.innerHTML='<div style="display:grid;grid-template-columns:160px 1fr 110px auto;gap:8px;align-items:start;">'
+    +'<select data-sow="category" style="font-size:12px;padding:6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);"><option value="">Category</option>'+catOpts+'</select>'
     +'<input data-sow="description" type="text" placeholder="Describe the work required…" value="'+(data&&data.description?data.description.replace(/"/g,'&quot;'):'')+'" style="font-size:12px;padding:6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);"/>'
     +'<input data-sow="cost" type="number" placeholder="Est. $" min="0" step="100" value="'+(data&&data.cost?parseFloat((data.cost||'').replace(/[^0-9.]/g,''))||'':'')+'" style="font-size:12px;padding:6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);" oninput="recalcSowTotal()" title="Estimated cost"/>'
     // Quote is captured via the RFQ / contracting flow, not on this form. Keep
     // any existing value in a hidden field so editing + re-saving an old SOW
     // does not wipe a previously entered quote.
     +'<input data-sow="quote" type="hidden" value="'+(data&&data.quote?parseFloat((data.quote||'').replace(/[^0-9.]/g,''))||'':'')+'"/>'
-    +'<button type="button" data-sow-del="'+idx+'" style="background:none;border:1px solid var(--danger-border);color:var(--danger);border-radius:6px;padding:6px 8px;cursor:pointer;font-size:12px;">✕</button>';
+    +'<button type="button" data-sow-del="'+idx+'" style="background:none;border:1px solid var(--danger-border);color:var(--danger);border-radius:6px;padding:6px 8px;cursor:pointer;font-size:12px;">✕</button>'
+    +'</div>'
+    // Alexa-style suggestion chips (per the selected category + past work orders).
+    +'<div data-sow-sugg="'+idx+'" style="display:none;margin-top:8px;"></div>';
   cont.appendChild(div);
   div.querySelector('[data-sow-del]').addEventListener('click',function(){
     var el=document.getElementById('sow_item_'+idx);if(el)el.remove();
     recalcSowTotal();
   });
+  var _catSel=div.querySelector('[data-sow="category"]');
+  if(_catSel) _catSel.addEventListener('change',function(){ _sowRenderItemSuggestions(idx); });
+  _sowRenderItemSuggestions(idx);
   recalcSowTotal();
 }
 function cancelCtAction() {
