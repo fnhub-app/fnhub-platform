@@ -29,7 +29,7 @@ const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const STORAGE_BUCKET       = Deno.env.get("STORAGE_BUCKET") || "housing-files";
 const MAX_B64_LEN          = 14000000;              // ~10 MB raw
 const MAX_NOTE_LEN         = 4000;
-const ALLOWED_KINDS        = ["photo", "invoice", "note", "progress", "wsib", "insurance", "add_person", "completion"];
+const ALLOWED_KINDS        = ["photo", "invoice", "note", "progress", "wsib", "insurance", "add_person", "completion", "set_invoice_access", "owner_add_person", "owner_remove_person"];
 // Compliance proofs file to the CONTRACTOR record (not a unit), under the same
 // contractors/<id>/<bucket>/ path the Contractor card reads back.
 const COMPLIANCE_KINDS     = ["wsib", "insurance"];
@@ -51,6 +51,38 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
 function safeName(s: unknown): string {
   const n = String(s == null ? "" : s).replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 120);
   return n || "file";
+}
+
+// Identity keys for matching a teammate (set_invoice_access): phone last-10
+// (national number) or lowercased email. Mirrors contractor-claim's helpers.
+function phoneKey(v: unknown): string {
+  const d = String(v ?? "").replace(/[^\d]/g, "");
+  return d.length > 10 ? d.slice(-10) : d;
+}
+function emailKey(v: unknown): string {
+  return String(v ?? "").trim().toLowerCase();
+}
+// Normalize a North American number to E.164 for storage (people[]/invite).
+// Best-effort: 10 digits -> +1XXXXXXXXXX; 11 starting with 1 -> +1...; else
+// returns "" (caller treats a blank phone as "no phone").
+function toE164(v: unknown): string {
+  const d = String(v ?? "").replace(/[^\d]/g, "");
+  if (d.length === 10) return "+1" + d;
+  if (d.length === 11 && d[0] === "1") return "+" + d;
+  if (d.length > 11) return "+" + d;
+  return "";
+}
+// Owner-facing crew list the portal renders (keyed for toggle/remove).
+// deno-lint-ignore no-explicit-any
+function buildTeam(people: Array<Record<string, unknown>>): Array<Record<string, any>> {
+  return people
+    .filter((p) => p && (phoneKey(p.phone) || emailKey(p.email)))
+    .map((p) => ({
+      name:           String(p.name || ""),
+      key:            phoneKey(p.phone) || emailKey(p.email),
+      isOwner:        p.isOwner === true,
+      canSeeInvoices: p.isOwner === true || p.canSeeInvoices === true,
+    }));
 }
 
 function isAllowedType(ct: string): boolean {
@@ -223,6 +255,11 @@ serve(async (req: Request) => {
   const personPhone   = String(body.personPhone ?? "").trim().slice(0, 40);
   const personRole    = String(body.personRole ?? "").trim().slice(0, 80);
   const personEmail   = String(body.personEmail ?? "").trim().slice(0, 160);
+  // "set_invoice_access" fields: the account owner toggling a teammate's
+  // invoice visibility in the portal. targetKey = the teammate's phone last-10
+  // or email; allow = grant/revoke.
+  const targetKey     = String(body.targetKey ?? "").trim().slice(0, 160);
+  const allowAccess   = body.allow === true || String(body.allow ?? "") === "true";
 
   // WSIB / insurance are account-level compliance proofs: they file to the
   // contractor record and (as of the global-compliance change) are uploaded from
@@ -231,8 +268,11 @@ serve(async (req: Request) => {
   // that DOES carry a work order still works through the main path below.)
   const isCompliance = COMPLIANCE_KINDS.indexOf(kind) !== -1;
 
-  // add_person is account-level (no work order), so it does not require unitId.
-  if (kind !== "add_person" && !isCompliance && (!unitId || !projectNumber)) return jsonResponse({ error: "Missing unitId / projectNumber" }, 400);
+  // add_person, set_invoice_access and the owner crew-management kinds are
+  // account-level (no work order), so they do not require unitId/projectNumber.
+  const ACCOUNT_LEVEL_KINDS = ["add_person", "set_invoice_access", "owner_add_person", "owner_remove_person"];
+  const isAccountLevel = ACCOUNT_LEVEL_KINDS.indexOf(kind) !== -1;
+  if (!isAccountLevel && !isCompliance && (!unitId || !projectNumber)) return jsonResponse({ error: "Missing unitId / projectNumber" }, 400);
   if (ALLOWED_KINDS.indexOf(kind) === -1) return jsonResponse({ error: "Invalid kind" }, 400);
   if (kind === "invoice" && !(amount > 0)) return jsonResponse({ error: "Invoice amount must be greater than zero" }, 400);
   if (kind === "note") {
@@ -246,6 +286,20 @@ serve(async (req: Request) => {
     if (!personName || (!personPhone && !personEmail)) return jsonResponse({ error: "A name and a mobile number or email are required" }, 400);
     if (personPhone && personPhone.replace(/[^0-9]/g, "").length < 10) return jsonResponse({ error: "Enter a valid mobile number" }, 400);
     if (personEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(personEmail)) return jsonResponse({ error: "Enter a valid email address" }, 400);
+  } else if (kind === "set_invoice_access") {
+    // Owner-only toggle; owner verified against the contractor record below.
+    if (!targetKey) return jsonResponse({ error: "Missing target teammate" }, 400);
+  } else if (kind === "owner_add_person") {
+    // Owner adds a crew member directly (name + mobile and/or email).
+    if (!personName || (!personPhone && !personEmail)) return jsonResponse({ error: "A name and a mobile number or email are required" }, 400);
+    if (personPhone && personPhone.replace(/[^0-9]/g, "").length < 10) return jsonResponse({ error: "Enter a valid mobile number" }, 400);
+    if (personEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(personEmail)) return jsonResponse({ error: "Enter a valid email address" }, 400);
+  } else if (kind === "owner_remove_person") {
+    if (!targetKey) return jsonResponse({ error: "Missing target teammate" }, 400);
+  } else if (kind === "completion") {
+    // No file, no extra fields -- the contractor signalling the job is done.
+    // (Handled below; it must NOT fall into the file-validation branch, which
+    // would wrongly reject it for having no image/PDF.)
   } else {
     if (!isAllowedType(contentType)) return jsonResponse({ error: "Only images and PDFs are allowed" }, 415);
     // Strip a data: URI prefix if the client left one on.
@@ -296,6 +350,130 @@ serve(async (req: Request) => {
     } catch (_e) { /* non-fatal: the request row above is the authoritative record */ }
     await notifyStaffOfSubmission(admin, { kind: "add_person", contractorId, address: "", amount: null });
     return jsonResponse({ ok: true, kind: "add_person" });
+  }
+
+  // set_invoice_access: the account OWNER grants/revokes a teammate's invoice
+  // visibility in the portal. Owner is set by staff on the Contractor card
+  // (people[].isOwner); the grant is people[].canSeeInvoices. Both ride the
+  // housing_contractors `data` jsonb (no migration). Caller must be the owner.
+  if (kind === "set_invoice_access") {
+    const nowIso = new Date().toISOString();
+    const { data: ctRows } = await admin
+      .from("housing_contractors").select("id, data").eq("id", contractorId).limit(1);
+    const ct = ctRows && (ctRows[0] as Record<string, unknown> | undefined);
+    if (!ct) return jsonResponse({ error: "Contractor not found" }, 404);
+    const ctData = (ct.data && typeof ct.data === "object") ? ct.data as Record<string, unknown> : {};
+    const people = Array.isArray(ctData.people) ? ctData.people as Array<Record<string, unknown>> : [];
+    const cpKey = phoneKey(user.phone);
+    const ceKey = emailKey(user.email);
+    const meEntry = people.find((p) => p && ((cpKey && phoneKey(p.phone) === cpKey) || (ceKey && emailKey(p.email) === ceKey)));
+    if (!meEntry || meEntry.isOwner !== true) {
+      return jsonResponse({ error: "Only the account owner can change invoice access" }, 403);
+    }
+    const target = people.find((p) => p && (phoneKey(p.phone) === targetKey || emailKey(p.email) === targetKey));
+    if (!target) return jsonResponse({ error: "Teammate not found" }, 404);
+    if (target.isOwner === true) return jsonResponse({ error: "The owner always has invoice access" }, 400);
+    target.canSeeInvoices = allowAccess;
+    const { error: upErr } = await admin.from("housing_contractors").update({ data: ctData }).eq("id", contractorId);
+    if (upErr) return jsonResponse({ error: "Could not update invoice access" }, 500);
+    try {
+      await admin.from("housing_audit_log").insert({
+        entity_type: "contractor", entity_id: contractorId, action: "contractor_invoice_access_changed",
+        detail: JSON.stringify({
+          target: String(target.name || targetKey), allow: allowAccess,
+          source: "contractor_portal", actor_name: user.phone || user.email || contractorId,
+        }),
+        actor: user.phone || user.email || user.id, created_at: nowIso,
+      });
+    } catch (_e) { /* non-fatal: the data write above is authoritative */ }
+    return jsonResponse({ ok: true, kind: "set_invoice_access", team: buildTeam(people) });
+  }
+
+  // owner_add_person / owner_remove_person: the account OWNER self-manages crew
+  // portal access (no staff approval). Owner is set by staff on the Contractor
+  // card (people[].isOwner) and auto-assigned to the first key contact when the
+  // business is created. Both re-verify the caller is the owner server-side.
+  if (kind === "owner_add_person" || kind === "owner_remove_person") {
+    const nowIso = new Date().toISOString();
+    const { data: ctRows } = await admin
+      .from("housing_contractors").select("id, data").eq("id", contractorId).limit(1);
+    const ct = ctRows && (ctRows[0] as Record<string, unknown> | undefined);
+    if (!ct) return jsonResponse({ error: "Contractor not found" }, 404);
+    const ctData = (ct.data && typeof ct.data === "object") ? ct.data as Record<string, unknown> : {};
+    let people = Array.isArray(ctData.people) ? ctData.people as Array<Record<string, unknown>> : [];
+    const cpKey = phoneKey(user.phone);
+    const ceKey = emailKey(user.email);
+    const meEntry = people.find((p) => p && ((cpKey && phoneKey(p.phone) === cpKey) || (ceKey && emailKey(p.email) === ceKey)));
+    if (!meEntry || meEntry.isOwner !== true) {
+      return jsonResponse({ error: "Only the account owner can manage crew access" }, 403);
+    }
+
+    if (kind === "owner_add_person") {
+      const e164 = toE164(personPhone);
+      const em   = emailKey(personEmail);
+      const dup  = people.some((p) =>
+        (e164 && phoneKey(p.phone) === phoneKey(e164)) || (em && emailKey(p.email) === em));
+      if (!dup) {
+        people.push({ name: personName, phone: e164 || personPhone || "", email: em || "", role: "contact" });
+        ctData.people = people;
+        const { error: upErr } = await admin.from("housing_contractors").update({ data: ctData }).eq("id", contractorId);
+        if (upErr) return jsonResponse({ error: "Could not add the crew member" }, 500);
+      }
+      // Authorize sign-in: a 30-day invite carrying whichever channel(s) we have.
+      const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+      await admin.from("contractor_invites").insert({
+        phone: e164 || null, email: em || null, contractor_id: contractorId,
+        role: "contact", invited_by: user.phone || user.email || contractorId, expires_at: expires,
+      });
+      try {
+        await admin.from("housing_audit_log").insert({
+          entity_type: "contractor", entity_id: contractorId, action: "contractor_person_added_by_owner",
+          detail: JSON.stringify({ name: personName, phone: e164 || "", email: em || "", source: "contractor_portal", actor_name: user.phone || user.email || contractorId }),
+          actor: user.phone || user.email || user.id, created_at: nowIso,
+        });
+      } catch (_e) { /* non-fatal */ }
+      return jsonResponse({ ok: true, kind: "owner_add_person", team: buildTeam(people) });
+    }
+
+    // owner_remove_person
+    const target = people.find((p) => p && (phoneKey(p.phone) === targetKey || emailKey(p.email) === targetKey));
+    if (!target) return jsonResponse({ error: "Crew member not found" }, 404);
+    if (target.isOwner === true) return jsonResponse({ error: "The owner cannot be removed here" }, 400);
+    const tPhone = phoneKey(target.phone);
+    const tEmail = emailKey(target.email);
+    // 1) Drop from the contractor record.
+    people = people.filter((p) => p !== target);
+    ctData.people = people;
+    const { error: upErr2 } = await admin.from("housing_contractors").update({ data: ctData }).eq("id", contractorId);
+    if (upErr2) return jsonResponse({ error: "Could not remove the crew member" }, 500);
+    // 2) Deactivate any linked logins (match by phone last-10 or email).
+    try {
+      const { data: cuAll } = await admin
+        .from("contractor_users").select("auth_user_id, phone, email").eq("contractor_id", contractorId);
+      for (const u of (cuAll || []) as Array<Record<string, unknown>>) {
+        if ((tPhone && phoneKey(u.phone) === tPhone) || (tEmail && emailKey(u.email) === tEmail)) {
+          await admin.from("contractor_users").update({ is_active: false }).eq("auth_user_id", u.auth_user_id);
+        }
+      }
+    } catch (_e) { /* non-fatal: record already updated */ }
+    // 3) Consume any unused invite so a removed member can't re-claim.
+    try {
+      const { data: invAll } = await admin
+        .from("contractor_invites").select("id, phone, email").eq("contractor_id", contractorId).is("used_at", null);
+      for (const iv of (invAll || []) as Array<Record<string, unknown>>) {
+        if ((tPhone && phoneKey(iv.phone) === tPhone) || (tEmail && emailKey(iv.email) === tEmail)) {
+          await admin.from("contractor_invites").update({ used_at: nowIso }).eq("id", iv.id);
+        }
+      }
+    } catch (_e) { /* non-fatal */ }
+    try {
+      await admin.from("housing_audit_log").insert({
+        entity_type: "contractor", entity_id: contractorId, action: "contractor_person_removed_by_owner",
+        detail: JSON.stringify({ name: String(target.name || targetKey), source: "contractor_portal", actor_name: user.phone || user.email || contractorId }),
+        actor: user.phone || user.email || user.id, created_at: nowIso,
+      });
+    } catch (_e) { /* non-fatal */ }
+    return jsonResponse({ ok: true, kind: "owner_remove_person", team: buildTeam(people) });
   }
 
   // Account-level WSIB / insurance proof (no work order). Files to the
