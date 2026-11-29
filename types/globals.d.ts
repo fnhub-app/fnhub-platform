@@ -163,6 +163,8 @@ interface Window {
   _tableRegistry: Record<string, any>;
   clfnSearchSelect: (...args: any[]) => any;
   mountPhasePicker: (...args: any[]) => any;
+  HOUSING_CLASSIFICATIONS: any[];
+  backfillUnitClassifications: (...args: any[]) => any;
   _prjProjects: any[];
   _prjLots: any[];
   _swipeTabsWired: boolean;

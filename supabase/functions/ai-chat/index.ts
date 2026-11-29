@@ -93,7 +93,7 @@ type TableDef = { roles: string[]; cols: string }
 const TABLES: Record<string, TableDef> = {
   housing_units: {
     roles: ALL,
-    cols: 'id, num (unit number), street, status (vacant|occupied|reserved|under_repair|condemned|archived), assigned_name (current tenant), archived, latitude, longitude, last_inspection_date, next_inspection_due. Condemned is an ACCEPTED out-of-service state (its own KPI breakdown; not an error and not part of the reconcile gap). Other fields (bedrooms, type, funder, insured_value) live in a `data` jsonb - use select=* to read them.',
+    cols: 'id, num (unit number), street, status (vacant|occupied|reserved|under_repair|condemned|archived), assigned_name (current tenant), archived, latitude, longitude, last_inspection_date, next_inspection_due. Condemned is an ACCEPTED out-of-service state (its own KPI breakdown; not an error and not part of the reconcile gap). Other fields (bedrooms, type, funder, insured_value, classification) live in a `data` jsonb - use select=* to read them. `classification` is the unit housing classification / tenure (values like Rent to Own, Social Housing, Section 95 - Rent to Own, Section 10, Owned, Rental); use it with select=* to count units by tenure/ownership, e.g. how many units are rent-to-own.',
   },
   housing_applications: {
     roles: MGMT,
