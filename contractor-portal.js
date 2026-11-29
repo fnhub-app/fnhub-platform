@@ -48,16 +48,19 @@
   var workOrders = [];   // last-loaded rows, indexed by the detail view
   var currentWO = null;  // the work order whose detail is open (for downloads)
   var _compliance = null; // {wsib:{expiry,state}, insurance:{expiry,state}} from contractor-claim
+  var _me = null;         // {isOwner, canSeeInvoices, ownerSet} — this login's invoice visibility
+  var _team = null;       // [{name,key,isOwner,canSeeInvoices}] — only when this login is the owner
 
-  // ── Session persistence (rolling 24h) ─────────────────────────────────────
-  // The contractor stays signed in for up to 24h of inactivity: the Supabase
+  // ── Session persistence (rolling 7 days) ──────────────────────────────────
+  // The contractor stays signed in for up to 7 days of inactivity: the Supabase
   // session (access + refresh token) is stashed in localStorage and rehydrated
   // on load, refreshing the short-lived access token when it has expired. Each
-  // successful use re-stamps savedAt, so the 24h window rolls forward. Sign-out
+  // successful use re-stamps savedAt, so the window rolls forward. Sign-out
   // clears it. All reads/writes are try/caught so a private window (no storage)
-  // simply falls back to in-memory, sign-in-each-time behaviour.
+  // simply falls back to in-memory, sign-in-each-time behaviour. (Was 24h; widened
+  // to 7 days for contractors to cut repeated SMS sign-in codes.)
   var _PERSIST_KEY = 'cp_session_v1';
-  var _MAX_AGE_MS  = 24 * 60 * 60 * 1000;
+  var _MAX_AGE_MS  = 7 * 24 * 60 * 60 * 1000;
   function _persistSession() {
     try {
       if (!session || !session.access_token) return;
@@ -154,7 +157,7 @@
     try {
       await sendOtp(phone);
       enterCodeStep(phone);
-      startResendCooldown(30);
+      startResendCooldown(60);
     } catch (err) { setMsg('Could not send a code: ' + err.message, true); }
   }
 
@@ -166,7 +169,7 @@
     try {
       await sendOtp(email);
       enterCodeStep(email);
-      startResendCooldown(30);
+      startResendCooldown(60);
     } catch (err) { setMsg('Could not send a code: ' + err.message, true); }
   }
 
@@ -179,7 +182,7 @@
       await sendOtp(target);
       var codeEl = el('cp_code'); if (codeEl) { codeEl.value = ''; codeEl.focus(); }
       setMsg('A new code was sent to ' + target + '.');
-      startResendCooldown(30);
+      startResendCooldown(60);
     } catch (err) { setMsg('Could not resend: ' + err.message, true); }
   }
 
@@ -225,6 +228,11 @@
       var cd = await cr.json().catch(function () { return {}; });
       if (!cr.ok || !cd.linked) { showNotLinked(cd && cd.reason); return; }
       _compliance = (cd && cd.compliance) || null;
+      // Invoice visibility: me (this login) + team (only when this login is the
+      // owner). Absent on an older/unredeployed function -> _me stays null and
+      // _canSeeInv() fails open (invoices shown), i.e. unchanged behavior.
+      _me   = (cd && cd.me)   || null;
+      _team = (cd && Array.isArray(cd.team)) ? cd.team : null;
     } catch (e) { showNotLinked('error'); return; }
     await loadWorkOrders();
   }
@@ -268,6 +276,7 @@
       hide('cp_login'); show('cp_app');
       renderCompliance();
       loadPeopleRequests();
+      renderTeam();
     } catch (e) { setMsg('Could not load your work orders: ' + e.message, true); }
   }
 
@@ -341,7 +350,7 @@
   function signOut() {
     var tok = session && session.access_token;
     _clearPersisted();
-    session = null; _compliance = null; currentWO = null; workOrders = [];
+    session = null; _compliance = null; _me = null; _team = null; currentWO = null; workOrders = [];
     try {
       if (tok) fetch(SB + '/auth/v1/logout', {
         method: 'POST', headers: { 'apikey': ANON, 'Authorization': 'Bearer ' + tok }
@@ -664,11 +673,15 @@
       + '<div class="cp-upload-row">'
       +   '<button type="button" class="cp-upbtn" data-cp-upload="photo">&#128247; Add photos</button>'
       + '</div>'
-      + '<div class="cp-upload-row">'
-      +   '<input id="cp_inv_amount" type="text" inputmode="decimal" placeholder="Invoice amount $" class="cp-inv-amt"/>'
-      +   '<button type="button" class="cp-upbtn" data-cp-upload="invoice">&#129534; Submit invoice</button>'
-      + '</div>'
-      + '<div class="cp-note">Invoices are sent to the housing office for review. Once approved, they are added to this job\'s payment schedule.</div>'
+      // Invoices are visible only to the account owner + teammates the owner has
+      // granted (set on the staff Contractor card + the owner's portal toggles).
+      + (_canSeeInv()
+          ? ('<div class="cp-upload-row">'
+            +   '<input id="cp_inv_amount" type="text" inputmode="decimal" placeholder="Invoice amount $" class="cp-inv-amt"/>'
+            +   '<button type="button" class="cp-upbtn" data-cp-upload="invoice">&#129534; Submit invoice</button>'
+            + '</div>'
+            + '<div class="cp-note">Invoices are sent to the housing office for review. Once approved, they are added to this job\'s payment schedule.</div>')
+          : '')
       + '<div class="cp-upload-row">'
       +   '<textarea id="cp_note_text" rows="2" placeholder="Add a note for the housing office..." class="cp-note-input"></textarea>'
       + '</div>'
@@ -700,6 +713,9 @@
       .then(function (r) { return r.ok ? r.json() : []; })
       .then(function (rows) {
         if (!Array.isArray(rows) || !rows.length) { mount.innerHTML = ''; return; }
+        // Hide invoice submissions from teammates without invoice access.
+        if (!_canSeeInv()) rows = rows.filter(function (s) { return (s && s.kind) !== 'invoice'; });
+        if (!rows.length) { mount.innerHTML = ''; return; }
         var lbl = {
           invoice:   { pending: 'Awaiting review', approved: 'Approved', rejected: 'Not accepted', 'new': 'Sent' },
           photo:     { 'new': 'Sent', read: 'Reviewed' },
@@ -725,6 +741,61 @@
             }).join('');
       })
       .catch(function () { /* non-fatal */ });
+  }
+
+  // Invoice visibility for this login. Only the account owner and teammates the
+  // owner has granted may see invoices. Fails OPEN when _me is absent (older
+  // function) or no owner is designated yet (_me.canSeeInvoices === true).
+  function _canSeeInv() { return !_me || _me.canSeeInvoices !== false; }
+
+  // Owner-only: manage which teammates can see invoices in the portal. Renders
+  // into #cp_team_manage from _team (returned by contractor-claim only when this
+  // login is the owner); hidden for everyone else.
+  function renderTeam() {
+    var mount = el('cp_team_manage');
+    if (!mount) return;
+    if (!_me || !_me.isOwner || !Array.isArray(_team) || !_team.length) { mount.innerHTML = ''; return; }
+    var rows = _team.map(function (m) {
+      if (m.isOwner) {
+        return '<div class="cp-acc-row"><span class="cp-acc-name">' + esc(m.name || 'Owner') + '</span>'
+             + '<span class="cp-acc-owner">Owner</span></div>';
+      }
+      var on = !!m.canSeeInvoices;
+      return '<div class="cp-acc-row"><span class="cp-acc-name">' + esc(m.name || m.key) + '</span>'
+           + '<button type="button" class="cp-acc-btn' + (on ? ' on' : '') + '" '
+           +   'data-cp-invaccess="1" data-key="' + esc(m.key) + '" data-allow="' + (on ? '0' : '1') + '">'
+           +   (on ? 'Can see invoices' : 'No invoice access') + '</button></div>';
+    }).join('');
+    mount.innerHTML = '<div class="cp-acc"><h4>Invoice visibility</h4>'
+      + '<p class="cp-note">You’re the account owner. Choose which teammates can see invoices in this portal — you can always see them.</p>'
+      + rows + '<div class="cp-msg" id="cp_acc_msg"></div></div>';
+  }
+
+  function _accMsg(m, isErr) {
+    var e = el('cp_acc_msg'); if (!e) return;
+    e.textContent = m || ''; e.className = isErr ? 'cp-msg cp-err' : 'cp-msg';
+  }
+
+  // Owner toggles a teammate's invoice access (contractor-upload
+  // kind=set_invoice_access). The function re-verifies ownership server-side and
+  // returns the refreshed team.
+  function setInvoiceAccess(key, allow) {
+    if (!key || !session || !session.access_token) return;
+    _accMsg('Saving…');
+    fetch(SB + '/functions/v1/contractor-upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': ANON, 'Authorization': 'Bearer ' + session.access_token },
+      body: JSON.stringify({ kind: 'set_invoice_access', targetKey: key, allow: !!allow })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; });
+    }).then(function (res) {
+      if (res.ok && res.d && res.d.ok) {
+        if (Array.isArray(res.d.team)) _team = res.d.team;
+        renderTeam();
+      } else {
+        _accMsg((res.d && res.d.error) || 'Could not update. Please try again.', true);
+      }
+    }).catch(function () { _accMsg('Could not update. Please try again.', true); });
   }
 
   function backToWorkOrders() { hide('cp_detail'); show('cp_app'); }
@@ -812,6 +883,8 @@
       if (!e.target || !e.target.closest) return;
       if (e.target.closest('[data-cp-addperson]')) { submitAddPerson(); return; }
       if (e.target.closest('#cp_signout')) { signOut(); return; }
+      var acc = e.target.closest('[data-cp-invaccess]');
+      if (acc) { setInvoiceAccess(acc.getAttribute('data-key'), acc.getAttribute('data-allow') === '1'); return; }
       var cup = e.target.closest('[data-cp-cupload]');
       if (cup) {
         var k = cup.getAttribute('data-cp-cupload');   // wsib | insurance
@@ -876,7 +949,7 @@
     _rehydrateSession();
   }
 
-  // On load, restore a stored session (rolling 24h) so the contractor isn't
+  // On load, restore a stored session (rolling 7 days) so the contractor isn't
   // asked to sign in again. If the access token is still valid, use it; if it
   // has expired, refresh it with the stored refresh token. Any failure clears
   // the stored session and falls back to the normal login card.
@@ -888,7 +961,7 @@
     var stillValid = rec.expires_at && (rec.expires_at - 60) > nowSec;
     if (stillValid) {
       session = { access_token: rec.access_token, refresh_token: rec.refresh_token, expires_at: rec.expires_at };
-      _persistSession();   // re-stamp savedAt -> rolling 24h window
+      _persistSession();   // re-stamp savedAt -> rolling 7-day window
       claimAndLoad();
       return;
     }

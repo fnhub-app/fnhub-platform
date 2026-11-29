@@ -70,6 +70,36 @@ function computeCompliance(ctData: unknown): Record<string, unknown> {
   };
 }
 
+// Invoice-visibility identity for the portal. Staff mark ONE key contact as the
+// account owner on the Contractor card (people[].isOwner); the owner controls
+// which teammates may see invoices in the portal (people[].canSeeInvoices).
+// Returns the caller's own view (me) and, only when the caller IS the owner, the
+// full team so the portal can render per-teammate toggles.
+//   - No owner designated yet  -> everyone sees invoices (unchanged behavior).
+//   - Owner designated         -> only the owner + granted teammates see them.
+// Both live in the housing_contractors `data` jsonb (no migration).
+function portalIdentity(ctData: unknown, pKey: string, eKey: string): { me: Record<string, unknown>; team: Array<Record<string, unknown>> | null } {
+  const d = (ctData && typeof ctData === "object") ? ctData as Record<string, unknown> : {};
+  const people = Array.isArray(d.people) ? d.people as Array<Record<string, unknown>> : [];
+  const ownerSet = people.some((p) => p && p.isOwner === true);
+  const meEntry = people.find((p) => p && ((pKey && phoneKey(p.phone) === pKey) || (eKey && emailKey(p.email) === eKey)));
+  const isOwner = !!(meEntry && meEntry.isOwner === true);
+  const canSee  = ownerSet ? (isOwner || !!(meEntry && meEntry.canSeeInvoices === true)) : true;
+  const me: Record<string, unknown> = { isOwner: isOwner, canSeeInvoices: canSee, ownerSet: ownerSet };
+  let team: Array<Record<string, unknown>> | null = null;
+  if (isOwner) {
+    team = people
+      .filter((p) => p && (phoneKey(p.phone) || emailKey(p.email)))
+      .map((p) => ({
+        name:           String(p.name || ""),
+        key:            phoneKey(p.phone) || emailKey(p.email),
+        isOwner:        p.isOwner === true,
+        canSeeInvoices: p.isOwner === true || p.canSeeInvoices === true,
+      }));
+  }
+  return { me, team };
+}
+
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST")    return jsonResponse({ error: "Method not allowed" }, 405);
@@ -107,14 +137,23 @@ serve(async (req: Request) => {
       const row = existing[0] as Record<string, unknown>;
       if (row.is_active === false) return jsonResponse({ linked: false, reason: "deactivated" });
       // Carry the current compliance summary so the portal's global WSIB /
-      // insurance card reflects the latest status on every sign-in / rehydrate.
+      // insurance card reflects the latest status on every sign-in / rehydrate,
+      // plus the caller's invoice-visibility (me) and, if they're the owner, the
+      // team so the owner can manage per-teammate invoice access.
       let compliance: Record<string, unknown> | null = null;
+      // Fail open (everyone sees invoices) if the record can't be read.
+      let portal: { me: Record<string, unknown>; team: Array<Record<string, unknown>> | null } =
+        { me: { isOwner: false, canSeeInvoices: true, ownerSet: false }, team: null };
       try {
         const { data: ctRows } = await admin
           .from("housing_contractors").select("data").eq("id", row.contractor_id).limit(1);
-        if (ctRows && ctRows[0]) compliance = computeCompliance((ctRows[0] as Record<string, unknown>).data);
+        if (ctRows && ctRows[0]) {
+          const cd0 = (ctRows[0] as Record<string, unknown>).data;
+          compliance = computeCompliance(cd0);
+          portal = portalIdentity(cd0, pKey, eKey);
+        }
       } catch (_e) { /* non-fatal: card just won't prompt */ }
-      return jsonResponse({ linked: true, contractor_id: row.contractor_id, compliance });
+      return jsonResponse({ linked: true, contractor_id: row.contractor_id, compliance, me: portal.me, team: portal.team });
     }
   }
 
@@ -194,5 +233,6 @@ serve(async (req: Request) => {
     });
   } catch (_e) { /* non-fatal */ }
 
-  return jsonResponse({ linked: true, contractor_id: invite.contractor_id, compliance: computeCompliance(ctData) });
+  const portal = portalIdentity(ctData, pKey, eKey);
+  return jsonResponse({ linked: true, contractor_id: invite.contractor_id, compliance: computeCompliance(ctData), me: portal.me, team: portal.team });
 });

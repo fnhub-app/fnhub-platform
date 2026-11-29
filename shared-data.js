@@ -6417,7 +6417,14 @@ function ctRenderPeople(people) {
     list.innerHTML = '<div style="font-size:12px;color:var(--muted);font-style:italic;padding:4px 0;">No key contacts added yet.</div>';
     return;
   }
-  list.innerHTML = window._ctPeople.map(function(p, i) {
+  // Contractor Portal: one key contact can be the account "Owner" — they control
+  // which teammates can see invoices in the portal (people[].canSeeInvoices, set
+  // by the owner in the portal). The ★ Owner toggle is shown only when the portal
+  // module is on; everything rides the housing_contractors `data` jsonb.
+  var _ownerHint = _portalOn
+    ? '<div style="font-size:11px;color:var(--muted);font-style:italic;padding:2px 0 8px;">★ marks the account Owner — the Owner controls which teammates can see invoices in the Contractor Portal.</div>'
+    : '';
+  list.innerHTML = _ownerHint + window._ctPeople.map(function(p, i) {
     // value attributes escaped — a stored name/email containing a double quote
     // (or an injected payload) broke out of the attribute otherwise.
     // Per-person "Invite" (send portal sign-up link) — only for saved contractors
@@ -6425,14 +6432,29 @@ function ctRenderPeople(people) {
     var _inviteBtn = _ctCanInvite
       ? '<button type="button" onclick="inviteContractorPersonFromRow('+i+')" class="btn btn-ghost btn-sm" style="white-space:nowrap;" title="Text this contact a Contractor Portal sign-up link">📱 Invite</button>'
       : '';
-    return '<div style="display:grid;grid-template-columns:1fr 1fr 1fr'+(_ctCanInvite?' auto':'')+' auto;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:6px;">'
+    var _ownerBtn = _portalOn
+      ? '<button type="button" onclick="ctSetOwner('+i+')" class="btn btn-sm '+(p.isOwner?'btn-primary':'btn-ghost')+'" style="white-space:nowrap;" title="'+(p.isOwner?'Account owner — controls Contractor Portal invoice visibility. Click to unset.':'Mark as the account owner (controls Contractor Portal invoice visibility)')+'">'+(p.isOwner?'★ Owner':'☆ Owner')+'</button>'
+      : '';
+    return '<div style="display:grid;grid-template-columns:1fr 1fr 1fr'+(_portalOn?' auto':'')+(_ctCanInvite?' auto':'')+' auto;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:6px;">'
       +'<input type="text"  class="ct-person-name"  data-pi="'+i+'" value="'+escapeHtml(p.name||'')+'"  placeholder="Full name"  style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--sans);background:var(--surface);color:var(--text);"/>'
       +'<input type="tel"   class="ct-person-phone" data-pi="'+i+'" value="'+escapeHtml(p.phone?formatPhone(p.phone):'')+'" placeholder="(705)-000-0000" oninput="fmtPhone(this)" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--sans);background:var(--surface);color:var(--text);"/>'
       +'<input type="email" class="ct-person-email" data-pi="'+i+'" value="'+escapeHtml(p.email||'')+'" placeholder="Email"      style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--sans);background:var(--surface);color:var(--text);"/>'
+      + _ownerBtn
       + _inviteBtn
       +'<button type="button" onclick="ctRemovePerson('+i+')" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:16px;padding:2px 6px;line-height:1;" title="Remove">✕</button>'
       +'</div>';
   }).join('');
+}
+// Mark exactly one key contact as the Contractor Portal account owner (or clear
+// it). Flushes typed values first so names/phones/emails aren't lost, then
+// re-renders. The flag rides housing_contractors.data.people[].isOwner.
+function ctSetOwner(idx) {
+  if (typeof ctGetPeople === 'function') ctGetPeople();   // DOM -> _ctPeople
+  var people = (window._ctPeople || []).slice();
+  if (!people[idx]) return;
+  var turningOn = !people[idx].isOwner;
+  people.forEach(function(p, i) { if (p) p.isOwner = (turningOn && i === idx); });
+  ctRenderPeople(people);
 }
 function ctUpdateClassBorders() {
   var labels = document.querySelectorAll('input[name="ct_classification"]');

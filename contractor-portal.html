@@ -116,6 +116,16 @@
                   border:0; border-radius:8px; background:var(--cp-accent); color:var(--cp-accent-ink); cursor:pointer; }
     .cp-tm-row { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); }
     .cp-tm-row .cp-sub-name { flex:1 1 auto; min-width:0; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    /* Owner-only invoice-visibility manager */
+    .cp-acc { margin-bottom:16px; }
+    .cp-acc h4 { margin:8px 0 2px; font-size:13px; font-weight:800; color:var(--ink); }
+    .cp-acc-row { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); }
+    .cp-acc-name { flex:1 1 auto; min-width:0; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .cp-acc-owner { flex:0 0 auto; font-size:11px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:.4px; }
+    .cp-acc-btn { width:auto; margin:0; flex:0 0 auto; padding:7px 12px; font-size:12px; font-weight:700;
+                  border-radius:999px; cursor:pointer; border:1px solid var(--cp-accent);
+                  background:transparent; color:var(--ink); }
+    .cp-acc-btn.on { background:var(--cp-accent); color:var(--cp-accent-ink); border-color:var(--cp-accent); }
     /* Account-level compliance card (WSIB / insurance) — shown only when a
        certificate is missing or expired. */
     .cp-compliance { border:1px solid var(--err); background:#fef2f2; border-radius:12px; padding:14px 16px; margin:4px 0 18px; }
@@ -191,6 +201,9 @@
       <!-- Request to add a key person to this contractor's portal access. -->
       <div class="cp-team">
         <h3 class="cp-h3">My team</h3>
+        <!-- Owner-only: manage which teammates can see invoices (self-renders
+             empty for non-owners). -->
+        <div id="cp_team_manage"></div>
         <p class="cp-note">Need to give a colleague access to this portal? Request it below. The housing office reviews it, and once approved the person can sign in with their own mobile number or email. Enter a mobile number, an email, or both.</p>
         <input id="cp_tm_name" type="text" placeholder="Full name" autocomplete="off"/>
         <input id="cp_tm_phone" type="tel" inputmode="tel" placeholder="Mobile number (optional if email given)" autocomplete="off"/>
