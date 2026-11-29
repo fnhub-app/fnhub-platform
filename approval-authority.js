@@ -131,6 +131,10 @@ var APPROVAL_AUTHORITY = (function() {
     archiveUnit:              ['ed'],
     // Who can set a unit's GPS coordinates and house photo
     setUnitLocation:          ['housing_manager', 'ed'],
+    // Who can ADD / manage the nation's list of development "phases" (the
+    // searchable Phase field on the unit card, Add-Unit form and Capital
+    // Projects). ED + CFO by default; everyone else picks from the existing list.
+    managePhases:             ['ed', 'cfo'],
 
     // ── Inspections ───────────────────────────────────────────────────────
     // Who can approve / sign off a completed unit inspection report
@@ -454,6 +458,7 @@ var APPROVAL_AUTHORITY = (function() {
       manageStaff:              'Add / edit staff',
       archiveUnit:              'Archive a unit',
       setUnitLocation:          'Set unit GPS location &amp; house photo',
+      managePhases:             'Add / manage unit &amp; project phases',
       approveInspection:        'Approve inspection report',
       manageBcr:                'Manage BCR / ineligibility list',
       mergeTenants:             'Merge duplicate records (tenants & applications)',
@@ -483,7 +488,7 @@ var APPROVAL_AUTHORITY = (function() {
       'Maintenance Request & Renovation': ['sowEdThreshold','approveSowUnderThreshold','approveSowOverThreshold','lockSow','assignWorkOrder','editRenoProgress'],
       'Contractors':          ['recommendContractor','approveContractor','declineContractor','unlockEmailAttachments'],
       'Scoring':              ['editScoreModel','applyScoreAdjustment','editMatchPriority'],
-      'Inventory':            ['archiveUnit', 'setUnitLocation'],
+      'Inventory':            ['archiveUnit', 'setUnitLocation', 'managePhases'],
       'Inspections':          ['approveInspection'],
       'Tenants':              ['manageBcr','mergeTenants','archiveTenantFiles'],
       'System':               ['accessSettings','editApprovalAuthority','manageStaff','manageStaffRecord','manageAllStaffRoles'],
