@@ -363,6 +363,7 @@ function openUnitEditModal(unitId){
   set('ue_building_name', u.buildingName || '');
   set('ue_funder',u.funder); set('ue_phase',u.phase); set('ue_year',u.year);
   if (typeof mountPhasePicker === 'function') mountPhasePicker('ue_phase', { allowAdd: true });
+  _ensureUnitClassificationField('ue', u);
   set('ue_major_reno_year', u.majorRenoYear != null ? u.majorRenoYear : '');
   set('ue_square_feet', u.squareFeet != null ? u.squareFeet : '');
   set('ue_dept_number', u.deptNumber);
@@ -948,6 +949,7 @@ function saveUnitEdit(){
   u.bathrooms=get('ue_bathrooms'); u.type=get('ue_type'); u.foundation=get('ue_foundation');
   u.buildingName = get('ue_building_name') || null;
   u.funder=get('ue_funder'); u.phase=get('ue_phase'); u.year=get('ue_year');
+  var _ueCls=document.getElementById('ue_classification'); if(_ueCls) u.classification=_ueCls.value;
   // Major renovation year — resets the effective age for the rent age factor.
   u.majorRenoYear = mryN;
   // Square footage — informational (buildings/facility records); rides the
@@ -2203,6 +2205,7 @@ function saveNewUnit(){
     // Unit code (Phase 1): assigned at creation, nation-prefixed + sequential.
     unitCode: (typeof nextUnitCode === 'function') ? nextUnitCode() : null
   };
+  var _auCls=document.getElementById('au_classification'); if(_auCls && _auCls.value) newUnit.classification=_auCls.value;
 
   // Optional: build this unit on a vacant lot. Link the unit to the lot and
   // mark the lot as built.
@@ -2440,8 +2443,78 @@ function openAddUnitModal(){
   var modal = document.getElementById('addUnitModal');
   if(modal){ modal.style.removeProperty('display'); modal.style.setProperty('display','flex','important'); }
   if (typeof mountPhasePicker === 'function') mountPhasePicker('au_phase', { allowAdd: true });
+  _ensureUnitClassificationField('au', null);
 }
 function _escAttrLite(s){ return String(s==null?'':s).replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ── Unit Housing Classification (tenure / ownership) ───────────────────────────
+// A unit-level classification (Rent to Own, Social Housing, Owned, …) so the AI
+// assistant can count units by tenure ("how many units are rent to own?"). Rides
+// housing_units.data.classification (no migration). The field is INJECTED next to
+// Funder on the Edit-Unit / Add-Unit forms — the modal markup is duplicated across
+// inventory/tenants/match, so injecting once in JS avoids a 3-way HTML edit. Blank
+// units inherit from their application (unit.assignedTo → app.classification).
+function _classificationOptionsHtml(selected){
+  var list = (window.HOUSING_CLASSIFICATIONS || []);
+  var out = '<option value="">— Select —</option>';
+  var found = false;
+  list.forEach(function(c){
+    if(c === selected) found = true;
+    out += '<option' + (c === selected ? ' selected' : '') + '>' + escapeHtml(c) + '</option>';
+  });
+  if(selected && !found) out += '<option selected>' + escapeHtml(selected) + '</option>';
+  return out;
+}
+function _unitClassificationFromApp(u){
+  if(!u || !u.assignedTo) return '';
+  var apps = (typeof applications !== 'undefined' && applications) ? applications : [];
+  var app = apps.find(function(a){ return a && a.id === u.assignedTo; });
+  return (app && app.classification) || '';
+}
+// Inject (or refresh) the Housing Classification select beside Funder. prefix:
+// 'ue' = Edit Unit, 'au' = Add Unit.
+function _ensureUnitClassificationField(prefix, u){
+  var funderEl = document.getElementById(prefix + '_funder');
+  if(!funderEl) return;
+  var selId = prefix + '_classification';
+  var sel = document.getElementById(selId);
+  if(!sel){
+    var cell = funderEl.closest('.f');
+    if(!cell || !cell.parentNode) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'f';
+    wrap.innerHTML = '<label>Housing Classification <span style="font-size:10px;color:var(--muted);font-weight:400;">(ownership / tenure)</span></label>'
+      + '<select id="' + selId + '"></select>';
+    cell.parentNode.insertBefore(wrap, cell.nextSibling);
+    sel = document.getElementById(selId);
+  }
+  var cur = (u && u.classification) || '';
+  if(!cur && prefix === 'ue') cur = _unitClassificationFromApp(u) || '';   // inherit from application
+  sel.innerHTML = _classificationOptionsHtml(cur);
+}
+// One-time bulk backfill: set each blank unit's classification from its linked
+// application, then persist, so the AI's "how many units are rent to own" count
+// is complete without opening each unit. Management-only; idempotent (skips units
+// that already have one or have no resolvable application).
+async function backfillUnitClassifications(){
+  if(typeof ROLE !== 'undefined' && ROLE.isManagement && !ROLE.isManagement(window.currentRole)){
+    if(typeof showToast === 'function') showToast('Management only.', {type:'error'}); return 0;
+  }
+  var units = (typeof housingUnits !== 'undefined' && housingUnits) ? housingUnits : [];
+  var n = 0;
+  for(var i=0;i<units.length;i++){
+    var u = units[i];
+    if(!u || u.archived || u.classification) continue;
+    var cls = _unitClassificationFromApp(u);
+    if(!cls) continue;
+    u.classification = cls;
+    try { if(typeof sbSaveUnit === 'function') await sbSaveUnit(u); n++; } catch(e){ console.warn('[classification backfill]', e); }
+  }
+  if(typeof showToast === 'function') showToast(n ? ('Set a classification on ' + n + ' unit' + (n===1?'':'s') + ' from their applications.') : 'No units needed a classification backfill (none blank with a linked application).', {type:'info'});
+  if(typeof renderInventoryView === 'function') renderInventoryView();
+  return n;
+}
+window.backfillUnitClassifications = backfillUnitClassifications;
 
 // ── Vacant lots (land parcels stored in housing_units, record_type:'lot') ──────
 function openAddLotModal(){

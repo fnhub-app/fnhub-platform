@@ -157,6 +157,24 @@ window.livingSituationLabel = function (key) {
 // OW and ODSP tables are SEPARATE records — initialized identically because
 // the business requirement is to use the supplied OW table for both, but an
 // admin can change either without touching the other.
+// Housing classification / tenure options for a UNIT — shared with the
+// application's Housing Classification list (housing.html). A unit's
+// classification answers "how many units are rent-to-own?" and similar tenure
+// questions for the AI assistant. Rides housing_units.data.classification (no
+// column). Keep in sync with the application <select> in housing.html.
+window.HOUSING_CLASSIFICATIONS = [
+  'Section 95 — Social Housing',
+  'Section 95 — Rent to Own',
+  'Section 10',
+  'Social Housing',
+  'Non-Social Housing',
+  'Rent to Own',
+  'Band House',
+  'Employee Housing',
+  'Owned',
+  'Rental'
+];
+
 // Canonical income types — stable internal values (OW/ODSP feed the
 // shelter-rent model) with a staff label and a friendlier member-portal
 // label. The portal (apply.js), the TIC income CRUD, and future option lists
