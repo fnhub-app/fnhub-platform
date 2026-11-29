@@ -2559,7 +2559,13 @@
   // Copy a data-copy value to the clipboard with visible button feedback.
   // Clipboard API first; execCommand-on-a-temp-textarea as the fallback.
   window.copyTextBtn = function(btn){
-    var text = (btn && btn.getAttribute('data-copy')) || '';
+    // Prefer the LIVE value of a referenced element (data-copy-el), so an
+    // editable box's current text (incl. the user's edits) is copied; fall
+    // back to the static data-copy snapshot.
+    var text = '';
+    var srcId = btn && btn.getAttribute('data-copy-el');
+    if (srcId){ var srcEl = document.getElementById(srcId); if (srcEl) text = srcEl.value != null ? srcEl.value : (srcEl.textContent || ''); }
+    if (!text) text = (btn && btn.getAttribute('data-copy')) || '';
     if (!text) return;
     function done(ok){
       if (!btn) return;
@@ -2984,8 +2990,8 @@
     bodyHtml += '<details style="margin-top:12px;">'
       + '<summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--ink);">&#10022; AI troubleshooting prompt</summary>'
       + '<p style="font-size:11px;color:var(--muted);margin:6px 0;">Captures the device, page, app version and issue. Copy it into ChatGPT, Claude or any assistant for a diagnosis and steps.</p>'
-      + '<textarea readonly rows="9" style="width:100%;box-sizing:border-box;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.55;padding:8px 10px;border:1px solid var(--line);border-radius:8px;resize:vertical;background:var(--surface);color:var(--ink);">' + esc(aiPrompt) + '</textarea>'
-      + '<button class="btn sm ghost" type="button" data-act="copy-text" data-copy="' + esc(aiPrompt) + '" style="margin-top:6px;">Copy prompt</button>'
+      + '<textarea id="ps-ai-prompt" rows="9" style="width:100%;box-sizing:border-box;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.55;padding:8px 10px;border:1px solid var(--line);border-radius:8px;resize:vertical;background:var(--surface);color:var(--ink);">' + esc(aiPrompt) + '</textarea>'
+      + '<button class="btn sm ghost" type="button" data-act="copy-text" data-copy-el="ps-ai-prompt" data-copy="' + esc(aiPrompt) + '" style="margin-top:6px;">Copy prompt</button>'
       + '</details>';
     // Triage buttons live inside the ticket view now (the row only has Open).
     var st2 = t.platform_status || 'new';
