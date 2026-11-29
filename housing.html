@@ -1148,6 +1148,20 @@
       <div class="stg-footer-note"><strong>Max match score: <span id="unit_score_max">24</span> pts.</strong> &nbsp;The match % shown in scorecards is calculated as <em>(points earned &divide; max score) &times; 100</em>.</div>
     </div>
   </div>
+  <div class="card card-flush">
+    <div class="modal-hdr">
+      <div>
+        <div class="lbl-yellow">&#127970; Unit Housing Classifications</div>
+        <div class="txt-sm-meta">Set a Housing Classification (tenure &mdash; Rent to Own, Social Housing, Section 10&hellip;) on every unit, so tenure counts and reports are complete</div>
+      </div>
+    </div>
+    <div class="sec-pad">
+      <div class="stg-footer-note">Fills in a classification on each unit that doesn&rsquo;t have one yet, copied from that unit&rsquo;s linked application. Units with no linked application, or that already have a classification, are left as&ndash;is. Safe to run more than once. You can also set it per unit in the Edit Unit card.</div>
+      <div class="mt-12">
+        <button type="button" onclick="_runClassificationBackfill(this)" class="btn btn-primary">&#8635; Backfill classifications from applications</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- RENO PRIORITY -->

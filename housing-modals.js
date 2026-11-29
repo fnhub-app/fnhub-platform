@@ -2516,6 +2516,16 @@ async function backfillUnitClassifications(){
 }
 window.backfillUnitClassifications = backfillUnitClassifications;
 
+// Settings button runner: disables the button + shows progress while the bulk
+// backfill runs, then restores it. The function itself does the role check + toast.
+async function _runClassificationBackfill(btn){
+  var orig = btn ? btn.innerHTML : '';
+  if(btn){ btn.disabled = true; btn.innerHTML = 'Working&hellip;'; }
+  try { await backfillUnitClassifications(); }
+  finally { if(btn){ btn.disabled = false; btn.innerHTML = orig; } }
+}
+window._runClassificationBackfill = _runClassificationBackfill;
+
 // ── Vacant lots (land parcels stored in housing_units, record_type:'lot') ──────
 function openAddLotModal(){
   ['al_lotnum','al_street','al_notes'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
