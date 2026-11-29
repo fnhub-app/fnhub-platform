@@ -162,6 +162,9 @@ interface Window {
   CLFN_PAGE_ROUTES: any;
   _tableRegistry: Record<string, any>;
   clfnSearchSelect: (...args: any[]) => any;
+  mountPhasePicker: (...args: any[]) => any;
+  _prjProjects: any[];
+  _prjLots: any[];
   _swipeTabsWired: boolean;
   _onSwitchRole: ((...args: any[]) => any) | null;
 

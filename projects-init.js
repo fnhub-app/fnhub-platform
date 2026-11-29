@@ -292,6 +292,15 @@ async function _prjPatchLot(lotId, partial) {
   if (lot) Object.assign(lot, partial);
 }
 
+// Set a lot's phase (rides housing_project_lots.data jsonb; merged so other
+// data keys survive). A lot's phase is distinct from the unit's phase.
+async function _prjSetLotPhase(lotId, value) {
+  var lot = (window._prjLots || []).find(function(l){ return String(l.id) === String(lotId); });
+  var data = (lot && lot.data && typeof lot.data === 'object') ? Object.assign({}, lot.data) : {};
+  data.phase = (value == null ? '' : String(value)).trim();
+  try { await _prjPatchLot(lotId, { data: data }); } catch (e) { console.warn('[Projects] set lot phase:', e); }
+}
+
 async function _prjDeleteLot(lotId) {
   var r = await fetch(
     window.SUPABASE_URL + '/rest/v1/housing_project_lots?id=eq.' + encodeURIComponent(lotId),
@@ -704,6 +713,7 @@ function _prjRenderOverview() {
         '<input id="prj_f_funding_other" class="tic-input" type="text" placeholder="Funding source…" style="margin-top:6px;' + (selVal === 'other' ? '' : 'display:none;') + '" value="' + _prjEsc(otherVal) + '" oninput="window._prjDraft.funding_source=this.value"/></div>' +
         '<div class="f"><label>Funded Budget (CAD)' + (hasGrants ? ' <span style="font-size:10px;font-weight:400;color:var(--muted);">(= sum of grants below)</span>' : '') + '</label><input id="prj_f_budget" class="tic-input" type="number" min="0" step="0.01" placeholder="e.g. 2500000" value="' + (d.budget != null ? _prjEsc(d.budget) : '') + '"' + (hasGrants ? ' disabled' : '') + ' oninput="window._prjDraft.budget=(this.value===\'\'?null:Number(this.value));_prjRefreshStrip()"/></div>' +
         '<div class="f"><label>Department # <span style="font-size:10px;font-weight:400;color:var(--muted);">(cost-centre)</span></label><input id="prj_f_dept" class="tic-input" type="text" placeholder="e.g. 15-4200" value="' + _prjEsc(d.data.deptNumber || '') + '" oninput="window._prjDraft.data.deptNumber=this.value"/></div>' +
+        '<div class="f"><label>Phase <span style="font-size:10px;font-weight:400;color:var(--muted);">(default for new lots &amp; units)</span></label><input id="prj_f_phase" class="tic-input" type="text" value="' + _prjEsc((d.data && d.data.phase) || '') + '" onchange="window._prjDraft.data.phase=this.value"/></div>' +
         '<div class="f"><label>Start Date</label><input id="prj_f_start" class="tic-input" type="date" value="' + _prjEsc(d.start_date || '') + '" onchange="window._prjDraft.start_date=this.value||null"/></div>' +
         '<div class="f"><label>Target Completion</label><input id="prj_f_target" class="tic-input" type="date" value="' + _prjEsc(d.target_date || '') + '" onchange="window._prjDraft.target_date=this.value||null;_prjRefreshStrip()"/></div>' +
       '</div>' +
@@ -722,6 +732,7 @@ function _prjRenderOverview() {
       '<div class="tic-section-h">Linked RFQs</div>' +
       '<div id="prj_linked_rfqs"></div>' +
     '</div>';
+  if (typeof mountPhasePicker === 'function') mountPhasePicker('prj_f_phase', { allowAdd: true });
   _prjLoadLinkedRfqs();
   // "✦ Draft with AI" on the project Description/notes box.
   if (typeof window.aiAttachNoteButton === 'function') {
@@ -3138,6 +3149,7 @@ function _prjRenderLots() {
       '<td style="font-weight:600;white-space:nowrap;">' + _prjEsc(l.lot_number) + '</td>' +
       '<td>' + _prjEsc(l.address || '—') + '</td>' +
       '<td>' + statusSel + '</td>' +
+      '<td><input class="tic-input" type="text" value="' + _prjEsc((l.data && l.data.phase) || '') + '" placeholder="—" style="max-width:110px;padding:4px 8px;font-size:12px;" onchange="_prjSetLotPhase(\'' + _prjEsc(l.id) + '\', this.value)"/></td>' +
       '<td>' + unitCell + '</td>' +
       '<td style="white-space:nowrap;display:flex;gap:6px;align-items:center;">' + actions + '</td>' +
     '</tr>';
@@ -3168,7 +3180,7 @@ function _prjRenderLots() {
         '<button type="button" class="btn btn-ghost" onclick="_prjLinkExisting()">🔗 Link Existing Unit / Lot</button>' +
       '</div>' +
       (lots.length
-        ? '<div class="prj-table-wrap"><table class="prj-table"><thead><tr><th>Lot #</th><th>Address / Legal</th><th>Status</th><th>Unit</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        ? '<div class="prj-table-wrap"><table class="prj-table"><thead><tr><th>Lot #</th><th>Address / Legal</th><th>Status</th><th>Phase</th><th>Unit</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
         : '<div style="color:var(--muted);font-size:13px;">No lots yet. Use "+ Add Lots" to create them' + (d.type !== 'lot_development' ? ', or "Create Units from Lots" once lots exist' : '') + '. You can also link an existing unit or lot above.</div>') +
     '</div>' +
     (directLinked.length
@@ -3229,7 +3241,7 @@ async function _prjSaveLotsBatch() {
       address: addr || null,
       legal_description: legal || null,
       status: status,
-      data: {},
+      data: { phase: (window._prjDraft && window._prjDraft.data && window._prjDraft.data.phase) || '' },
     });
   }
 
@@ -3542,6 +3554,12 @@ async function _prjConfirmCreateUnits() {
 
   var units = window.housingUnits || (window.housingUnits = []);
   var created = 0, failed = [];
+  // Phase inheritance: a unit built on a lot takes the LOT's phase (which was
+  // seeded from the project's phase), falling back to the project phase, then
+  // the CP number. The unit's phase stays independently editable on the UIC.
+  var _lotById = {};
+  (typeof _prjLotsFor === 'function' ? _prjLotsFor(d.id) : (window._prjLots || [])).forEach(function(l){ if (l && l.id) _lotById[l.id] = l; });
+  var _projPhase = (d.data && d.data.phase) || '';
   for (var i = 0; i < picks.length; i++) {
     var p = picks[i];
     // Same id recipe as saveNewUnit (housing-modals.js): STREET-NUM slug,
@@ -3561,7 +3579,7 @@ async function _prjConfirmCreateUnits() {
       type: get('prj_cu_type') || 'detached unit',
       foundation: '',
       funder: get('prj_cu_funder') || '',
-      phase: d.project_number || '',
+      phase: ((_lotById[p.lotId] && _lotById[p.lotId].data && _lotById[p.lotId].data.phase) || _projPhase || d.project_number || ''),
       year: get('prj_cu_year') || '',
       monthlyRent: null,
       constructionCost: null,

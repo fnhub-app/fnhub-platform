@@ -1145,6 +1145,87 @@ function edGuard(featureName, callback) {
   };
 }());
 
+// ── Phase picker (searchable; ED/CFO add-on-the-fly) ────────────────────────
+// Turns a plain text input (#<id> — e.g. ue_phase / au_phase / prj_f_phase) into
+// a searchable Phase combobox that suggests the nation's saved phases
+// (getPhaseList in shared-data.js). The original input stays in the DOM as a
+// HIDDEN value holder, so existing get(id)/save code is unchanged. A "+ New"
+// button (shown only when opts.allowAdd AND the role has the managePhases
+// authority) lets ED/CFO add a phase to the list and select it. Idempotent /
+// re-mountable (the modals are reused across opens).
+(function(){
+  var _mounts = {};
+  window.mountPhasePicker = function(inputId, opts) {
+    opts = opts || {};
+    var input = /** @type {HTMLInputElement|null} */ (document.getElementById(inputId));
+    if (!input || typeof window.clfnSearchSelect !== 'function') return;
+
+    var prev = _mounts[inputId];
+    if (prev) {
+      try { if (prev.ctl && prev.ctl.destroy) prev.ctl.destroy(); } catch (e) {}
+      if (prev.host && prev.host.parentNode) prev.host.parentNode.removeChild(prev.host);
+    }
+
+    input.setAttribute('type', 'hidden');
+
+    var host = document.createElement('div');
+    host.style.cssText = 'display:flex;gap:6px;align-items:center;';
+    var wrap = document.createElement('div');
+    wrap.style.cssText = 'flex:1 1 auto;min-width:0;position:relative;';
+    host.appendChild(wrap);
+    if (input.nextSibling) input.parentNode.insertBefore(host, input.nextSibling);
+    else input.parentNode.appendChild(host);
+
+    var state = { ctl: null, host: host };
+    _mounts[inputId] = state;
+
+    function items() {
+      var list = (typeof getPhaseList === 'function') ? getPhaseList() : [];
+      var out = list.map(function (p) { return { id: p, label: p }; });
+      var v = (input.value || '').trim();
+      if (v && !out.some(function (it) { return it.id === v; })) out.unshift({ id: v, label: v });
+      return out;
+    }
+    function build() {
+      try { if (state.ctl && state.ctl.destroy) state.ctl.destroy(); } catch (e) {}
+      wrap.innerHTML = '';
+      state.ctl = window.clfnSearchSelect({
+        wrap: wrap, items: items(), value: (input.value || '').trim(),
+        placeholder: 'Search or pick a phase…',
+        onChange: function (id) {
+          input.value = id || '';
+          try { input.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+        }
+      });
+    }
+    build();
+
+    var canAdd = opts.allowAdd
+      && typeof APPROVAL_AUTHORITY !== 'undefined'
+      && APPROVAL_AUTHORITY.can('managePhases', window.currentRole);
+    if (canAdd) {
+      var addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'btn btn-ghost btn-sm';
+      addBtn.textContent = '+ New';
+      addBtn.title = 'Add a new phase to the list';
+      addBtn.style.flex = '0 0 auto';
+      addBtn.addEventListener('click', function () {
+        var name = '';
+        try { name = (window.prompt('New phase name (e.g. Phase 2):') || '').trim(); } catch (e) { name = ''; }
+        if (!name || typeof addPhase !== 'function') return;
+        addPhase(name).then(function (ok) {
+          if (ok === false) return;
+          input.value = name;
+          build();
+          try { input.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+        });
+      });
+      host.appendChild(addBtn);
+    }
+  };
+}());
+
 // ── Tip popover toggle (shared) ─────────────────────────────────────────────
 // Drives the `.tip-panel` open/close state used on form fields and table
 // headers. Wired into markup via onclick="toggleTip('id')" or closeTip('id').

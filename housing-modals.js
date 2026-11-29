@@ -362,6 +362,7 @@ function openUnitEditModal(unitId){
   set('ue_bedrooms',u.bedrooms);
   set('ue_building_name', u.buildingName || '');
   set('ue_funder',u.funder); set('ue_phase',u.phase); set('ue_year',u.year);
+  if (typeof mountPhasePicker === 'function') mountPhasePicker('ue_phase', { allowAdd: true });
   set('ue_major_reno_year', u.majorRenoYear != null ? u.majorRenoYear : '');
   set('ue_square_feet', u.squareFeet != null ? u.squareFeet : '');
   set('ue_dept_number', u.deptNumber);
@@ -2438,6 +2439,7 @@ function openAddUnitModal(){
   }
   var modal = document.getElementById('addUnitModal');
   if(modal){ modal.style.removeProperty('display'); modal.style.setProperty('display','flex','important'); }
+  if (typeof mountPhasePicker === 'function') mountPhasePicker('au_phase', { allowAdd: true });
 }
 function _escAttrLite(s){ return String(s==null?'':s).replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 

@@ -1802,6 +1802,58 @@ function applyRequiredFields() {
 }
 
 // ── sbSaveSetting ─────────────────────────────────────────────────────────────
+// ── Unit / project phase registry ───────────────────────────────────────────
+// A per-nation list of development "phases" (e.g. "Phase 1", "15") used by the
+// searchable Phase field on the Edit Unit card, the Add-Unit form, and Capital
+// Projects (project default -> lot -> unit). Stored in housing_settings key
+// 'phase_list' (an array of names). getPhaseList() merges the managed list with
+// the distinct phases already saved on units / lots / projects, so existing
+// free-text values appear and nothing is lost. Adding is gated by the
+// 'managePhases' approval authority (ED / CFO by default).
+function _phaseListSaved() {
+  var v = window._appSettings && window._appSettings.phase_list;
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
+  return Array.isArray(v) ? v : [];
+}
+function getPhaseList() {
+  var seen = {}, out = [];
+  function add(p) {
+    p = (p == null ? '' : String(p)).trim();
+    if (!p) return;
+    var k = p.toLowerCase();
+    if (seen[k]) return;
+    seen[k] = 1; out.push(p);
+  }
+  _phaseListSaved().forEach(add);                       // managed list first (keeps order)
+  try { (window.housingUnits || []).forEach(function (u) { if (u) add(u.phase); }); } catch (e) {}
+  try { (window._prjProjects || []).forEach(function (p) { if (p && p.data) add(p.data.phase); }); } catch (e) {}
+  try { (window._prjLots || []).forEach(function (l) { if (l && l.data) add(l.data.phase); }); } catch (e) {}
+  return out;
+}
+function canManagePhases() {
+  return typeof APPROVAL_AUTHORITY !== 'undefined'
+    && APPROVAL_AUTHORITY.can('managePhases', window.currentRole);
+}
+// Add a phase to the managed list (ED / CFO). Returns a promise -> true/false.
+function addPhase(name) {
+  name = (name == null ? '' : String(name)).trim();
+  if (!name) return Promise.resolve(false);
+  if (!canManagePhases()) {
+    if (typeof showToast === 'function') showToast('Only ED / CFO (or roles granted "Add / manage phases" in Settings) can add a phase. Ask them, or pick an existing phase.', { type: 'error' });
+    return Promise.resolve(false);
+  }
+  var cur = _phaseListSaved().slice();
+  if (cur.some(function (p) { return String(p).toLowerCase() === name.toLowerCase(); })) return Promise.resolve(true);
+  cur.push(name);
+  if (typeof persistSetting !== 'function') return Promise.resolve(false);
+  return persistSetting('phase_list', cur, {
+    auditAction: 'phases_updated',
+    auditDetail: 'Added phase "' + name + '"',
+    okMsg: 'Phase "' + name + '" added',
+    failMsg: 'Could not save the phase'
+  });
+}
+
 async function sbSaveSetting(key, value) {
   if (!_sbValidateSaveInput({ key: key, value: value }, {
     keyMaxLen: 100,
