@@ -6310,11 +6310,18 @@ function _sowCostEstimate(category, descSegment){
     Object.keys(cache).forEach(function(uid){
       var wrap=cache[uid];
       var sows=(wrap&&Array.isArray(wrap.sows))?wrap.sows:(wrap?[wrap]:[]);
-      sows.forEach(function(sw){ var items=(sw&&sw.items)||[]; items.forEach(function(it){
-        if(!it||it.category!==category) return;
-        catCosts.push(it.cost);
-        if(want && it.description && String(it.description).trim().toLowerCase()===want) descCosts.push(it.cost);
-      }); });
+      sows.forEach(function(sw){
+        if(!sw||sw.cancelled||sw.archived) return;
+        // Approved or completed work only — drafts/submitted/unsigned estimates
+        // are speculative, so they don't anchor the budget.
+        var st=(sw.approval_status==null)?'':sw.approval_status;
+        if(!(sw.system_approved||st==='hm_approved'||st==='ed_approved'||st==='completed')) return;
+        var items=sw.items||[]; items.forEach(function(it){
+          if(!it||it.category!==category) return;
+          catCosts.push(it.cost);
+          if(want && it.description && String(it.description).trim().toLowerCase()===want) descCosts.push(it.cost);
+        });
+      });
     });
   }catch(e){}
   var d=_sowCostStats(descCosts);
