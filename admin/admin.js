@@ -539,6 +539,8 @@
     + '@keyframes dlgin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}'
     + '.dlg-hd{background:var(--dark,#223F35);color:#fff;padding:12px 18px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;}'
     + '.dlg-hd .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex-shrink:0;}'
+    + '.dlg-x{margin-left:auto;flex-shrink:0;background:transparent;border:0;color:#fff;opacity:.72;font-size:22px;line-height:1;cursor:pointer;padding:0 2px;}'
+    + '.dlg-x:hover{opacity:1;}'
     + '.dlg-bd{padding:16px 18px;font-size:14px;color:var(--ink);white-space:pre-wrap;line-height:1.5;}'
     + '.dlg-bd label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 4px;white-space:normal;}'
     + '.dlg-err{color:var(--danger);font-size:12px;margin-top:6px;min-height:14px;}'
@@ -550,7 +552,7 @@
     _dlgEnsureStyle();
     return new Promise(function(resolve){
       var ov = document.createElement('div'); ov.className = 'dlg-ov';
-      var html = '<div class="dlg-hd"><span class="dot"></span>' + esc(opts.title || 'Nation Pathways') + '</div>'
+      var html = '<div class="dlg-hd"><span class="dot"></span>' + esc(opts.title || 'Nation Pathways') + '<button type="button" class="dlg-x" id="dlg-x" aria-label="Close">&times;</button></div>'
         + '<div class="dlg-bd">' + (opts.bodyHtml || esc(opts.message || ''));
       if (opts.fields){
         opts.fields.forEach(function(f){
@@ -605,6 +607,7 @@
       function cancel(){ done((opts.prompt || opts.fields) ? null : false); }
       var okBtn = box.querySelector('#dlg-ok'); if (okBtn) okBtn.onclick = ok;
       var cBtn = box.querySelector('#dlg-cancel'); if (cBtn) cBtn.onclick = cancel;
+      var xBtn = box.querySelector('#dlg-x'); if (xBtn) xBtn.onclick = cancel;
       (opts.extraActions || []).forEach(function(a, i){
         var xb = box.querySelector('[data-dlg-extra="' + i + '"]');
         if (xb) xb.onclick = function(){
@@ -623,7 +626,7 @@
   function dlgPrompt(label, defaultValue, opts){ opts = opts || {}; return _dlgOpen({ title: opts.title, message: opts.message || '', bodyHtml: opts.bodyHtml, prompt: true, label: label, defaultValue: defaultValue, inputType: opts.inputType, step: opts.step, placeholder: opts.placeholder, validate: opts.validate, okText: opts.okText || 'Save' }); }
   // Multi-field branded form. fields: [{key,label,inputType,defaultValue,step,placeholder,validate(value,soFar)->errMsg|''}].
   // Resolves an object of {key:value} on OK, or null on cancel.
-  function dlgForm(title, fields, opts){ opts = opts || {}; return _dlgOpen({ title: title, message: opts.message || '', bodyHtml: opts.bodyHtml, fields: fields, okText: opts.okText || 'Save', cancelText: opts.cancelText, extraActions: opts.extraActions }); }
+  function dlgForm(title, fields, opts){ opts = opts || {}; return _dlgOpen({ title: title, message: opts.message || '', bodyHtml: opts.bodyHtml, fields: fields, okText: opts.okText || 'Save', cancel: opts.cancel, cancelText: opts.cancelText, extraActions: opts.extraActions }); }
 
   async function sendLink(){
     var em = (document.getElementById('em').value || '').trim();
@@ -3001,8 +3004,8 @@
     if (st2 === 'resolved') triage.push({ key: 'reopen', label: 'Reopen' });
     var res = await dlgForm(t.subject || 'Support request',
       canReply ? [{ key: 'reply', label: 'Reply (emailed to the reporter)', type: 'textarea', rows: 3, placeholder: 'Type a reply... (leave blank to just close)' }] : [],
-      { bodyHtml: bodyHtml, okText: canReply ? 'Send reply' : 'Close', cancelText: canReply ? 'Close' : null, extraActions: triage });
-    if (!res) return;                         // closed
+      { bodyHtml: bodyHtml, okText: canReply ? 'Send reply' : 'Close', cancel: false, extraActions: triage });
+    if (!res) return;                         // closed (the top-right x, Escape or backdrop)
     if (res.__action){                        // a triage button (Start/Resolve/Reopen)
       var smap = { start: 'open', resolve: 'resolved', reopen: 'open' };
       await psSetStatus(id, smap[res.__action] || 'open');
@@ -3010,8 +3013,10 @@
     }
     var reply = canReply ? ((res.reply || '').trim()) : '';
     if (!reply) return;                       // "Send reply" with an empty box = just close
+    // Send reply then STAY closed (the dialog already closed on submit;
+    // _psSendReply repaints the inbox). Toast instead of reopening the ticket.
     var ok = await _psSendReply(t, reply);
-    if (ok) window.psView(id);                // reopen so the new message shows in the thread
+    if (ok && typeof adminToast === 'function') adminToast('Reply sent.');
   };
   // Email one reply to the ticket's reporter and append it to the ticket's
   // `replies` thread. Returns true on a successful send. Needs send-notification
