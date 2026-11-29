@@ -6289,6 +6289,63 @@ function _sowRenderItemSuggestions(idx){
     });
   });
 }
+// Budget estimate from the nation's OWN historical work-item costs (OCAP-safe:
+// nothing leaves the app — this is purely in-app aggregation of _sowCache).
+// Prefers an exact-description match (this item's own history) and falls back to
+// the whole category. Returns {level, stats:{n,median,min,max}} or null.
+function _sowCostStats(costs){
+  var nums=costs.map(function(c){ return parseFloat(String(c==null?'':c).replace(/[^0-9.]/g,'')); }).filter(function(n){ return isFinite(n)&&n>0; });
+  if(!nums.length) return null;
+  nums.sort(function(a,b){ return a-b; });
+  var mid=Math.floor(nums.length/2);
+  var median=(nums.length%2) ? nums[mid] : (nums[mid-1]+nums[mid])/2;
+  return { n:nums.length, median:median, min:nums[0], max:nums[nums.length-1] };
+}
+function _sowCostEstimate(category, descSegment){
+  if(!category) return null;
+  var catCosts=[], descCosts=[];
+  var want=(descSegment||'').trim().toLowerCase();
+  try{
+    var cache=window._sowCache||{};
+    Object.keys(cache).forEach(function(uid){
+      var wrap=cache[uid];
+      var sows=(wrap&&Array.isArray(wrap.sows))?wrap.sows:(wrap?[wrap]:[]);
+      sows.forEach(function(sw){ var items=(sw&&sw.items)||[]; items.forEach(function(it){
+        if(!it||it.category!==category) return;
+        catCosts.push(it.cost);
+        if(want && it.description && String(it.description).trim().toLowerCase()===want) descCosts.push(it.cost);
+      }); });
+    });
+  }catch(e){}
+  var d=_sowCostStats(descCosts);
+  if(d) return { level:'item', stats:d };
+  var c=_sowCostStats(catCosts);
+  if(c) return { level:'category', stats:c };
+  return null;
+}
+// Render the "your past cost" hint + a one-tap "Use $X" under a work-item row.
+function _sowRenderCostEstimate(idx){
+  var mount=document.querySelector('[data-sow-cost-hint="'+idx+'"]'); if(!mount) return;
+  var row=document.getElementById('sow_item_'+idx); if(!row){ mount.style.display='none'; return; }
+  var catSel=row.querySelector('[data-sow="category"]');
+  var descInp=row.querySelector('[data-sow="description"]');
+  var cat=catSel?catSel.value:'';
+  var est=_sowCostEstimate(cat, _sowDescSegment(descInp?descInp.value:''));
+  if(!est){ mount.innerHTML=''; mount.style.display='none'; return; }
+  var money=function(n){ return '$'+Math.round(n).toLocaleString(); };
+  var s=est.stats, scope=(est.level==='item')?'this item':'this category';
+  var range=(s.min===s.max)?'':(' · '+money(s.min)+'–'+money(s.max));
+  mount.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--muted);">'
+    +'<span>💡 Your past cost for '+scope+': <strong style="color:var(--text);">'+money(s.median)+'</strong> median ('+s.n+' job'+(s.n===1?'':'s')+')'+range+'</span>'
+    +'<button type="button" data-sow-usecost="'+Math.round(s.median)+'" title="Use this estimate" style="background:var(--surface);border:1px solid var(--border);color:var(--accent-ink,var(--text));border-radius:999px;padding:2px 9px;font-size:11px;cursor:pointer;white-space:nowrap;">Use '+money(s.median)+'</button>'
+    +'</div>';
+  mount.style.display='';
+  var btn=mount.querySelector('[data-sow-usecost]');
+  if(btn) btn.addEventListener('click',function(){
+    var costInp=row.querySelector('[data-sow="cost"]');
+    if(costInp){ costInp.value=btn.getAttribute('data-sow-usecost'); try{ costInp.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){} if(typeof recalcSowTotal==='function') recalcSowTotal(); }
+  });
+}
 function addSowItem(data){
   var cont=document.getElementById('sow_items');if(!cont)return;
   var idx=_sowItemIdx++;
@@ -6306,17 +6363,20 @@ function addSowItem(data){
     +'<button type="button" data-sow-del="'+idx+'" style="background:none;border:1px solid var(--danger-border);color:var(--danger);border-radius:6px;padding:6px 8px;cursor:pointer;font-size:12px;">✕</button>'
     +'</div>'
     // Alexa-style suggestion chips (per the selected category + past work orders).
-    +'<div data-sow-sugg="'+idx+'" style="display:none;margin-top:8px;"></div>';
+    +'<div data-sow-sugg="'+idx+'" style="display:none;margin-top:8px;"></div>'
+    // In-app budget estimate from the nation's own historical costs (OCAP-safe).
+    +'<div data-sow-cost-hint="'+idx+'" style="display:none;margin-top:6px;"></div>';
   cont.appendChild(div);
   div.querySelector('[data-sow-del]').addEventListener('click',function(){
     var el=document.getElementById('sow_item_'+idx);if(el)el.remove();
     recalcSowTotal();
   });
   var _catSel=div.querySelector('[data-sow="category"]');
-  if(_catSel) _catSel.addEventListener('change',function(){ _sowRenderItemSuggestions(idx); });
+  if(_catSel) _catSel.addEventListener('change',function(){ _sowRenderItemSuggestions(idx); _sowRenderCostEstimate(idx); });
   var _descInp=div.querySelector('[data-sow="description"]');
-  if(_descInp) _descInp.addEventListener('input',function(){ _sowRenderItemSuggestions(idx); });
+  if(_descInp) _descInp.addEventListener('input',function(){ _sowRenderItemSuggestions(idx); _sowRenderCostEstimate(idx); });
   _sowRenderItemSuggestions(idx);
+  _sowRenderCostEstimate(idx);
   recalcSowTotal();
 }
 function cancelCtAction() {
