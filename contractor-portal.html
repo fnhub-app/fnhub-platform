@@ -126,6 +126,9 @@
                   border-radius:999px; cursor:pointer; border:1px solid var(--cp-accent);
                   background:transparent; color:var(--ink); }
     .cp-acc-btn.on { background:var(--cp-accent); color:var(--cp-accent-ink); border-color:var(--cp-accent); }
+    .cp-acc-rm-btn { width:auto; margin:0; flex:0 0 auto; padding:7px 10px; font-size:12px; font-weight:700;
+                     border-radius:999px; cursor:pointer; border:1px solid var(--err); background:transparent; color:var(--err); }
+    .cp-oc-add { margin-top:12px; padding-top:10px; border-top:1px dashed var(--line); }
     /* Account-level compliance card (WSIB / insurance) — shown only when a
        certificate is missing or expired. */
     .cp-compliance { border:1px solid var(--err); background:#fef2f2; border-radius:12px; padding:14px 16px; margin:4px 0 18px; }
@@ -204,14 +207,18 @@
         <!-- Owner-only: manage which teammates can see invoices (self-renders
              empty for non-owners). -->
         <div id="cp_team_manage"></div>
-        <p class="cp-note">Need to give a colleague access to this portal? Request it below. The housing office reviews it, and once approved the person can sign in with their own mobile number or email. Enter a mobile number, an email, or both.</p>
-        <input id="cp_tm_name" type="text" placeholder="Full name" autocomplete="off"/>
-        <input id="cp_tm_phone" type="tel" inputmode="tel" placeholder="Mobile number (optional if email given)" autocomplete="off"/>
-        <input id="cp_tm_email" type="email" inputmode="email" placeholder="Email (optional if mobile given)" autocomplete="off"/>
-        <input id="cp_tm_role" type="text" placeholder="Role / trade (optional)" autocomplete="off"/>
-        <button id="cp_tm_send" type="button" class="cp-tm-send" data-cp-addperson="1">Request access for this person</button>
-        <div class="cp-msg" id="cp_tm_msg"></div>
-        <div id="cp_tm_list"></div>
+        <!-- Non-owner "request access" form; hidden for owners (they use the
+             direct crew manager above). -->
+        <div id="cp_tm_request">
+          <p class="cp-note">Need to give a colleague access to this portal? Request it below. The housing office reviews it, and once approved the person can sign in with their own mobile number or email. Enter a mobile number, an email, or both.</p>
+          <input id="cp_tm_name" type="text" placeholder="Full name" autocomplete="off"/>
+          <input id="cp_tm_phone" type="tel" inputmode="tel" placeholder="Mobile number (optional if email given)" autocomplete="off"/>
+          <input id="cp_tm_email" type="email" inputmode="email" placeholder="Email (optional if mobile given)" autocomplete="off"/>
+          <input id="cp_tm_role" type="text" placeholder="Role / trade (optional)" autocomplete="off"/>
+          <button id="cp_tm_send" type="button" class="cp-tm-send" data-cp-addperson="1">Request access for this person</button>
+          <div class="cp-msg" id="cp_tm_msg"></div>
+          <div id="cp_tm_list"></div>
+        </div>
       </div>
 
       <button id="cp_signout" type="button" class="cp-ghost cp-signout">Sign out</button>

@@ -10271,6 +10271,15 @@ function saveContractor(opts){
     sigCt:    { name:get('ct_sig_ct_name'),    title:get('ct_sig_ct_title'), date:get('ct_sig_ct_date'), image:(typeof getSigDataURL==='function'?getSigDataURL('ct_sig_canvas_ct'):'') },
     addedAt: isEdit ? (contractors[editIdx].addedAt||new Date().toISOString().slice(0,10)) : new Date().toISOString().slice(0,10)
   };
+  // Contractor Portal: when a business is FIRST added, auto-designate the first
+  // Key Person as the account owner (isOwner) so the owner can self-manage crew
+  // access + invoice visibility in the portal without a manual setup step. Only
+  // on create (never re-stamps an existing record), and only if no owner is set
+  // yet. Staff can change it later via the Key People star-Owner toggle.
+  if (!isEdit && Array.isArray(data.people) && data.people.length
+      && !data.people.some(function(p){ return p && p.isOwner; })) {
+    data.people[0].isOwner = true;
+  }
   // Set workflow status. The "Save Draft → Submit Contractor" gate
   // applies to:
   //   • brand-new contractors (no edit row)
