@@ -165,6 +165,7 @@ interface Window {
   mountPhasePicker: (...args: any[]) => any;
   HOUSING_CLASSIFICATIONS: any[];
   backfillUnitClassifications: (...args: any[]) => any;
+  MRQ_TREE: any;
   _prjProjects: any[];
   _prjLots: any[];
   _swipeTabsWired: boolean;
