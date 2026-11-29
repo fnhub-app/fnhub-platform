@@ -32,12 +32,14 @@
   // BUMP THIS whenever the procedures are updated to match app changes so staff
   // can see how current the guidance is. A single doc may override it with its
   // own `rev` field once its content diverges from the rest of the set.
-  var SOP_REVISION = '2026-11-24';
+  var SOP_REVISION = '2026-11-29';
 
   // Revision history shown at the foot of every document. Add a new entry
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-11-29', change: 'Contractor Portal: documented the Account Owner (&#9733;) &mdash; set on the first key contact when a contractor is added, changeable later &mdash; who now manages their own crew (add/remove, no staff approval) and controls who sees invoices per teammate; and that contractors can now sign in by email as well as text, staying signed in for up to 7 days.' },
+    { date: '2026-11-29', change: 'Added the unit Housing Classification (tenure) field &mdash; set beside Funder, inherits from the linked application, and powers tenure counts (e.g. &ldquo;how many units are rent to own?&rdquo;) &mdash; with a Backfill button in Settings &rarr; Unit Matching; and documented the shared, searchable Phase list (project &rarr; lot &rarr; unit) gated by the new Add/manage phases authority.' },
     { date: '2026-11-24', change: 'Updated the AI Assistant SOP for the unified help window: open it from the round assistant button in the bottom-right corner (your nation&rsquo;s logo) instead of a header button; one window now handles chat, how-to (grounded in your Support FAQ and housing policy), Draft-with-AI notes, and Report-an-issue to the help desk; the quick-start prompt chips were removed.' },
     { date: '2026-11-18', change: 'Added a Unit Codes & Keys SOP: automatic unit codes and back-fill, the per-unit Key Inventory tab (add / issue / return / lost / retire), printable key tags (code + QR, no address), key-pickup instructions that reach the contractor portal, and enabling the optional Key Inventory module.' },
     { date: '2026-11-09', change: 'Added step-flow and approval-chain infographics to every SOP — the two end-to-end guides, each module, and each Settings tab — so key workflows read at a glance.' },
@@ -189,10 +191,19 @@
     + '<h2>Invite a Contractor to the Portal</h2>'
     + '<ol>'
     + '<li>Open the approved contractor\'s card &rarr; footer &rarr; <strong>Invite to portal</strong>.</li>'
-    + '<li>Tick which Key People get the sign-in text, then <strong>Send</strong>. This authorizes those exact mobile numbers.</li>'
-    + '<li>The contractor opens the Contractor Portal link, enters their mobile number, gets a one-time code by text, and signs in.</li>'
+    + '<li>Tick which Key People get the sign-in link, then <strong>Send</strong>. The link is <strong>texted and emailed</strong> to each contact, and authorizes their exact mobile number and/or email.</li>'
+    + '<li>The contractor opens the Contractor Portal link and signs in by <strong>text</strong> (mobile + one-time code) <strong>or email</strong> (email + one-time code) &mdash; whichever channel the invite authorized. They stay signed in for up to 7 days of inactivity.</li>'
     + '</ol>'
     + '<p>If sign-in says &ldquo;no invite for this number,&rdquo; send the invite from this contractor\'s card. If they sign in but see no jobs, make sure the work orders are assigned to the <strong>same</strong> contractor record they signed in under.</p>'
+
+    + '<h2>Account Owner &amp; the Contractor\'s Crew</h2>'
+    + '<p>One Key Person is the contractor\'s <strong>Account Owner</strong>. When you add a new contractor, the <strong>first</strong> Key Person is marked owner automatically; you can move it later with the <strong>&#9733; Owner</strong> toggle on the Key People list (exactly one owner). The owner manages their own crew in the portal &mdash; no staff approval needed:</p>'
+    + '<ul>'
+    + '<li><strong>Add a crew member</strong> (name + mobile and/or email) &mdash; the portal writes the invite for them automatically.</li>'
+    + '<li><strong>Remove a crew member</strong> &mdash; their access is turned off and any unused invite is voided.</li>'
+    + '<li><strong>Grant or hide invoices</strong> &mdash; the owner decides, per teammate, who may see the contractor\'s invoices in the portal.</li>'
+    + '</ul>'
+    + '<p>A non-owner teammate instead uses the portal\'s <strong>request access</strong> form, which comes to staff to approve (adds the person and writes their invite). Until an owner is designated, every portal teammate can see invoices (unchanged behaviour); invoice-privacy only takes effect once you mark an owner.</p>'
 
     + '<h2>Assign a Work Order</h2>'
     + '<ol>'
@@ -312,7 +323,7 @@
     <p>Click a unit anywhere &mdash; an address link, a table row, or a deep link &mdash; and the <strong>Edit Unit</strong> card opens. There is one card per unit.</p>
     <h2>The unit card tabs</h2>
     <table><thead><tr><th>Tab</th><th>What it holds</th></tr></thead><tbody>
-    <tr><td>Overview</td><td>Address, bed/bath/type, flags, funder, status, assignment type, inspection dates, notes.</td></tr>
+    <tr><td>Overview</td><td>Address, bed/bath/type, flags, funder, housing classification (tenure), phase, status, assignment type, inspection dates, notes.</td></tr>
     <tr><td>Tenant</td><td>The assigned tenant and tenancy history.</td></tr>
     <tr><td>Matches</td><td>Approved applicants who are a potential match for this unit, ranked by fit, with an Assign button. Shown for vacant units when the Match module is on.</td></tr>
     <tr><td>Approvals</td><td>Budget indicator and the HM/ED signature blocks for the unit's renovation budget.</td></tr>
@@ -327,7 +338,8 @@
     <li>Enter the <strong>Unit Number</strong> and <strong>Street Address</strong> (both required).</li>
     <li>Optionally pick <strong>Build on Lot</strong> to tie the unit to a capital-project lot.</li>
     <li>Set <strong>Bedrooms</strong>, <strong>Bathrooms</strong>, <strong>Type</strong> (Detached, Duplex, 4/5/6-Plex, Complex, Mobile, or an Admin/Band/Commercial Building), and <strong>Foundation</strong>.</li>
-    <li>Choose the <strong>Funder / Program</strong> (Band, ISC, CMHC Sec. 95, Other) and fill <strong>Phase</strong>, <strong>Year Built</strong>, <strong>Monthly Rent</strong>, and <strong>Construction Cost</strong> as known.</li>
+    <li>Choose the <strong>Funder / Program</strong> (Band, ISC, CMHC Sec. 95, Other) and the <strong>Housing Classification</strong> (tenure &mdash; Rent to Own, Social Housing, Section 10, Band House, Owned, &hellip;), which sits beside Funder.</li>
+    <li>Fill <strong>Phase</strong>, <strong>Year Built</strong>, <strong>Monthly Rent</strong>, and <strong>Construction Cost</strong> as known. <strong>Phase</strong> is a searchable list &mdash; type to filter existing phases, and roles with the phase authority get a <strong>+ New</strong> button to add one.</li>
     <li>Toggle <strong>Accessible</strong> or <strong>Elders Unit</strong> if they apply, add any <strong>Notes</strong>, and drag in <strong>Photos</strong>.</li>
     <li>Click <strong>Add Unit</strong>. The unit appears in Inventory and is available for matching once its status is vacant.</li>
     </ol>
@@ -349,6 +361,12 @@
     <li><strong>Regular</strong> &mdash; permanent placement (default, no badge).</li>
     <li><strong>Temporary</strong> &mdash; urgent/emergency placement; red TEMPORARY badge; jumps the Match queue.</li>
     <li><strong>Transition</strong> &mdash; probationary placement; blue TRANSITION badge; treated as lower-urgency on Match.</li>
+    </ul>
+    <h2>Housing Classification (tenure)</h2>
+    <p>Each unit carries a <strong>Housing Classification</strong> &mdash; its tenure / ownership type (Rent to Own, Social Housing, Section 10, Band House, Employee Housing, Owned, Rental, &hellip;), set beside Funder on the unit card. It lets you (and the AI assistant) count units by tenure, e.g. &ldquo;how many units are rent to own?&rdquo;</p>
+    <ul>
+    <li>When a unit's classification is blank, it <strong>inherits from the linked application</strong> as a prefill.</li>
+    <li>To fill it across the whole portfolio at once, use <strong>Settings &rarr; Unit Matching &rarr; Backfill classifications from applications</strong> (management only) &mdash; it sets every blank unit from its application and is safe to re-run.</li>
     </ul>
     <h2>List vs Cards view</h2>
     <p>Use the <strong>List / Cards</strong> toggle above the table. It is remembered per device and shows the same filtered, sorted units either way &mdash; only the layout changes.</p>
@@ -664,11 +682,13 @@
     <li>The card tracks WSIB clearance and liability insurance with expiry dates.</li>
     <li>Expired compliance shows as a flag. Awarding an RFQ to a contractor with expired or missing compliance <strong>warns</strong> (it does not hard-block).</li>
     </ul>
+    <h2>Account Owner (&#9733;)</h2>
+    <p>One Key Person is the contractor's <strong>Account Owner</strong>. On a <strong>new</strong> contractor the first Key Person is marked owner automatically; change it any time with the <strong>&#9733; Owner</strong> toggle on the Key People list (there is always exactly one). The owner can manage their own crew and control who sees invoices from inside the Contractor Portal &mdash; see the Contractor Portal procedure.</p>
     <h2>Invite to portal</h2>
-    <p>If the Contractor Portal is enabled, use <strong>Invite to portal</strong> on the contractor card to text a sign-in link to chosen key contacts. See the Contractor Portal procedure for the full flow.</p>
+    <p>If the Contractor Portal is enabled, use <strong>Invite to portal</strong> on the contractor card to send a sign-in link to chosen key contacts &mdash; it is both <strong>texted and emailed</strong>, so a contact can sign in by phone or by email. See the Contractor Portal procedure for the full flow.</p>
     <h2>Notes and cautions</h2>
     <ul>
-    <li><strong>Contractor details live in a data blob</strong> &mdash; only name, trade, and status are top-level; contacts, phone, email, and compliance ride the contractor's data. This matters only for exports/integration.</li>
+    <li><strong>Contractor details live in a data blob</strong> &mdash; only name, trade, and status are top-level; contacts, phone, email, compliance, and the owner flag ride the contractor's data. This matters only for exports/integration.</li>
     <li>Keep compliance expiry dates current so RFQ eligibility warnings are accurate.</li>
     <li>The recommend step is retained even when one person can both recommend and approve, so there is always a two-check trail where roles allow.</li>
     <li>All actions are recorded in the Audit Log.</li>
@@ -686,30 +706,45 @@
     <h2>Who does what</h2>
     <table><thead><tr><th>Who</th><th>Does</th></tr></thead><tbody>
     <tr><td>HM / ED</td><td>Invite a contractor's key contact, assign work to that contractor.</td></tr>
-    <tr><td>Management</td><td>Review the Contractor Submissions worklist &mdash; approve/reject invoices, view photos and notes.</td></tr>
-    <tr><td>Contractor</td><td>Signs in by phone, views work orders, uploads photos/invoices/notes, sets progress.</td></tr>
+    <tr><td>Management</td><td>Review the Contractor Submissions worklist &mdash; approve/reject invoices, view photos and notes; approve a non-owner's request to join a contractor.</td></tr>
+    <tr><td>Account Owner (contractor)</td><td>The designated owner key-contact: manages their own crew (add/remove) and sets who sees invoices, all from the portal.</td></tr>
+    <tr><td>Contractor</td><td>Signs in by phone or email, views work orders, uploads photos/invoices/notes, sets progress.</td></tr>
     </tbody></table>
     <h2>How a contractor gets access</h2>
     <p>Access needs <strong>two</strong> things, both anti-impersonation:</p>
     <ol>
-    <li>Staff <strong>invite</strong> the contractor's key contact (whose phone must already be on the contractor's people list).</li>
-    <li>The contractor signs in by <strong>phone one-time code (OTP)</strong> and is linked only if an unused, unexpired invite matches that phone <strong>and</strong> that phone is on the contractor's people list.</li>
+    <li>Staff <strong>invite</strong> the contractor's key contact (whose phone or email must already be on the contractor's people list).</li>
+    <li>The contractor signs in by <strong>one-time code (OTP)</strong> &mdash; by <strong>text</strong> (mobile) or by <strong>email</strong> &mdash; and is linked only if an unused, unexpired invite matches that phone/email <strong>and</strong> it is on the contractor's people list.</li>
     </ol>
     <h2>Invite a contractor (staff)</h2>
     <ol>
     <li>Open the contractor's card.</li>
     <li>Click <strong>Invite to portal</strong> in the footer.</li>
-    <li>Pick which key contacts should get the sign-in text (only people already on the contractor file).</li>
-    <li>Send. The chosen numbers are authorized and a courtesy email goes out.</li>
+    <li>Pick which key contacts should get the sign-in link (only people already on the contractor file).</li>
+    <li>Send. The link is <strong>texted and emailed</strong> to each chosen contact, authorizing their mobile and/or email.</li>
     <li>Assign a Maintenance Request to that contractor so a work order appears in their portal.</li>
     </ol>
     <h2>The contractor signs in and submits</h2>
     <ol>
-    <li>The contractor opens the portal link and enters their mobile number.</li>
-    <li>They enter the 6-digit code texted to them.</li>
+    <li>The contractor opens the portal link and signs in by <strong>text</strong> (mobile) or <strong>email</strong> &mdash; whichever the invite authorized.</li>
+    <li>They enter the 6-digit one-time code. They then stay signed in for up to <strong>7 days</strong> of inactivity (a Sign out button clears it).</li>
     <li>They see only their own assigned work orders &mdash; tenant contact to coordinate access, scope, hazards, target dates, housing contact. Internal data (cost, budget, approval chain) is hidden.</li>
     <li>Per job they can upload <strong>photos</strong>, upload an <strong>invoice</strong>, add a <strong>note</strong>, and set <strong>% complete</strong>.</li>
     </ol>
+    <h2>Account Owner &amp; self-managed crew</h2>
+    <p>One Key Person is the contractor's <strong>Account Owner</strong> (staff set this with the &#9733; Owner toggle on the contractor card; the first Key Person on a new contractor is the owner by default). The owner gets a <strong>&ldquo;Your crew&rdquo;</strong> manager on the portal home and runs their own team &mdash; <strong>no staff approval needed</strong>:</p>
+    <ul>
+    <li><strong>Add a crew member</strong> by name + mobile and/or email &mdash; the invite is written for them automatically.</li>
+    <li><strong>Remove a crew member</strong> &mdash; their access is turned off and any unused invite voided.</li>
+    <li><strong>Show or hide invoices</strong> per teammate (see below).</li>
+    </ul>
+    <p>A <strong>non-owner</strong> teammate does not get the crew manager &mdash; they use a <strong>request access</strong> form instead, which comes to staff to approve on the worklist.</p>
+    <h2>Invoice visibility</h2>
+    <ul>
+    <li>Not every teammate should see the contractor's invoices. The <strong>Account Owner</strong> grants or revokes invoice access per teammate from the crew manager.</li>
+    <li>A teammate without access does not see the submit-invoice box and their invoice rows are hidden from &ldquo;Your submissions&rdquo;. The owner always sees invoices.</li>
+    <li>Until an owner is designated, <strong>everyone sees invoices</strong> (the prior behaviour) &mdash; gating only begins once staff mark an owner.</li>
+    </ul>
     <h2>Review submissions (staff)</h2>
     <ol>
     <li>On the landing page, open the <strong>Contractor Submissions</strong> worklist section (management only).</li>
@@ -721,7 +756,7 @@
     <h2>Notes and cautions</h2>
     <ul>
     <li><strong>The invite alone does not grant access</strong> &mdash; the phone must also be on the contractor's people list. Keep contractor contact phones accurate.</li>
-    <li>The portal requires the Phone sign-in provider and an SMS provider configured for your nation, plus the portal migrations.</li>
+    <li>The portal requires the sign-in providers configured for your nation &mdash; the Phone provider + an SMS provider for text sign-in, and the Email provider (with working email) for email sign-in &mdash; plus the portal migrations.</li>
     <li>A contractor whose work orders are all in-house or unassigned sees an empty list &mdash; assign them a job first.</li>
     <li>Staff can preview exactly what a contractor sees via <strong>Preview portal view</strong>.</li>
     <li>All submissions and file accesses are recorded in the Audit Log.</li>
@@ -824,6 +859,13 @@
     <li>To attach a unit that already exists, use <strong>Link existing unit</strong> on the lot's row.</li>
     <li>To build new units, click <strong>Create Units from Lots</strong>. Fill the shared unit details (Street, Bedrooms, Bathrooms, Type, Funder, Year Built), tick the lots to build on, give each an editable unit number, and click <strong>Create Units</strong>. Each new unit is linked to its lot and the project, and the lot flips to <strong>built</strong>.</li>
     </ol>
+    <h2>Phases</h2>
+    <p>A project, each of its lots, and each unit can carry a <strong>Phase</strong> &mdash; drawn from one shared, searchable list per nation (so phase names stay consistent everywhere they appear).</p>
+    <ul>
+    <li>The project form has a <strong>Phase</strong> field; new lots inherit the project's phase, and the Lots table has a per-lot <strong>Phase</strong> column so a lot can be set to a different phase than its project.</li>
+    <li>When you create units from lots, each unit's phase is taken from its <strong>lot &rarr; project phase &rarr; the CP number</strong>, in that order.</li>
+    <li>The phase field is a searchable picker &mdash; type to filter. Adding a brand-new phase needs the <strong>Add / manage phases</strong> authority (Settings &rarr; Approval Authority &rarr; Inventory; default ED/CFO); everyone else picks from the existing list.</li>
+    </ul>
     <h2>Allocate costs to units</h2>
     <ol>
     <li>Click <strong>Allocate Costs to Units</strong> (Allocate Costs authority).</li>
@@ -1331,6 +1373,7 @@
     <tr><td>Edit Match Priority</td><td>Who can change the placement-order model on Match (separate from scoring).</td></tr>
     <tr><td>Approve Inspection</td><td>Who can sign off a unit inspection report.</td></tr>
     <tr><td>Manage Projects / Allocate Costs</td><td>Who can create/edit capital projects, and who can allocate project costs to units.</td></tr>
+    <tr><td>Add / manage phases (Inventory group)</td><td>Who can add a new unit/project phase to the shared phase list (default ED/CFO). Everyone else picks from existing phases.</td></tr>
     <tr><td>Access Leadership Dashboard</td><td>Which roles can open the Chief &amp; Council KPI dashboard.</td></tr>
     <tr><td>Manage BCR / Merge Tenants</td><td>Who can edit the BCR list and merge duplicate tenant records.</td></tr>
     </tbody></table>
@@ -1575,6 +1618,12 @@
     <li>Change the <strong>Points</strong> on any factor row. The maximum updates automatically.</li>
     <li>Click <strong>Save</strong>. New scorecards use the updated weights immediately.</li>
     </ol>
+    <h2>Unit Housing Classifications (backfill)</h2>
+    <p>This tab also holds a <strong>Unit Housing Classifications</strong> card with a <strong>Backfill classifications from applications</strong> button (management only). It sets a Housing Classification (tenure) on every unit that doesn't have one yet, copied from that unit's linked application, so tenure counts and reports are complete without opening each unit.</p>
+    <ul>
+    <li>Units with no linked application, or that already have a classification, are left as&ndash;is.</li>
+    <li>It is safe to run more than once. You can also set the classification per unit on the Edit Unit card.</li>
+    </ul>
     <h2>Notes and cautions</h2>
     <ul>
     <li><strong>This is about fit, not need.</strong> Application scoring answers urgency; Match Priority answers who is placed first.</li>
