@@ -57,9 +57,20 @@
       _get('finance_rent_ledger?select=tenant_id,entry_type,amount,entry_date&limit=20000'),
       _get('finance_arrangements?select=*&order=created_at.desc&limit=2000'),
       _get('finance_arr_payments?select=id,arrangement_id,payment_date,amount,voids_id&limit=20000'),
-      _get('tenants?select=id,full_name,application_id,current_unit_id&merged_into=is.null&limit=5000')
+      _get('tenants?select=id,full_name,application_id,current_unit_id,merged_into&limit=5000')
     ]).then(function (res) {
-      var ledger = res[0] || [], arrs = res[1] || [], pays = res[2] || [], tenants = res[3] || [];
+      var ledger = res[0] || [], arrs = res[1] || [], pays = res[2] || [], allTenants = res[3] || [];
+      // Canonicalize duplicate tenant rows (merged_into) to the surviving person
+      // BEFORE summing, so a balance or arrangement tagged to a merged duplicate
+      // aggregates under the canonical tenant -- matching Finance's own
+      // _finCanonicalizeTenantRefs(). Without this, an A/R balance imported
+      // against a duplicate row never shows against the canonical tenant (e.g.
+      // the TIC resolves the person by name -> canonical id and sees $0), even
+      // though Finance displays it under one person.
+      var canonMap = {};
+      allTenants.forEach(function (t) { canonMap[t.id] = t.merged_into || t.id; });
+      var canon = function (id) { return canonMap[id] || id; };
+      var tenants = allTenants.filter(function (t) { return !t.merged_into; });   // canonical only, for name resolution
       // Balance per tenant. Finance stores every row's amount SIGNED (charges
       // positive; payments and credits negative — see _rentLedgerToRow), so a
       // row's amount IS its balance contribution for every entry_type,
@@ -69,11 +80,12 @@
       var bal = {}, lastPay = {};
       ledger.forEach(function (r) {
         if (!r || !r.tenant_id || !TYPES[r.entry_type]) return;
-        bal[r.tenant_id] = (bal[r.tenant_id] || 0) + (Number(r.amount) || 0);
+        var cid = canon(r.tenant_id);
+        bal[cid] = (bal[cid] || 0) + (Number(r.amount) || 0);
         // Last real payment date (negative payment rows), for the C&C report.
         if (r.entry_type === 'payment' && Number(r.amount) < 0) {
           var d = String(r.entry_date || '').slice(0, 10);
-          if (d && (!lastPay[r.tenant_id] || d > lastPay[r.tenant_id])) lastPay[r.tenant_id] = d;
+          if (d && (!lastPay[cid] || d > lastPay[cid])) lastPay[cid] = d;
         }
       });
       // Void handling: skip both the reversal rows (voids_id set) AND the
@@ -94,7 +106,7 @@
       });
       arrs.forEach(function (a) {
         if (!a || a.archived) return;
-        var e = CACHE.byTenant[a.tenant_id];
+        var e = CACHE.byTenant[canon(a.tenant_id)];
         if (e) { e.arrangements.push(a); e.payments = e.payments.concat(paysByArr[a.id] || []); }
       });
       CACHE.loaded = true;
