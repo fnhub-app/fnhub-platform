@@ -28,6 +28,11 @@ const SUPABASE_SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 const MODEL          = 'claude-sonnet-5-5'
 const MAX_ROW_LIMIT  = 50   // hard cap on rows returned per query
 const MAX_TOOL_TURNS = 6    // hard cap on the tool-use loop
+// Max housing-policy characters injected into a prompt. A full nation policy
+// can run 40-50 pages (~130k chars); keep headroom so the AI sees ALL of it,
+// not just the first few pages. (Trade-off: a long policy injected on every
+// chat turn uses more input tokens, counted against the monthly AI cap.)
+const POLICY_MAX_CHARS = 200000
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -1067,7 +1072,7 @@ Rules:
     const rtype    = ctx?.recordType || 'housing record'
     const rname    = ctx?.recordName || ''
     const rcontext = String(ctx?.recordContext || '').slice(0, 4000)
-    const policy   = String(ctx?.policyText || '').slice(0, 8000)
+    const policy   = String(ctx?.policyText || '').slice(0, POLICY_MAX_CHARS)
     const policyBlock = policy
       ? ('Relevant housing policy (ground the note in it where it applies; do NOT invent policy not stated here):\n"""\n' + policy + '\n"""')
       : ''
@@ -1122,7 +1127,7 @@ Write 2-4 sentences. Be professional, clear, and compassionate. Reference specif
     const tone      = ctx?.tone      || 'professional'
     const details   = ctx?.details   || ''
     const sender    = ctx?.sender    || (nation + ' Housing Department')
-    const policy    = String(ctx?.policyText || '').slice(0, 16000)
+    const policy    = String(ctx?.policyText || '').slice(0, POLICY_MAX_CHARS)
     const policyBlock = policy
       ? ('HOUSING POLICY (the authoritative policy of this nation - ground the letter in it and, where it applies, cite the relevant part in plain language; do NOT invent policy that is not stated here):\n"""\n' + policy + '\n"""')
       : 'No housing policy text was provided for this nation. Write a correct, professional letter but do NOT cite specific policy clauses you cannot verify.'
@@ -1230,7 +1235,7 @@ Rules:
 
   // Housing policy -- grounds policy questions in the nation's own policy text
   // (read live from housing_settings by the handler, so it is always current).
-  const policyChat = String(ctx?.policyText || '').slice(0, 16000)
+  const policyChat = String(ctx?.policyText || '').slice(0, POLICY_MAX_CHARS)
   const policyBlock = policyChat
     ? `\n\n## Housing policy (${nationShort}'s authoritative policy -- ANSWER POLICY QUESTIONS FROM THIS)\nWhen the question is about eligibility, allocation / points / scoring rules, arrears, transfers, evictions, pets, occupancy standards, or any other rule, answer FROM the policy text below and cite the relevant part in plain language. Do NOT invent policy that is not written here; if the policy does not cover it, say so plainly.\n"""\n${policyChat}\n"""`
     : `\n\n## Housing policy\nNo housing policy text is available to you. If asked a policy question, say the policy has not been loaded yet (an ED can paste it in Settings -> Housing policy) and do NOT invent policy.`
