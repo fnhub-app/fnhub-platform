@@ -1586,6 +1586,67 @@
     return n || (p.full_name || '');
   }
 
+  // ── Child Tax Benefit (Canada Child Benefit) estimator ────────────────────
+  // Federal CCB, benefit year July 2026 - June 2027 (CRA). Maximums, thresholds
+  // and phase-out rates are published annually; update _TIC_CCB each July.
+  // The upper-tier fixed amount equals rateLow * (t2 - t1), so a single
+  // continuous reduction formula reproduces CRA's published figures
+  // ($3,123 / $6,022 / ... ) without hardcoding them. Source:
+  // canada.ca/en/revenue-agency/services/child-family-benefits/canada-child-benefit/how-much.html
+  var _TIC_CCB = {
+    year: '2026–27',
+    maxUnder6: 8157, max6to17: 6883,
+    t1: 38237, t2: 82847,
+    rateLow:  { 1: 0.07,  2: 0.135, 3: 0.19, 4: 0.23  },   // income t1..t2, by # children (4 = 4+)
+    rateHigh: { 1: 0.032, 2: 0.057, 3: 0.08, 4: 0.095 }    // income above t2
+  };
+  // Count household members under 6 and 6-17 from the application's habitants
+  // (members with a known DOB only; staff can adjust the counts in the form).
+  function _ticCcbCounts(){
+    var app = _ticState.application || {};
+    var hab = _ticIsArray(app.habitants) ? app.habitants : [];
+    var under6 = 0, sixTo17 = 0;
+    hab.forEach(function(h){
+      if(!h || (!h.fn && !h.ln)) return;
+      var a = _ticAgeNum(h.dob);
+      if(a == null) return;
+      if(a < 6) under6++;
+      else if(a < 18) sixTo17++;
+    });
+    return { under6: under6, sixTo17: sixTo17 };
+  }
+  // Live estimate; reads the three inputs and writes the result. Exposed on
+  // window for the inline oninput handlers.
+  function _ticCcbCalc(){
+    var out = document.getElementById('tic_ccb_out'); if(!out) return;
+    var intOf = function(id){ var e=document.getElementById(id); return e ? Math.max(0, parseInt(String(e.value).replace(/[^0-9]/g,''),10) || 0) : 0; };
+    var n6 = intOf('tic_ccb_under6'), n17 = intOf('tic_ccb_6to17'), nKids = n6 + n17;
+    if(nKids === 0){ out.innerHTML = '<span style="color:var(--muted);font-size:12px;">Enter at least one child under 18.</span>'; return; }
+    var afniEl = document.getElementById('tic_ccb_afni');
+    var afniRaw = afniEl ? String(afniEl.value).trim() : '';
+    var afni = afniRaw ? Math.max(0, parseFloat(afniRaw.replace(/[^0-9.]/g,'')) || 0) : 0;
+    var C = _TIC_CCB, band = Math.min(nKids, 4);
+    var totalMax = n6 * C.maxUnder6 + n17 * C.max6to17;
+    var reduction;
+    if(afni <= C.t1)      reduction = 0;
+    else if(afni <= C.t2) reduction = C.rateLow[band] * (afni - C.t1);
+    else                  reduction = C.rateLow[band] * (C.t2 - C.t1) + C.rateHigh[band] * (afni - C.t2);
+    var annual = Math.max(0, totalMax - reduction), monthly = annual / 12;
+    out.innerHTML =
+      '<div style="display:flex;gap:20px;flex-wrap:wrap;align-items:baseline;">'
+      +   '<div><div style="font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);">Estimated annual</div>'
+      +     '<div style="font-size:22px;font-weight:800;color:var(--text);">' + _ticFmtMoney(annual) + '</div></div>'
+      +   '<div><div style="font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);">Monthly</div>'
+      +     '<div style="font-size:18px;font-weight:800;color:var(--text);">' + _ticFmtMoney(monthly) + '</div></div>'
+      + '</div>'
+      + '<div style="font-size:11px;color:var(--muted);margin-top:6px;">'
+      +   'Maximum ' + _ticFmtMoney(totalMax) + ' − income reduction ' + _ticFmtMoney(reduction)
+      +   (afniRaw ? ' at ' + _ticFmtMoney(afni) + ' family net income' : ' (enter the family net income above to apply the phase-out)')
+      +   ' · ' + nKids + ' child' + (nKids===1?'':'ren') + ', CCB ' + C.year + '. Estimate only.'
+      + '</div>';
+  }
+  window._ticCcbCalc = _ticCcbCalc;
+
   // ── Render: Occupants (from app.coApp + app.habitants) ────────────────────
   function _ticRenderOccupants(){
     var app = _ticState.application;
@@ -1686,7 +1747,22 @@
          + '</div>';
     html += '</div>';
 
+    // Child Tax Benefit (Canada Child Benefit) estimator — counts prefilled from
+    // the household members above; staff adjust and enter the family net income.
+    var _cc = _ticCcbCounts();
+    html += '<div class="tic-section tic-section-spaced">'
+         +   '<div class="tic-section-h">Child Tax Benefit Estimator</div>'
+         +   '<div style="font-size:12px;color:var(--muted);margin:0 0 10px;">Estimated federal <strong>Canada Child Benefit</strong> for the July 2026–June 2027 year. Children are counted from the household members above (adjust if needed); enter the family’s adjusted net income to apply the income phase-out. An estimate only — confirm amounts with the CRA.</div>'
+         +   '<div class="tic-grid-2">'
+         +     '<div class="tic-field"><label class="tic-field-lbl">Children under 6</label><input class="tic-input" id="tic_ccb_under6" type="number" min="0" step="1" value="' + _cc.under6 + '" oninput="_ticCcbCalc()"/></div>'
+         +     '<div class="tic-field"><label class="tic-field-lbl">Children 6 to 17</label><input class="tic-input" id="tic_ccb_6to17" type="number" min="0" step="1" value="' + _cc.sixTo17 + '" oninput="_ticCcbCalc()"/></div>'
+         +     '<div class="tic-field"><label class="tic-field-lbl">Adjusted family net income ($)</label><input class="tic-input" id="tic_ccb_afni" type="text" inputmode="decimal" placeholder="e.g. 35000" oninput="_ticCcbCalc()"/></div>'
+         +   '</div>'
+         +   '<div id="tic_ccb_out" style="margin-top:12px;"></div>'
+         + '</div>';
+
     _ticEl('tic_panel_occupants').innerHTML = html;
+    try { _ticCcbCalc(); } catch(e){ /* best-effort */ }
   }
   function _ticOccCoRow(label, key, val, type){
     var t = type || 'text';
