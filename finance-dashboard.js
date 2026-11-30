@@ -271,13 +271,12 @@ function renderDashboard(){
   var tR=0,tL=0,tA=0;
   visTenants.forEach(function(t){
     var v=totals[t.id]||{};tR+=v.rent||0;tL+=v.loan||0;tA+=v.arrangement||0;
-    if((v.rent||0)+(v.loan||0)+(v.arrangement||0)<=0) clearCount++;
   });
   var grand=tR+tL+tA;
   var statsEl = document.getElementById('dashStats');
   // Landing summary stats — Total Owing + Rent Arrears only (the home-style
   // tile hub carries the actions; Accounts Clear / Collections live on their
-  // own pages). clearCount/colCount are still computed for any other callers.
+  // own pages).
   if (statsEl) statsEl.innerHTML=
     kpiCard('Total Owing',  fmt(grand), 'All ledgers — click to view', grand>0?'danger':'', "showKpiDrilldown('total')")+
     kpiCard('Rent Arrears', fmt(tR),    'Click to view by tenant',     tR>0?'danger':'',   "showKpiDrilldown('rent')");
