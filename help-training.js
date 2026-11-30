@@ -32,12 +32,13 @@
   // BUMP THIS whenever the procedures are updated to match app changes so staff
   // can see how current the guidance is. A single doc may override it with its
   // own `rev` field once its content diverges from the rest of the set.
-  var SOP_REVISION = '2026-11-29';
+  var SOP_REVISION = '2026-11-30';
 
   // Revision history shown at the foot of every document. Add a new entry
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-11-30', change: 'Settings / Reno Budget &amp; Maintenance Requests: documented the External Price Reference &mdash; an ED-signed-off catalogue of generic market rates shown as a &ldquo;Market reference&rdquo; line in work-item estimates, kept in-app with no live feed (OCAP).' },
     { date: '2026-11-29', change: 'Renovations / Maintenance Requests: documented the work-item budget estimate &mdash; a &ldquo;Your past cost&rdquo; median (with a Use &#36;X button) built only from the nation&rsquo;s own approved and completed work-item costs, so it stays in-app (OCAP).' },
     { date: '2026-11-29', change: 'Renovations / Maintenance Requests: documented the work-item description suggestions &mdash; a &ldquo;Type or tap&rdquo; chip row per category (drawn from the maintenance catalog and past work orders) that filters as you type, with a comma to start the next item in the same description.' },
     { date: '2026-11-29', change: 'Contractor Portal: documented the Account Owner (&#9733;) &mdash; set on the first key contact when a contractor is added, changeable later &mdash; who now manages their own crew (add/remove, no staff approval) and controls who sees invoices per teammate; and that contractors can now sign in by email as well as text, staying signed in for up to 7 days.' },
@@ -549,7 +550,7 @@
     <ol>
     <li>Open the unit &rarr; <strong>Maintenance Requests</strong> tab &rarr; <strong>+ New Maintenance Request</strong>. (Or use the <strong>Renovation Questionnaire</strong> quick action on the landing page to build the scope through guided questions &mdash; it opens a pre-filled request.)</li>
     <li>On <strong>Overview</strong>, confirm the unit, record the <strong>Overall Condition</strong>, and set the <strong>Target Start / Completion</strong> dates.</li>
-    <li>On <strong>Work Items</strong>, add each piece of work with its <strong>category</strong>, description, and cost &mdash; the <strong>Estimated Cost</strong> on the info strip updates as you go. When you pick a category, a <strong>Type or tap</strong> suggestion row appears under the description with common descriptions for that category (drawn from the maintenance catalog and your own past work orders): <strong>type to filter</strong> them, or tap one to fill the field. To list several items in one description, add a <strong>comma</strong> &mdash; the suggestions restart for the next item. A <strong>budget estimate</strong> from your own approved and completed work also shows below the row &mdash; &ldquo;Your past cost for this item/category: &#36;X median&rdquo; with a <strong>Use &#36;X</strong> button that fills the cost field. It is built only from your nation&rsquo;s own records &mdash; approved or completed work only, so draft estimates don&rsquo;t skew it &mdash; nothing leaves the app, and it shows nothing until there is cost history to draw on.</li>
+    <li>On <strong>Work Items</strong>, add each piece of work with its <strong>category</strong>, description, and cost &mdash; the <strong>Estimated Cost</strong> on the info strip updates as you go. When you pick a category, a <strong>Type or tap</strong> suggestion row appears under the description with common descriptions for that category (drawn from the maintenance catalog and your own past work orders): <strong>type to filter</strong> them, or tap one to fill the field. To list several items in one description, add a <strong>comma</strong> &mdash; the suggestions restart for the next item. A <strong>budget estimate</strong> from your own approved and completed work also shows below the row &mdash; &ldquo;Your past cost for this item/category: &#36;X median&rdquo; with a <strong>Use &#36;X</strong> button that fills the cost field. It is built only from your nation&rsquo;s own records &mdash; approved or completed work only, so draft estimates don&rsquo;t skew it &mdash; nothing leaves the app, and it shows nothing until there is cost history to draw on. If your ED has turned on the <strong>External Price Reference</strong> (Settings &rarr; Reno Budget), a second <strong>Market reference</strong> line from a catalogue of generic rates may also appear below the row.</li>
     <li>Choose the <strong>Fund Source</strong>; only sources the unit and household are eligible for are listed.</li>
     <li>On <strong>Health &amp; Safety</strong>, tick any hazards (mould, electrical, structural, plumbing, fire).</li>
     <li>If you have assign authority, set <strong>Assigned To</strong> &mdash; in-house crew (pick a field employee) or a contractor.</li>
@@ -1696,6 +1697,13 @@
     <li>Enter each fund source's <strong>Annual Allocation</strong> and check the <strong>Total</strong>.</li>
     <li>Click <strong>Save Budgets</strong>.</li>
     </ol>
+    <h2>External Price Reference (ED sign-off)</h2>
+    <p>A card at the bottom of this tab lets the ED keep a catalogue of <strong>generic market rates</strong> (from supplier lists or published cost guides) that appears as a <strong>Market reference</strong> line in Maintenance Request work-item cost estimates, beside the nation&rsquo;s own past-cost figure.</p>
+    <ul>
+    <li>It is <strong>stored only on your nation</strong> &mdash; there is no live price feed, and no unit, tenant or application data leaves the app (OCAP).</li>
+    <li>It applies <strong>only after the ED signs off</strong> (which records their name and the date); a <strong>Turn off</strong> control disables it.</li>
+    <li>Add rates by <strong>category</strong>, with an optional specific <strong>item</strong>, a <strong>unit</strong> (e.g. per sq ft), the <strong>rate</strong>, and a note. Click <strong>Save catalog</strong>. Every change is audited.</li>
+    </ul>
     <h2>Notes and cautions</h2>
     <ul>
     <li><strong>The HM Limit drives approval routing</strong> &mdash; requests at or under it can be approved by the HM; larger ones require the ED.</li>
