@@ -6331,26 +6331,67 @@ function _sowCostEstimate(category, descSegment){
   return null;
 }
 // Render the "your past cost" hint + a one-tap "Use $X" under a work-item row.
+// ED-signed-off external price reference (generic market rates the ED enters in
+// Settings -> Reno Budget). OCAP-safe: stored in-app, used only as a labelled
+// reference, NO live external call and nothing leaves the app. Returns the
+// catalog only when the ED has both enabled AND signed off on it.
+function _sowPriceCatalog(){
+  var pc=window._appSettings&&window._appSettings.price_catalog;
+  if(!pc||typeof pc!=='object') return null;
+  if(!pc.enabled||!pc.signoff||!pc.signoff.name) return null;
+  if(!Array.isArray(pc.rates)||!pc.rates.length) return null;
+  return pc;
+}
+// Resolve a market reference rate for a category (+ optional exact item match).
+// Prefers an item-specific rate, else a generic category rate (blank item).
+function _sowPriceCatalogRef(category, descSegment){
+  var pc=_sowPriceCatalog(); if(!pc||!category) return null;
+  var want=(descSegment||'').trim().toLowerCase();
+  var itemHit=null, catHit=null;
+  pc.rates.forEach(function(r){
+    if(!r||r.category!==category) return;
+    var amt=parseFloat(String(r.amount==null?'':r.amount).replace(/[^0-9.]/g,''));
+    if(!isFinite(amt)||amt<=0) return;
+    var item=(r.item||'').trim();
+    if(want&&item&&item.toLowerCase()===want){ if(!itemHit) itemHit={amount:amt,unit:(r.unit||''),note:(r.note||'')}; }
+    else if(!item){ if(!catHit) catHit={amount:amt,unit:(r.unit||''),note:(r.note||'')}; }
+  });
+  return itemHit||catHit||null;
+}
 function _sowRenderCostEstimate(idx){
   var mount=document.querySelector('[data-sow-cost-hint="'+idx+'"]'); if(!mount) return;
   var row=document.getElementById('sow_item_'+idx); if(!row){ mount.style.display='none'; return; }
   var catSel=row.querySelector('[data-sow="category"]');
   var descInp=row.querySelector('[data-sow="description"]');
   var cat=catSel?catSel.value:'';
-  var est=_sowCostEstimate(cat, _sowDescSegment(descInp?descInp.value:''));
-  if(!est){ mount.innerHTML=''; mount.style.display='none'; return; }
+  var seg=_sowDescSegment(descInp?descInp.value:'');
+  var est=_sowCostEstimate(cat, seg);
+  var ref=_sowPriceCatalogRef(cat, seg);
+  if(!est&&!ref){ mount.innerHTML=''; mount.style.display='none'; return; }
+  var esc=function(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
   var money=function(n){ return '$'+Math.round(n).toLocaleString(); };
-  var s=est.stats, scope=(est.level==='item')?'this item':'this category';
-  var range=(s.min===s.max)?'':(' · '+money(s.min)+'–'+money(s.max));
-  mount.innerHTML='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--muted);">'
-    +'<span>💡 Your past cost for '+scope+': <strong style="color:var(--text);">'+money(s.median)+'</strong> median ('+s.n+' job'+(s.n===1?'':'s')+')'+range+'</span>'
-    +'<button type="button" data-sow-usecost="'+Math.round(s.median)+'" title="Use this estimate" style="background:var(--surface);border:1px solid var(--border);color:var(--accent-ink,var(--text));border-radius:999px;padding:2px 9px;font-size:11px;cursor:pointer;white-space:nowrap;">Use '+money(s.median)+'</button>'
-    +'</div>';
+  var useBtn=function(v){ return '<button type="button" data-sow-usecost="'+v+'" title="Use this estimate" style="background:var(--surface);border:1px solid var(--border);color:var(--accent-ink,var(--text));border-radius:999px;padding:2px 9px;font-size:11px;cursor:pointer;white-space:nowrap;">Use '+money(v)+'</button>'; };
+  var lines=[];
+  if(est){
+    var s=est.stats, scope=(est.level==='item')?'this item':'this category';
+    var range=(s.min===s.max)?'':(' · '+money(s.min)+'–'+money(s.max));
+    lines.push('<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
+      +'<span>💡 Your past cost for '+scope+': <strong style="color:var(--text);">'+money(s.median)+'</strong> median ('+s.n+' job'+(s.n===1?'':'s')+')'+range+'</span>'
+      +useBtn(Math.round(s.median))+'</div>');
+  }
+  if(ref){
+    var meta=(ref.unit?(' '+esc(ref.unit)):'')+(ref.note?(' · '+esc(ref.note)):'');
+    lines.push('<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
+      +'<span>🏷️ Market reference: <strong style="color:var(--text);">'+money(ref.amount)+'</strong>'+meta+'</span>'
+      +useBtn(Math.round(ref.amount))+'</div>');
+  }
+  mount.innerHTML='<div style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);">'+lines.join('')+'</div>';
   mount.style.display='';
-  var btn=mount.querySelector('[data-sow-usecost]');
-  if(btn) btn.addEventListener('click',function(){
-    var costInp=row.querySelector('[data-sow="cost"]');
-    if(costInp){ costInp.value=btn.getAttribute('data-sow-usecost'); try{ costInp.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){} if(typeof recalcSowTotal==='function') recalcSowTotal(); }
+  Array.prototype.slice.call(mount.querySelectorAll('[data-sow-usecost]')).forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var costInp=row.querySelector('[data-sow="cost"]');
+      if(costInp){ costInp.value=btn.getAttribute('data-sow-usecost'); try{ costInp.dispatchEvent(new Event('input',{bubbles:true})); }catch(e){} if(typeof recalcSowTotal==='function') recalcSowTotal(); }
+    });
   });
 }
 function addSowItem(data){

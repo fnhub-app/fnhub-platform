@@ -627,6 +627,121 @@ function saveSupportFaq() {
 }
 window.saveSupportFaq = saveSupportFaq;
 
+// ── External Price Reference (ED sign-off) ─────────────────────────────────
+// A catalog of GENERIC market rates the ED maintains in-app and uses only as a
+// labelled reference in Maintenance Request work-item cost estimates. OCAP-safe:
+// stored on the nation (housing_settings key 'price_catalog'), NO live external
+// call, nothing leaves the app; the reference only applies after the ED signs
+// off. Shape: {enabled, signoff:{name,at}, source, rates:[{category,item,unit,
+// amount,note}], updatedAt}. ED/super_user only.
+function _priceCatIsEd(){ var r=(window._realRole||window.currentRole||''); return r==='ed'||r==='super_user'; }
+function _priceCatState(){ var pc=(window._appSettings&&window._appSettings.price_catalog)||{}; return { enabled:!!pc.enabled, signoff:pc.signoff||null, source:pc.source||'', rates:Array.isArray(pc.rates)?pc.rates:[] }; }
+function _pcEsc(s){ return (typeof escapeHtml==='function')?escapeHtml(s):String(s==null?'':s); }
+function _pcRateRowHtml(r, cats){
+  r=r||{};
+  var opts='<option value="">&mdash; Category &mdash;</option>'+cats.map(function(c){ return '<option value="'+_pcEsc(c)+'"'+(r.category===c?' selected':'')+'>'+_pcEsc(c)+'</option>'; }).join('');
+  var inp=function(k,ph,extra){ return '<input type="text" data-pc="'+k+'" value="'+_pcEsc(r[k]||'')+'" placeholder="'+_pcEsc(ph||'')+'" '+(extra||'')+' style="width:100%;box-sizing:border-box;font-size:12px;padding:5px 7px;"/>'; };
+  return '<tr data-pc-row>'
+    +'<td><select data-pc="category" style="font-size:12px;padding:5px 7px;">'+opts+'</select></td>'
+    +'<td>'+inp('item','e.g. Replace roof shingles')+'</td>'
+    +'<td>'+inp('unit','e.g. per sq ft')+'</td>'
+    +'<td>'+inp('amount','0.00','inputmode="decimal"')+'</td>'
+    +'<td>'+inp('note','')+'</td>'
+    +'<td><button type="button" onclick="_pcDelRateRow(this)" class="btn btn-danger-ghost btn-sm" title="Remove">&#10005;</button></td>'
+    +'</tr>';
+}
+function renderPriceCatalogPanel(){
+  var el=document.getElementById('price_catalog_panel_body'); if(!el) return;
+  if(!_priceCatIsEd()){ el.innerHTML=''; return; }
+  var st=_priceCatState();
+  var cats=(typeof SOW_CATEGORIES!=='undefined'&&SOW_CATEGORIES)?SOW_CATEGORIES:[];
+  var signoffLine=(st.enabled&&st.signoff&&st.signoff.name)
+    ? ('<div class="txt-sm-meta" style="margin-bottom:12px;">&#10003; <strong style="color:var(--text);">In use</strong> &mdash; signed off by '+_pcEsc(st.signoff.name)+(st.signoff.at?(' on '+_pcEsc(String(st.signoff.at).slice(0,10))):'')+'.'
+        +' <button type="button" onclick="disablePriceCatalog()" class="btn btn-ghost btn-sm" style="margin-left:8px;">Turn off</button></div>')
+    : ('<div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin-bottom:12px;">'
+        +'<div class="f" style="margin:0;"><label>Your name (sign-off)</label><input type="text" id="pc_signoff_name" placeholder="Executive Director name" style="min-width:220px;"/></div>'
+        +'<button type="button" onclick="savePriceCatalogSignoff()" class="btn btn-primary">Sign off &amp; turn on</button></div>');
+  var rowsHtml=st.rates.length ? st.rates.map(function(r){ return _pcRateRowHtml(r,cats); }).join('') : '';
+  el.innerHTML=
+    '<div class="card card-flush-gold" style="margin-top:20px;">'
+    + '<div class="modal-hdr"><div>'
+    +   '<div class="lbl-yellow">&#127991;&#65039; External Price Reference</div>'
+    +   '<div class="txt-sm-meta">Generic market rates you maintain here, shown as a reference in work-item cost estimates. ED only.</div>'
+    + '</div></div>'
+    + '<div class="sec-pad">'
+    +   '<div class="txt-sm-meta" style="margin-bottom:14px;">Enter generic rates from supplier lists or published cost guides (e.g. shingles per sq ft). They appear in Maintenance Request work items as a labelled <strong>Market reference</strong> next to your own past-cost estimate. '
+    +     'This is stored <strong>only on your nation</strong> &mdash; there is no live price feed and no unit, tenant or application data ever leaves the app (OCAP). It is used only after you sign off below.</div>'
+    +   signoffLine
+    +   '<div class="f" style="margin:0 0 14px;"><label>Source (shown to staff, optional)</label><input type="text" id="pc_source" value="'+_pcEsc(st.source)+'" placeholder="e.g. 2026 supplier price list / published cost guide" style="width:100%;box-sizing:border-box;"/></div>'
+    +   '<div class="doclib-table-wrap"><table class="std-table"><thead><tr>'
+    +     '<th>Category</th><th>Item (optional)</th><th>Unit (optional)</th><th class="th-right">Rate (&#36;)</th><th>Note</th><th></th>'
+    +   '</tr></thead><tbody id="pc_rates_tbody">'+rowsHtml+'</tbody></table></div>'
+    +   '<div style="margin-top:10px;display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;">'
+    +     '<button type="button" onclick="_pcAddRateRow()" class="btn btn-ghost">+ Add rate</button>'
+    +     '<button type="button" onclick="savePriceCatalogRates()" class="btn btn-primary">Save catalog</button>'
+    +   '</div>'
+    + '</div></div>';
+}
+window.renderPriceCatalogPanel=renderPriceCatalogPanel;
+function _pcAddRateRow(){
+  var tb=document.getElementById('pc_rates_tbody'); if(!tb) return;
+  var cats=(typeof SOW_CATEGORIES!=='undefined'&&SOW_CATEGORIES)?SOW_CATEGORIES:[];
+  var tmp=document.createElement('tbody'); tmp.innerHTML=_pcRateRowHtml({},cats);
+  if(tmp.firstChild) tb.appendChild(tmp.firstChild);
+}
+window._pcAddRateRow=_pcAddRateRow;
+function _pcDelRateRow(btn){ var tr=(btn&&btn.closest)?btn.closest('tr'):null; if(tr) tr.remove(); }
+window._pcDelRateRow=_pcDelRateRow;
+function _pcCollectRates(){
+  var tb=document.getElementById('pc_rates_tbody'); var out=[]; if(!tb) return out;
+  Array.prototype.slice.call(tb.querySelectorAll('[data-pc-row]')).forEach(function(tr){
+    var get=function(k){ var e=tr.querySelector('[data-pc="'+k+'"]'); return e?String(e.value||'').trim():''; };
+    var cat=get('category'); var amtN=parseFloat(get('amount').replace(/[^0-9.]/g,''));
+    if(!cat||!isFinite(amtN)||amtN<=0) return;   // skip incomplete rows
+    out.push({ category:cat, item:get('item'), unit:get('unit'), amount:amtN, note:get('note') });
+  });
+  return out;
+}
+function _pcReadSource(fallback){ var s=document.getElementById('pc_source'); return s?String(s.value||'').trim():(fallback||''); }
+function _pcPersist(pc, okMsg, action, detail){
+  if(typeof saveSettingWithDraftFallback!=='function') return;
+  saveSettingWithDraftFallback('price_catalog', pc).then(function(ok){
+    if(ok){ showToast(okMsg,{type:'info'}); if(typeof auditEntry==='function') auditEntry('SETTINGS', action, detail, (window._realRole||window.currentRole)||'ed'); renderPriceCatalogPanel(); }
+    else { showToast('Save failed — open browser console (F12) for details',{type:'error'}); }
+  });
+}
+function savePriceCatalogSignoff(){
+  if(!_priceCatIsEd()){ showToast('Only the Executive Director can sign off the price reference.',{type:'error'}); renderPriceCatalogPanel(); return; }
+  var nameEl=document.getElementById('pc_signoff_name'); var nm=nameEl?String(nameEl.value||'').trim():'';
+  if(!nm){ showToast('Enter your name to sign off.',{type:'error'}); return; }
+  if(!window._appSettings) window._appSettings={};
+  var prev=window._appSettings.price_catalog||{};
+  var rates=_pcCollectRates(); if(!rates.length&&Array.isArray(prev.rates)) rates=prev.rates;
+  var pc={ enabled:true, signoff:{name:nm, at:new Date().toISOString()}, source:_pcReadSource(prev.source), rates:rates, updatedAt:new Date().toISOString() };
+  window._appSettings.price_catalog=pc;
+  _pcPersist(pc, '✓ Price reference turned on', 'price_catalog_signoff', 'External price reference enabled and signed off by '+nm);
+}
+window.savePriceCatalogSignoff=savePriceCatalogSignoff;
+function disablePriceCatalog(){
+  if(!_priceCatIsEd()){ showToast('Only the Executive Director can change this.',{type:'error'}); renderPriceCatalogPanel(); return; }
+  if(!window._appSettings) window._appSettings={};
+  var prev=window._appSettings.price_catalog||{};
+  var pc={ enabled:false, signoff:prev.signoff||null, source:prev.source||'', rates:Array.isArray(prev.rates)?prev.rates:[], updatedAt:new Date().toISOString() };
+  window._appSettings.price_catalog=pc;
+  _pcPersist(pc, '✓ Price reference turned off', 'price_catalog_disabled', 'External price reference turned off');
+}
+window.disablePriceCatalog=disablePriceCatalog;
+function savePriceCatalogRates(){
+  if(!_priceCatIsEd()){ showToast('Only the Executive Director can edit the price reference.',{type:'error'}); renderPriceCatalogPanel(); return; }
+  if(!window._appSettings) window._appSettings={};
+  var prev=window._appSettings.price_catalog||{};
+  var rates=_pcCollectRates();
+  var pc={ enabled:!!prev.enabled, signoff:prev.signoff||null, source:_pcReadSource(prev.source), rates:rates, updatedAt:new Date().toISOString() };
+  window._appSettings.price_catalog=pc;
+  _pcPersist(pc, '✓ Price catalog saved ('+rates.length+' rate'+(rates.length===1?'':'s')+')', 'price_catalog_updated', 'External price catalog updated ('+rates.length+' rates)');
+}
+window.savePriceCatalogRates=savePriceCatalogRates;
+
 // Data-sharing / sub-processor disclosure (OCAP Control + transparency). Lists
 // the outside services that help run the system and what each receives, driven
 // by the nation's CURRENT module state so turning a module off visibly stops a
@@ -858,6 +973,7 @@ function showSettingsSection(section) {
   if(section==='sec_unit_match'  && typeof renderUnitScoreTable==='function') renderUnitScoreTable();
   if(section==='sec_reno_score'  && typeof renderRenoScoreTable==='function') renderRenoScoreTable();
   if(section==='sec_budget'      && typeof renderBudgetPools==='function') renderBudgetPools();
+  if(section==='sec_budget'      && typeof renderPriceCatalogPanel==='function') renderPriceCatalogPanel();
   if(section==='sec_audit'       && typeof renderAuditLog==='function') renderAuditLog();
   // Start/stop the audit log auto-refresh based on whether its tab is active.
   if(section==='sec_audit') { if(typeof _startAuditAutoRefresh==='function') _startAuditAutoRefresh(); }
