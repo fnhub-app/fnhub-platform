@@ -166,6 +166,9 @@ interface Window {
   HOUSING_CLASSIFICATIONS: any[];
   backfillUnitClassifications: (...args: any[]) => any;
   MRQ_TREE: any;
+  currentUserName: any;
+  _fwoUnit: any;
+  _fwoPn: any;
   _prjProjects: any[];
   _prjLots: any[];
   _swipeTabsWired: boolean;
@@ -438,6 +441,8 @@ declare var sbGetSignedUrl: any;
 declare var sbListFiles: any;
 declare var sbLoadFileMeta: any;
 declare var sbSaveFileMeta: any;
+declare var sbUploadFile: any;
+declare var _sowSyncPortalProjection: any;
 declare var sbUploadAndSave: any;
 declare var scLoadDocs: any;
 declare var select: any;

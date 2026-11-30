@@ -4034,6 +4034,215 @@ async function _wlRejectContractorInvoice(id){
 }
 window._wlRejectContractorInvoice = _wlRejectContractorInvoice;
 
+// ═══════════════════════════════════════════════════════════════════════════
+// FIELD EMPLOYEE WORK-ORDER SUBMISSIONS
+// In-house crew manage their assigned work orders through a streamlined view
+// (openFieldWorkOrder) instead of the full SOW modal: they submit photos,
+// notes, % progress and a mark-complete request. Each rides the SOW's data
+// jsonb as a `fieldSubmissions[]` entry (status 'pending') and flows to the
+// management "Field Submissions" review queue on the landing worklist, where
+// approval applies the effect -- mirroring the Contractor Portal /
+// contractor_submissions model, but entirely in-app (field employees are
+// staff, so no projection table / edge function). No invoices (in-house
+// labour). No migration -- rides housing_sow.data like payments/progress.
+// ═══════════════════════════════════════════════════════════════════════════
+function _fieldWho(){ return (window.HOUSING_SESSION && HOUSING_SESSION.email) || window.currentUserName || ''; }
+function _fieldWhoName(){ return window.currentUserName || _fieldWho() || 'Field employee'; }
+function _fieldNewId(){ return 'fs_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function _fieldSubAdd(unitId, pn, type, payload){
+  if(typeof getSowByProjectNumber !== 'function') return null;
+  var sow = getSowByProjectNumber(unitId, pn);
+  if(!sow){ if(typeof showToast==='function') showToast('Work order not found.', {type:'error'}); return null; }
+  var sub = { id:_fieldNewId(), type:type, by:_fieldWho(), byName:_fieldWhoName(), at:new Date().toISOString(), status:'pending' };
+  if(payload) Object.keys(payload).forEach(function(k){ sub[k] = payload[k]; });
+  sow.fieldSubmissions = Array.isArray(sow.fieldSubmissions) ? sow.fieldSubmissions : [];
+  sow.fieldSubmissions.push(sub);
+  if(typeof upsertSowInList==='function') upsertSowInList(unitId, sow);
+  if(typeof auditEntry==='function') auditEntry('SOW:'+unitId, 'field_submission', 'Field employee submitted a '+type+' on '+(pn||''), _fieldWho());
+  if(typeof renderWorklist==='function' && document.getElementById('worklist_body')) renderWorklist();
+  return sub;
+}
+// Flat list of PENDING field submissions across the SOW cache, for the
+// management review queue. Each: {uid, pn, addr, sub}.
+function _fieldSubsPending(){
+  var out = [], cache = window._sowCache || {};
+  var byId = {}; ((typeof housingUnits !== 'undefined' && housingUnits) ? housingUnits : []).forEach(function(u){ if(u) byId[u.id] = u; });
+  Object.keys(cache).forEach(function(uid){
+    var list = (typeof getUnitSowList==='function') ? getUnitSowList(uid) : [];
+    list.forEach(function(sow){
+      if(!sow || !Array.isArray(sow.fieldSubmissions)) return;
+      var u = byId[uid], addr = u ? ((u.num||'')+' '+(u.street||'')).trim() : uid;
+      sow.fieldSubmissions.forEach(function(sub){
+        if(sub && sub.status==='pending') out.push({ uid:uid, pn:sow.project_number||'', addr:addr, sub:sub });
+      });
+    });
+  });
+  out.sort(function(a,b){ return String(b.sub.at||'').localeCompare(String(a.sub.at||'')); });
+  return out;
+}
+window._fieldSubsPending = _fieldSubsPending;
+
+// ── Streamlined per-job view (field employee) ──────────────────────────────
+function openFieldWorkOrder(unitId, pn){
+  var sow = (typeof getSowByProjectNumber==='function') ? getSowByProjectNumber(unitId, pn) : null;
+  if(!sow){ if(typeof showToast==='function') showToast('Work order not found.', {type:'error'}); return; }
+  var ex = document.getElementById('fieldWorkOrderModal'); if(ex) ex.remove();
+  var mo = document.createElement('div');
+  mo.id='fieldWorkOrderModal'; mo.className='modal-ov on'; mo.style.zIndex='10060';
+  mo.innerHTML = '<div class="modal" style="max-width:560px;width:100%;max-height:88vh;display:flex;flex-direction:column;">'
+    + '<div class="modal-hdr"><div><h2 style="font-size:16px;">Work Order</h2><div class="modal-hdr-sub" id="fwo_subtitle"></div></div>'
+    + '<button class="modal-close" onclick="var m=document.getElementById(\'fieldWorkOrderModal\');if(m)m.remove();">&#x2715;</button></div>'
+    + '<div id="fwo_body" style="padding:16px;overflow:auto;"></div></div>';
+  mo.addEventListener('click', function(e){ if(e.target===mo) mo.remove(); });
+  document.body.appendChild(mo);
+  window._fwoUnit = unitId; window._fwoPn = pn;
+  _fwoRender();
+}
+function _fwoRender(){
+  var unitId = window._fwoUnit, pn = window._fwoPn;
+  var sow = (typeof getSowByProjectNumber==='function') ? getSowByProjectNumber(unitId, pn) : null;
+  var body = document.getElementById('fwo_body'); if(!sow || !body) return;
+  var esc = (typeof escapeHtml==='function') ? escapeHtml : function(s){ return String(s==null?'':s); };
+  var u = ((typeof housingUnits!=='undefined'?housingUnits:[]).find(function(x){ return x && x.id===unitId; })) || {};
+  var addr = ((u.num||'')+' '+(u.street||'')).trim() || unitId;
+  var st = document.getElementById('fwo_subtitle'); if(st) st.textContent = addr + ' · ' + (pn||'');
+  var items = Array.isArray(sow.items) ? sow.items : [];
+  var scopeHtml = items.length
+    ? ('<ul style="margin:4px 0 0;padding-left:18px;">' + items.map(function(it){ return '<li style="font-size:12px;">' + esc((it.category?it.category+' — ':'') + (it.description||'')) + '</li>'; }).join('') + '</ul>')
+    : '<span style="color:var(--muted);font-size:12px;">No work items listed.</span>';
+  var hsFlags = []; ['mold','electrical','structural','plumbing','fire'].forEach(function(k){ if(sow['sow_'+k]) hsFlags.push(k); });
+  var completed = sow.approval_status === 'completed';
+  var curPct = (sow.progress && typeof sow.progress.percent !== 'undefined') ? (parseFloat(sow.progress.percent)||0) : 0;
+  var tenant = u.assignedName || '';
+  var tgt = sow.targetCompletion || sow.target_completion || '';
+  var cond = sow.condition || sow.overallCondition || '';
+  var subs = Array.isArray(sow.fieldSubmissions) ? sow.fieldSubmissions.slice().reverse() : [];
+  var subLbl = { photo:'📷 Photo', note:'📝 Note', progress:'📊 Progress', completion:'✅ Complete' };
+  var subsHtml = subs.length ? subs.map(function(s){
+    var det = s.type==='note' ? (s.text||'') : (s.type==='progress' ? (s.percent+'%') : (s.type==='photo' ? (s.name||'photo') : 'completion request'));
+    var stc = s.status==='approved' ? 'var(--success)' : (s.status==='rejected' ? 'var(--danger)' : 'var(--warn-amber-text)');
+    return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:12px;">'
+      + '<span style="flex-shrink:0;">' + (subLbl[s.type]||esc(s.type)) + '</span>'
+      + '<span style="flex:1;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(det) + '</span>'
+      + '<span style="flex-shrink:0;font-weight:700;color:' + stc + ';text-transform:capitalize;">' + esc(s.status) + '</span></div>';
+  }).join('') : '<div style="color:var(--muted);font-size:12px;">No submissions yet.</div>';
+  body.innerHTML =
+    '<div style="margin-bottom:14px;">'
+    +   '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:4px;">Scope of work</div>' + scopeHtml
+    +   (cond ? ('<div style="font-size:12px;margin-top:6px;">Condition: <strong>'+esc(cond)+'</strong></div>') : '')
+    +   (hsFlags.length ? ('<div style="font-size:12px;margin-top:6px;color:var(--danger);">⚠ Health &amp; safety: '+esc(hsFlags.join(', '))+'</div>') : '')
+    +   (tenant ? ('<div style="font-size:12px;margin-top:6px;">Tenant: <strong>'+esc(tenant)+'</strong></div>') : '')
+    +   (tgt ? ('<div style="font-size:12px;margin-top:6px;">Target completion: '+esc(tgt)+'</div>') : '')
+    + '</div>'
+    + (completed
+      ? '<div style="padding:10px 12px;border-radius:8px;background:var(--success-bg);border:1px solid var(--success-border);font-size:12px;color:var(--text);">✓ This work order is completed and locked.</div>'
+      : ('<div style="border-top:1px solid var(--border);padding-top:12px;">'
+        + '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:8px;">Submit an update</div>'
+        + '<div class="f" style="margin:0 0 10px;"><label>% complete (currently ' + curPct + '%)</label>'
+        +   '<div style="display:flex;align-items:center;gap:8px;"><input type="range" id="fwo_pct" min="0" max="100" step="5" value="' + curPct + '" oninput="var o=document.getElementById(\'fwo_pct_val\');if(o)o.textContent=this.value+\'%\';" style="flex:1;"/>'
+        +     '<span id="fwo_pct_val" style="min-width:42px;font-weight:700;">' + curPct + '%</span>'
+        +     '<button type="button" class="btn btn-ghost btn-sm" onclick="_fwoSubmitProgress()">Submit</button></div></div>'
+        + '<div class="f" style="margin:0 0 10px;"><label>Add a note</label>'
+        +   '<textarea id="fwo_note" rows="2" placeholder="e.g. Materials on site, started drywall…" style="width:100%;box-sizing:border-box;"></textarea>'
+        +   '<div style="margin-top:6px;text-align:right;"><button type="button" class="btn btn-ghost btn-sm" onclick="_fwoSubmitNote()">Submit note</button></div></div>'
+        + '<div class="f" style="margin:0 0 10px;"><label>Add a photo</label>'
+        +   '<input type="file" id="fwo_photo" accept="image/*" onchange="_fwoSubmitPhoto(this)" style="font-size:12px;"/>'
+        +   '<div id="fwo_photo_status" style="font-size:11px;color:var(--muted);margin-top:4px;"></div></div>'
+        + '<div style="margin-top:6px;"><button type="button" id="fwo_complete_btn" class="btn btn-primary" onclick="_fwoMarkComplete()">✓ Mark work complete</button>'
+        +   '<span id="fwo_complete_msg" style="font-size:11px;color:var(--muted);margin-left:8px;"></span></div>'
+        + '</div>'))
+    + '<div style="border-top:1px solid var(--border);margin-top:14px;padding-top:12px;">'
+    +   '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:6px;">Your submissions</div>' + subsHtml
+    +   '<div style="font-size:11px;color:var(--muted);margin-top:8px;">Updates go to the housing office for review before they are applied.</div>'
+    + '</div>';
+}
+function _fwoSubmitProgress(){
+  var el = document.getElementById('fwo_pct'); var pct = el ? Math.max(0, Math.min(100, parseInt(el.value,10)||0)) : 0;
+  if(_fieldSubAdd(window._fwoUnit, window._fwoPn, 'progress', {percent:pct})){ if(typeof showToast==='function') showToast('Progress submitted for review.', {type:'info'}); _fwoRender(); }
+}
+function _fwoSubmitNote(){
+  var el = document.getElementById('fwo_note'); var txt = el ? String(el.value||'').trim() : '';
+  if(!txt){ if(typeof showToast==='function') showToast('Enter a note first.', {type:'error'}); return; }
+  if(_fieldSubAdd(window._fwoUnit, window._fwoPn, 'note', {text:txt})){ if(typeof showToast==='function') showToast('Note submitted for review.', {type:'info'}); _fwoRender(); }
+}
+async function _fwoSubmitPhoto(input){
+  var f = input && input.files && input.files[0]; if(!f) return;
+  var statusEl = document.getElementById('fwo_photo_status'); if(statusEl) statusEl.textContent = 'Uploading…';
+  try {
+    var safe = String(f.name||'photo').replace(/[^A-Za-z0-9._-]/g,'_');
+    var path = 'sow/' + window._fwoUnit + '/' + (window._fwoPn||'wo') + '/field/' + _fieldNewId() + '_' + safe;
+    if(typeof sbUploadFile==='function') await sbUploadFile(path, f);
+    _fieldSubAdd(window._fwoUnit, window._fwoPn, 'photo', {path:path, name:f.name, size:f.size, ftype:f.type});
+    if(statusEl) statusEl.textContent = ''; input.value = '';
+    if(typeof showToast==='function') showToast('Photo submitted for review.', {type:'info'});
+    _fwoRender();
+  } catch(e){ if(statusEl) statusEl.textContent = 'Upload failed.'; if(typeof showToast==='function') showToast('Photo upload failed: '+(e&&e.message||e), {type:'error'}); }
+}
+var _fwoCompleteArmed = false, _fwoCompleteTimer = null;
+function _fwoMarkComplete(){
+  var btn = document.getElementById('fwo_complete_btn'), msg = document.getElementById('fwo_complete_msg');
+  if(!_fwoCompleteArmed){ _fwoCompleteArmed = true; if(btn) btn.textContent = '✓ Confirm complete'; if(msg) msg.textContent = 'Tap again to send for sign-off.'; _fwoCompleteTimer = setTimeout(function(){ _fwoCompleteArmed = false; if(btn) btn.textContent = '✓ Mark work complete'; if(msg) msg.textContent = ''; }, 6000); return; }
+  clearTimeout(_fwoCompleteTimer); _fwoCompleteArmed = false;
+  if(_fieldSubAdd(window._fwoUnit, window._fwoPn, 'completion', {})){ if(typeof showToast==='function') showToast('Completion sent to the housing office for sign-off.', {type:'info'}); if(btn) btn.textContent = '✓ Mark work complete'; if(msg) msg.textContent = ''; _fwoRender(); }
+}
+window.openFieldWorkOrder = openFieldWorkOrder;
+window._fwoRender = _fwoRender;
+window._fwoSubmitProgress = _fwoSubmitProgress;
+window._fwoSubmitNote = _fwoSubmitNote;
+window._fwoSubmitPhoto = _fwoSubmitPhoto;
+window._fwoMarkComplete = _fwoMarkComplete;
+
+// ── Management review (approve/reject a field submission) ───────────────────
+async function _wlApproveFieldSub(uid, pn, subId){
+  var sow = (typeof getSowByProjectNumber==='function') ? getSowByProjectNumber(uid, pn) : null;
+  if(!sow || !Array.isArray(sow.fieldSubmissions)) return;
+  var sub = sow.fieldSubmissions.find(function(s){ return s && s.id===subId; });
+  if(!sub || sub.status!=='pending') return;
+  var role = window._realRole || window.currentRole || 'staff';
+  try {
+    if(sub.type==='photo' && sub.path){
+      if(typeof sbSaveFileMeta==='function') await sbSaveFileMeta('tenant', uid, sub.path, '[Field photo] '+(sub.name||'photo'), sub.size||0, sub.ftype||'image/jpeg');
+    } else if(sub.type==='note'){
+      sow.fieldNotes = Array.isArray(sow.fieldNotes) ? sow.fieldNotes : [];
+      sow.fieldNotes.push({ text:sub.text||'', by:sub.by, at:sub.at });
+      if(typeof auditEntry==='function') auditEntry('SOW:'+uid, 'field_note', (sub.byName||'Field employee')+': '+(sub.text||''), role);
+    } else if(sub.type==='progress'){
+      sow.progress = sow.progress || {};
+      sow.progress.percent = Math.max(0, Math.min(100, parseInt(sub.percent,10)||0));
+      sow.progress.by = 'field:'+(sub.by||''); sow.progress.updated_at = new Date().toISOString();
+      if(typeof _sowSyncPortalProjection==='function') _sowSyncPortalProjection(sow);
+    } else if(sub.type==='completion'){
+      sow.approval_status = 'completed'; sow.completed_at = new Date().toISOString(); sow.completed_by = sub.byName || sub.by || '';
+      if(typeof _sowSyncPortalProjection==='function') _sowSyncPortalProjection(sow);
+      if(typeof auditEntry==='function') auditEntry('SOW:'+uid, 'sow_completed', 'SOW '+(pn||'')+' completed (field employee '+(sub.byName||'')+', approved)', role);
+      try {
+        var _u = (typeof housingUnits!=='undefined'?housingUnits:[]).find(function(x){ return x && x.id===uid; });
+        if(_u && typeof hasActiveSows==='function' && !hasActiveSows(uid) && typeof revertUnitFromRepair==='function' && revertUnitFromRepair(_u) && typeof saveUnitWithDraftFallback==='function') saveUnitWithDraftFallback(_u);
+      } catch(e){}
+      try { if(typeof notifySowTenantCompleted==='function'){ var _u2 = (typeof housingUnits!=='undefined'?housingUnits:[]).find(function(x){ return x && x.id===uid; }) || null; notifySowTenantCompleted(sow, _u2); } } catch(e){}
+    }
+    sub.status = 'approved'; sub.reviewedBy = _fieldWho(); sub.reviewedAt = new Date().toISOString();
+    if(typeof upsertSowInList==='function') upsertSowInList(uid, sow);
+    if(typeof auditEntry==='function') auditEntry('SOW:'+uid, 'field_submission_approved', 'Approved field '+sub.type+' on '+(pn||''), role);
+    if(typeof showToast==='function') showToast('Approved.', {type:'info'});
+  } catch(e){ if(typeof showToast==='function') showToast('Could not approve: '+(e&&e.message||e), {type:'error'}); }
+  if(typeof renderWorklist==='function') renderWorklist();
+}
+async function _wlRejectFieldSub(uid, pn, subId){
+  var sow = (typeof getSowByProjectNumber==='function') ? getSowByProjectNumber(uid, pn) : null;
+  if(!sow || !Array.isArray(sow.fieldSubmissions)) return;
+  var sub = sow.fieldSubmissions.find(function(s){ return s && s.id===subId; });
+  if(!sub || sub.status!=='pending') return;
+  if(typeof showConfirm==='function'){ var ok = await showConfirm({ title:'Reject this submission?', message:'The field employee will see it as not accepted.', confirmText:'Reject', danger:true }); if(!ok) return; }
+  sub.status = 'rejected'; sub.reviewedBy = _fieldWho(); sub.reviewedAt = new Date().toISOString();
+  if(typeof upsertSowInList==='function') upsertSowInList(uid, sow);
+  if(typeof auditEntry==='function') auditEntry('SOW:'+uid, 'field_submission_rejected', 'Rejected field '+sub.type+' on '+(pn||''), window._realRole||window.currentRole||'staff');
+  if(typeof showToast==='function') showToast('Submission rejected.', {type:'info'});
+  if(typeof renderWorklist==='function') renderWorklist();
+}
+window._wlApproveFieldSub = _wlApproveFieldSub;
+window._wlRejectFieldSub = _wlRejectFieldSub;
+
 // Approve a contractor's "mark work complete" request — the FINAL housing
 // sign-off. Mirrors _sowDoComplete but via REST (the SOW modal isn't open):
 // sets approval_status='completed' on the housing_sow.data entry, resolves the
@@ -9687,7 +9896,8 @@ function renderWorklist() {
   // Contractor portal submissions awaiting staff (pending invoices + flagged
   // photos/notes). Management only; empty unless the portal module is on.
   var ctSubCount    = isManagement ? (window._contractorSubmissions || []).length : 0;
-  var total = appItems.length + sowTotalCount + fieldSowItems.length + rfqItems.length + ctItems.length + matchItems.length + unitApprItems.length + draftTotal + tenantMrCount + appSubCount + ctSubCount;
+  var fieldSubList  = isManagement ? ((typeof _fieldSubsPending==='function') ? _fieldSubsPending() : []) : [];
+  var total = appItems.length + sowTotalCount + fieldSowItems.length + rfqItems.length + ctItems.length + matchItems.length + unitApprItems.length + draftTotal + tenantMrCount + appSubCount + ctSubCount + fieldSubList.length;
   var pill = document.getElementById('worklist_count_pill'); if (pill) pill.textContent = total;
   var qa   = document.getElementById('qa_pending_count');   if (qa) qa.textContent = total;
   // Landing hub worklist summary banner (Phase 3) — reuse the counts above so
@@ -10005,6 +10215,40 @@ function renderWorklist() {
     html += sectionWrap('🛠️', 'Contractor Submissions', ctSubItems.length, '', _view === 'cards' ? wlGrid(csCards) : csRows, 0);
   }
 
+  // Field Submissions — in-house crew uploads from the streamlined work-order
+  // view (management review queue). Each submission is approved (effect applied)
+  // or rejected. Mirrors Contractor Submissions, but rides the SOW jsonb.
+  if (fieldSubList.length) {
+    var _fsKindLbl  = { photo:'Photo', note:'Note', progress:'Progress', completion:'Completion request' };
+    var _fsKindIcon = { photo:'📷', note:'📝', progress:'📊', completion:'✅' };
+    var fsSubRows = '', fsSubCards = '';
+    function _fsBtn(t, fn, primary){
+      var bg = primary ? 'var(--yellow)' : 'var(--surface)', col = primary ? 'var(--dark)' : 'var(--text)', bd = primary ? 'none' : '1px solid var(--border)';
+      return '<button type="button" onclick="' + fn + '" style="flex-shrink:0;background:' + bg + ';color:' + col + ';border:' + bd + ';border-radius:6px;padding:5px 12px;font-size:11px;font-weight:700;font-family:var(--sans);cursor:pointer;white-space:nowrap;">' + t + '</button>';
+    }
+    fieldSubList.forEach(function(r){
+      var s = r.sub;
+      var uidJs = esc(r.uid).replace(/'/g, "\\'"), pnJs = esc(r.pn||'').replace(/'/g, "\\'"), idJs = esc(s.id).replace(/'/g, "\\'");
+      var kindLbl = _fsKindLbl[s.type] || 'Submission';
+      var detail = s.type==='note' ? (s.text||'') : (s.type==='progress' ? (s.percent+'%') : (s.type==='photo' ? (s.name||'photo') : 'mark complete'));
+      var who = r.addr || r.uid;
+      var approveFn = '_wlApproveFieldSub(\'' + uidJs + '\',\'' + pnJs + '\',\'' + idJs + '\')';
+      var rejectFn  = '_wlRejectFieldSub(\'' + uidJs + '\',\'' + pnJs + '\',\'' + idJs + '\')';
+      var info = '<span style="font-size:14px;flex-shrink:0;">' + (_fsKindIcon[s.type]||'🔧') + '</span>'
+        + '<span style="flex:1;font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(who) + '</span>'
+        + '<span style="font-size:11px;color:var(--muted);width:150px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(kindLbl + (detail ? ' · ' + detail : '') + (s.byName ? ' · ' + s.byName : '')) + '</span>'
+        + '<span style="font-size:10px;font-weight:800;color:var(--warn-amber-text);width:66px;flex-shrink:0;">PENDING</span>';
+      fsSubRows += '<div style="display:flex;align-items:center;gap:8px;padding:9px 14px;border-top:1px solid var(--border);background:var(--surface);">'
+        + '<div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;">' + info + '</div>'
+        + _fsBtn('✓ Approve', approveFn, true) + _fsBtn('Reject', rejectFn, false)
+        + '</div>';
+      fsSubCards += wlCard({ title: who, pill:{ text:'PENDING', color:'var(--warn-amber-text)' },
+        metas:[{k:'Type',v:kindLbl},{k:'Detail',v:(detail ? String(detail).slice(0,60) : '—')},{k:'Project',v:r.pn||''},{k:'By',v:s.byName||''}],
+        actions:[{text:'✓ Approve', onclick:approveFn},{text:'Reject', ghost:true, onclick:rejectFn}] });
+    });
+    html += sectionWrap('🔧', 'Field Submissions', fieldSubList.length, '', _view === 'cards' ? wlGrid(fsSubCards) : fsSubRows, 0);
+  }
+
   // Contractor Team Requests — a contractor asked (from the portal) to give a
   // colleague portal access. Management approves (adds the person + creates the
   // sign-in invite) or rejects. Gated by the contractor_portal module (hydrated
@@ -10176,8 +10420,9 @@ function renderWorklist() {
   // Field Employee — approved work orders to complete
   if (fieldSowItems.length) {
     var fsRows = fieldSowItems.map(function(s) {
-      var openCall = 'if(typeof openSowModal===\'function\'){openSowModal(\''
-                   + escapeHtml(s.uid).replace(/'/g, "\\'") + '\');}'
+      var openCall = 'if(typeof openFieldWorkOrder===\'function\'){openFieldWorkOrder(\''
+                   + escapeHtml(s.uid).replace(/'/g, "\\'") + '\',\'' + escapeHtml(s.pn||'').replace(/'/g, "\\'") + '\');}'
+                   + 'else if(typeof openSowModal===\'function\'){openSowModal(\'' + escapeHtml(s.uid).replace(/'/g, "\\'") + '\');}'
                    + 'else{window.location.href=\'renos.html?sow=' + encodeURIComponent(s.uid) + '\';}';
       var statLbl = (s.status === 'ed_approved') ? 'Approved — Ready to Work' : 'HM Approved — Ready to Work';
       return '<div style="display:flex;align-items:center;gap:8px;padding:9px 14px;border-top:1px solid var(--border);background:var(--surface);" '
@@ -10191,7 +10436,7 @@ function renderWorklist() {
         + '</div>';
     }).join('');
     var fsCards = fieldSowItems.map(function(s) {
-      var openCall = 'if(typeof openSowModal===\'function\'){openSowModal(\'' + escapeHtml(s.uid).replace(/'/g, "\\'") + '\');}else{window.location.href=\'renos.html?sow=' + encodeURIComponent(s.uid) + '\';}';
+      var openCall = 'if(typeof openFieldWorkOrder===\'function\'){openFieldWorkOrder(\'' + escapeHtml(s.uid).replace(/'/g, "\\'") + '\',\'' + escapeHtml(s.pn||'').replace(/'/g, "\\'") + '\');}else if(typeof openSowModal===\'function\'){openSowModal(\'' + escapeHtml(s.uid).replace(/'/g, "\\'") + '\');}else{window.location.href=\'renos.html?sow=' + encodeURIComponent(s.uid) + '\';}';
       var statLbl = (s.status === 'ed_approved') ? 'Approved — Ready to Work' : 'HM Approved — Ready to Work';
       return wlCard({ title:s.addr, pill:{text:statLbl,color:'var(--success)',bg:'var(--success-bg)'}, open:openCall,
         metas:[{k:'Project',v:s.pn||'—'}], actions:[{text:'Open →',onclick:openCall}] });
