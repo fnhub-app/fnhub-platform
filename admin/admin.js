@@ -2331,6 +2331,15 @@
       +   '<button class="btn ghost" type="button" data-act="tr-scrape" id="tr-scrape-btn">&#8681; Scrape current NJC rates</button>'
       +   '<span class="msg" id="tr-msg" style="font-size:12px;"></span>'
       + '</div>'
+      + '<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line);">'
+      +   '<div style="font-weight:700;font-size:13px;">Platform AI key</div>'
+      +   '<p class="sub" style="font-size:11px;margin:3px 0 8px;max-width:520px;">The <b>Scrape current NJC rates</b> button (and the admin help assistant) use the platform&rsquo;s own Anthropic key. Set it here &mdash; the panel writes it onto the platform project&rsquo;s <code>ANTHROPIC_API_KEY</code> secret (never stored here), the same way the per-nation AI key is set. Takes effect within a minute.</p>'
+      +   '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">'
+      +     '<input id="tr-plat-key" type="password" autocomplete="off" placeholder="sk-ant-..." style="font-family:var(--sans);font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);min-width:240px;"/>'
+      +     '<button class="btn sm" type="button" data-act="tr-plat-key-save">Save &amp; apply to project</button>'
+      +     '<span class="msg" id="tr-plat-msg" style="font-size:12px;"></span>'
+      +   '</div>'
+      + '</div>'
       + '</div>';
     // Live daily-total as meal fields change.
     mount.addEventListener('input', function(ev){
@@ -2413,6 +2422,30 @@
       setMsg('tr-msg', 'Scrape failed - please try again.');
       if (btn){ btn.disabled = false; }
     }
+  };
+  // Set the PLATFORM project's own Anthropic key (used by the Scrape button +
+  // the admin help assistant) via set-nation-secret's platform target. The key
+  // is written onto the platform project's ANTHROPIC_API_KEY secret and never
+  // stored here -- same pattern as the per-nation AI key card.
+  window.trSavePlatformKey = async function(){
+    var el = document.getElementById('tr-plat-key');
+    var key = el ? (el.value || '').trim() : '';
+    if (key.length < 8){ setMsg('tr-plat-msg', 'Paste the Anthropic key (sk-ant-...).'); return; }
+    setMsg('tr-plat-msg', 'Applying...');
+    try {
+      var r = await afetch(PBASE + '/functions/v1/set-nation-secret', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'platform', name: 'ANTHROPIC_API_KEY', value: key })
+      });
+      var d = await r.json().catch(function(){ return {}; });
+      if (r.ok && d.ok){
+        if (el) el.value = '';
+        await audit('platform_ai_key_set', '-', '...' + (d.last4 || ''));
+        setMsg('tr-plat-msg', 'Saved. The key is set on the platform project (takes effect within a minute).', 'ok');
+      } else {
+        setMsg('tr-plat-msg', (d && d.error === 'SB_MGMT_TOKEN not set on the platform project') ? 'The platform is missing its Management API token (SB_MGMT_TOKEN).' : ((d && (d.detail || d.error)) || 'Could not apply the key.'));
+      }
+    } catch (e) { setMsg('tr-plat-msg', 'Network error - please try again.'); }
   };
 
   // ===== Requests (development ticket queue) ==================================
@@ -5967,6 +6000,7 @@
       case 'tr-km-del':       window.trDelKm(el.getAttribute('data-i') || '0'); break;
       case 'tr-save':         window.trSaveRates(); break;
       case 'tr-scrape':       window.trScrapeRates(); break;
+      case 'tr-plat-key-save': window.trSavePlatformKey(); break;
       case 'pr-save-hourly':  window.prSaveHourly(); break;
       case 'price-tab':       window.priceTab(el.getAttribute('data-pricetab') || 'flat'); break;
       case 'inv-del-line':  { var lr = el.closest && el.closest('.inv-line'); if (lr) lr.remove(); break; }
