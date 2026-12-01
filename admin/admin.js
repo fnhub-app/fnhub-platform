@@ -628,7 +628,15 @@
     var me = jwtEmail();
     html += '<div class="rail-me" title="' + esc(me) + '"><span class="rail-me-ic">' + ICO.shield + '</span>'
       + '<span class="rail-me-tx"><span class="rail-me-l">Signed in</span><span class="rail-me-e">' + esc(me) + '</span></span></div>';
-    return html;
+    // Mobile hamburger: the nav collapses behind this toggle on narrow screens
+    // (hidden on desktop via CSS). Shows the current section so it reads as a menu.
+    var active = dashNavMeta(activeKey);
+    var burger = '<button type="button" class="rail-burger" data-act="rail-toggle" aria-expanded="false" aria-label="Menu">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'
+      + '<span class="rail-burger-tx">Menu</span>'
+      + '<span class="rail-burger-cur">' + esc(active ? active.label : '') + '</span>'
+      + '</button>';
+    return burger + '<div class="rail-items">' + html + '</div>';
   }
   // Wrap a sub-view's content in the dashboard shell so the rail persists.
   function dashShell(contentHtml, activeKey){
@@ -5886,7 +5894,8 @@
       case 'doc-dl':        window.downloadNationDoc(el.getAttribute('data-path') || '', el.getAttribute('data-name') || ''); break;
       case 'doc-del':       window.deleteNationDoc(el.getAttribute('data-id') || '', el.getAttribute('data-path') || '', el.getAttribute('data-sub') || ''); break;
       case 'nic-tab':       window.nicTab(el.getAttribute('data-tab') || ''); break;
-      case 'dash-nav':      window.goDashSection(el.getAttribute('data-tab') || 'nations'); break;
+      case 'dash-nav':      { var _rl = el.closest && el.closest('.rail'); if (_rl) _rl.classList.remove('open'); window.goDashSection(el.getAttribute('data-tab') || 'nations'); break; }
+      case 'rail-toggle':   { var _r = el.closest && el.closest('.rail'); if (_r){ var o = _r.classList.toggle('open'); el.setAttribute('aria-expanded', o ? 'true' : 'false'); } break; }
       case 'print-sop':     window.printOnboardingSop(); break;
       case 'note-add':      window.addNationNote(el.getAttribute('data-sub') || ''); break;
       case 'ai-key-save':   window.saveNationAiKey(el.getAttribute('data-sub') || ''); break;

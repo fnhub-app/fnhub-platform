@@ -184,11 +184,22 @@
   .dash-kpi .l svg{width:13px;height:13px;color:var(--accent-bar);flex-shrink:0}
   .dash-kpi .v{font-size:23px;font-family:var(--serif);font-weight:400;line-height:1.05}
   .dash-kpi .m{font-size:11px;color:var(--muted);margin-top:4px}
+  /* .rail-burger is a <button> inside .rail, so these need .rail-prefixed
+     selectors to outrank the generic `.rail button` rule above. */
+  .rail .rail-burger{display:none}
   @media(max-width:900px){
     .shell{grid-template-columns:1fr}
-    .rail{display:flex;flex-wrap:wrap;gap:4px;border-right:none;border-bottom:1px solid var(--hair);padding:10px}
-    .rail-grp{display:none}
-    .rail button{width:auto;margin-bottom:0}
+    .rail{display:block;border-right:none;border-bottom:1px solid var(--hair);padding:10px 12px}
+    /* collapse the nav behind a hamburger */
+    .rail .rail-burger{display:flex;align-items:center;gap:10px;width:100%;padding:11px 13px;margin:0;border:1px solid var(--hair);background:var(--surface);border-radius:10px;font-family:inherit;font-size:14.5px;font-weight:700;color:var(--ink);cursor:pointer}
+    .rail .rail-burger:hover{background:var(--surface)}
+    .rail .rail-burger svg{width:20px;height:20px;color:var(--ink)}
+    .rail .rail-burger .rail-burger-cur{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--accent)}
+    .rail-items{display:none;margin-top:8px}
+    .rail.open .rail-items{display:block}
+    .rail.open .rail-grp{display:block;margin:12px 10px 4px}
+    .rail-items .rail-grp:first-child{margin-top:4px}
+    .rail-items button{width:100%;margin-bottom:2px}
     .dash-kpis{grid-template-columns:repeat(2,1fr)}
   }
   @media(max-width:560px){.dash-kpis{grid-template-columns:1fr}.page-hero{flex-wrap:wrap}.page-hero-actions{justify-content:flex-start}}
