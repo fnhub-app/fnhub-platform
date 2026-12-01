@@ -2884,7 +2884,7 @@
         setMsg('cn-msg','Could not save: ' + t0); if (btn){ btn.disabled = false; btn.textContent = 'Save changes'; } return;
       }
     }
-    if (r.ok){ await audit('nation_configured', id, name); showDashboard(); }
+    if (r.ok){ await audit('nation_configured', id, name); adminToast('Saved.'); showDashboard(); }
     else { var t = await r.text(); setMsg('cn-msg','Could not save: ' + t); if (btn){ btn.disabled = false; btn.textContent = 'Save changes'; } }
   };
 
