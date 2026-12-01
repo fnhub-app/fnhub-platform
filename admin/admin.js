@@ -200,6 +200,13 @@
     if (hh) return hh + 'h';
     return mm + 'm';
   }
+  // Minutes dropdown for the time-entry form: 10-minute increments only, matching
+  // the fee schedule's "10-min incr." hourly billing. Time is entered as whole
+  // hours + one of these, never a raw decimal, so staff can't key an off-grid
+  // value like 1.17h.
+  var _TIME_MIN_OPTIONS = [0, 10, 20, 30, 40, 50].map(function(m){
+    return '<option value="' + m + '">' + ('0' + m).slice(-2) + ' min</option>';
+  }).join('');
   // (Banded helpers removed with the flat-plan switch: subscription + setup are
   // the flat per-home plan -- see FLAT_PLAN / flatSubAnnual / flatSubMonthly /
   // flatSetup above.)
@@ -4468,7 +4475,7 @@
     if (!res){ hintEl.textContent = ''; return; }
     if (res.kind === 'atcost'){ hintEl.textContent = 'At cost — enter the amount (no markup). Use the Amount field.'; }
     else if (res.kind === 'fixed'){ hintEl.textContent = 'Fixed price — enter the amount; a description is required. Use the Amount field.'; }
-    else { hintEl.textContent = feeFmt(feePrice(res.feeDesc)) + '/hr — use the Hours field' + (res.kind === 'travel_time' ? ' (travel time capped at 8 hrs/day)' : '') + (res.needsDesc ? '; a description is required' : '') + '.'; }
+    else { hintEl.textContent = feeFmt(feePrice(res.feeDesc)) + '/hr — use the Time field (hours + minutes)' + (res.kind === 'travel_time' ? ', travel time capped at 8 hrs/day' : '') + (res.needsDesc ? '; a description is required' : '') + '.'; }
   };
   async function renderNationTime(sub){
     var host = document.getElementById('cn-time'); if (!host) return;
@@ -4501,9 +4508,12 @@
       +   '<div><label>Date</label><input id="cn-time-date" type="date" value="' + _dPlus(0) + '"/></div>'
       +   '<div><label>Category</label><div id="cn-time-cat" class="svc-branch"></div></div>'
       + '</div>'
-      + '<div style="display:grid;grid-template-columns:1fr 110px 140px;gap:8px;align-items:end;margin-top:6px;">'
+      + '<div style="display:grid;grid-template-columns:1fr 150px 140px;gap:8px;align-items:end;margin-top:6px;">'
       +   '<div><label>Project</label><select id="cn-time-proj">' + _timeProjOptions() + '</select></div>'
-      +   '<div><label>Hours (10-min incr.)</label><input id="cn-time-hrs" type="number" step="0.1667" min="0" placeholder="0.00"/></div>'
+      +   '<div><label>Time (h : m)</label><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">'
+      +       '<input id="cn-time-hrs" type="number" step="1" min="0" placeholder="h" title="Whole hours"/>'
+      +       '<select id="cn-time-min" title="Minutes (10-minute increments, per the fee schedule)">' + _TIME_MIN_OPTIONS + '</select>'
+      +     '</div></div>'
       +   '<div><label>Amount $</label><input id="cn-time-amt" type="number" step="0.01" min="0" placeholder="travel exp / fixed"/></div>'
       + '</div>'
       + '<label>Description</label><input id="cn-time-desc" placeholder="What was done"/>'
@@ -4536,9 +4546,13 @@
       if (!(amt > 0)){ warn('Enter the amount.'); return; }
       row.amount = Math.round(amt * 100) / 100;
     } else {
-      var hrs = parseFloat(v('cn-time-hrs') || '0') || 0;
-      if (!(hrs > 0)){ warn('Enter the number of hours.'); return; }
-      hrs = Math.round(hrs * 6) / 6; // bill in 10-minute (1/6 hour) increments
+      // Time is entered as whole hours + minutes (10-min increments), per the
+      // fee schedule — never a raw decimal — so the billed quantity lands exactly
+      // on the grid (e.g. 1 h 10 min = 7/6 h), with hours x rate kept precise.
+      var wholeH = Math.max(0, Math.floor(parseFloat(v('cn-time-hrs') || '0') || 0));
+      var mins   = parseInt(v('cn-time-min') || '0', 10) || 0;
+      var hrs    = wholeH + mins / 60;
+      if (!(hrs > 0)){ warn('Enter the time (hours and/or minutes).'); return; }
       if (res.kind === 'travel_time' && hrs > 8){ warn('Travel time is capped at 8 hrs per travel day — log multi-day travel as separate dated entries.'); return; }
       row.hours = hrs; row.rate = feePrice(res.feeDesc);
     }
