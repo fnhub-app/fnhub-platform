@@ -263,6 +263,31 @@
   function _njcKmDollars(jur){ return Math.round(_njcKmCents(jur)) / 100; }     // $/km (cents -> dollars)
   function _njcMeals(){ var m = _njcRates().meals; return (m && typeof m === 'object') ? m : NJC_RATE_DEFAULTS.meals; }
   function _njcMealDaily(){ var m = _njcMeals(); return (Number(m.breakfast)||0) + (Number(m.lunch)||0) + (Number(m.dinner)||0) + (Number(m.incidentals)||0); }
+  var _MEAL_KEYS = ['breakfast', 'lunch', 'dinner', 'incidentals'];
+  function _mealLabel(k){ return k.charAt(0).toUpperCase() + k.slice(1); }
+  // Checkbox row for choosing which meals to claim (some may be provided that day).
+  // Default all claimed. data-meal-claim marks each box; _timeRecalc re-reads them.
+  function _mealChoicesHtml(selected){
+    var m = _njcMeals();
+    var sel = selected || _MEAL_KEYS;   // default: all claimed
+    return '<label style="font-size:12px;font-weight:600;color:var(--ink);">Meals claimed <span style="color:var(--muted);font-weight:500;">(uncheck any provided that day)</span></label>'
+      + '<div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:5px;">'
+      + _MEAL_KEYS.map(function(k){
+          var on = sel.indexOf(k) !== -1;
+          return '<label style="display:flex;align-items:center;gap:5px;font-size:13px;color:var(--ink);"><input type="checkbox" data-meal-claim="' + k + '"' + (on ? ' checked' : '') + '> ' + _mealLabel(k) + ' <span style="color:var(--muted);">' + feeFmt(Number(m[k]) || 0) + '</span></label>';
+        }).join('')
+      + '</div>';
+  }
+  // Which meals are currently ticked in the form (falls back to all four when the
+  // meal row is not mounted, e.g. before first render).
+  function _mealSelectedKeys(){
+    var boxes = document.querySelectorAll('[data-meal-claim]');
+    if (!boxes.length) return _MEAL_KEYS.slice();
+    var out = [];
+    Array.prototype.forEach.call(boxes, function(b){ if (b.checked) out.push(b.getAttribute('data-meal-claim')); });
+    return out;
+  }
+  function _mealRateFor(keys){ var m = _njcMeals(); return (keys || []).reduce(function(s, k){ return s + (Number(m[k]) || 0); }, 0); }
   // Contract Schedule A cell text for the NJC travel rates (consulting SLA).
   function _slaMileageText(){
     var eff = _njcRates().effective_date;
@@ -4790,12 +4815,23 @@
     if (qtyWrap)   qtyWrap.style.display   = isQty ? '' : 'none';
     if (qtyLabel)  qtyLabel.textContent    = isMileage ? 'Kilometres' : (isMeal ? 'Days' : 'Quantity');
     if (qtyInput && isQty){ qtyInput.step = isMeal ? '1' : '1'; qtyInput.placeholder = isMileage ? 'km' : 'days'; }
+    // Meals: show the per-meal claim checkboxes (some meals may be provided).
+    var mealsWrap = document.getElementById('cn-time-mealswrap');
+    if (mealsWrap){
+      if (isMeal){
+        // Build once per switch into meals; preserve ticks if already shown.
+        var prev = mealsWrap.querySelector('[data-meal-claim]') ? _mealSelectedKeys() : null;
+        mealsWrap.innerHTML = _mealChoicesHtml(prev);
+        mealsWrap.style.display = '';
+        Array.prototype.forEach.call(mealsWrap.querySelectorAll('[data-meal-claim]'), function(b){ b.addEventListener('change', _timeRecalc); });
+      } else { mealsWrap.style.display = 'none'; mealsWrap.innerHTML = ''; }
+    }
     if (hintEl){
       if (!res) hintEl.textContent = '';
       else if (kind === 'atcost') hintEl.textContent = 'At cost — enter the amount (no markup). Use the Amount field.';
       else if (kind === 'fixed')  hintEl.textContent = 'Fixed price — enter the amount; a description is required. Use the Amount field.';
       else if (isMileage) hintEl.textContent = 'Mileage billed from the NJC Travel Directive — pick the province/territory and enter kilometres; the amount is calculated automatically.';
-      else if (isMeal)    hintEl.textContent = 'Meal per-diem ' + feeFmt(_njcMealDaily()) + '/day (NJC Travel Directive) — enter the number of days; the amount is calculated automatically.';
+      else if (isMeal)    hintEl.textContent = 'Meal per-diem (NJC Travel Directive) — enter the number of days and tick the meals claimed; the amount is calculated automatically.';
       else hintEl.textContent = feeFmt(feePrice(res.feeDesc)) + '/hr — use the Time field (hours + minutes)' + (kind === 'travel_time' ? ', travel time capped at 8 hrs/day' : '') + (res.needsDesc ? '; a description is required' : '') + '.';
     }
     // Refresh the jurisdiction option labels (rates may have loaded after render).
@@ -4820,7 +4856,7 @@
       var juris = (document.getElementById('cn-time-juris') || {}).value || 'Ontario';
       qty = Math.max(0, nval('cn-time-qty')); rate = _njcKmDollars(juris);
     } else if (res.kind === 'meal_per_diem'){
-      qty = Math.max(0, nval('cn-time-qty')); rate = _njcMealDaily();
+      qty = Math.max(0, nval('cn-time-qty')); rate = _mealRateFor(_mealSelectedKeys());
     } else { // hourly / travel_time
       var wholeH = Math.max(0, Math.floor(nval('cn-time-hrs')));
       var mins   = parseInt((document.getElementById('cn-time-min') || {}).value || '0', 10) || 0;
@@ -4864,7 +4900,10 @@
             var cat = (e.category_path && e.category_path.length) ? e.category_path.join(' / ') : (e.category_key || '—');
             var proj = _projById(e.project_id);
             var amt = _timeAmount(e);
-            var sub2 = (e.data && e.data.jurisdiction) ? (e.data.jurisdiction + ((e.description) ? ' — ' + e.description : '')) : (e.description || '');
+            var _prov = (e.data && e.data.jurisdiction) ? e.data.jurisdiction
+                      : (e.kind === 'meal_per_diem' && e.data && Array.isArray(e.data.meals) && e.data.meals.length && e.data.meals.length < 4) ? ('meals: ' + e.data.meals.map(_mealLabel).join(', '))
+                      : '';
+            var sub2 = _prov ? (_prov + ((e.description) ? ' — ' + e.description : '')) : (e.description || '');
             return '<tr>'
               + '<td>' + esc(e.entry_date || '') + '</td>'
               + '<td><div class="std-id-main">' + esc(cat) + '</div>' + (sub2 ? '<div class="std-id-sub">' + esc(sub2) + '</div>' : '') + '</td>'
@@ -4892,6 +4931,7 @@
       +   '</div>'
       +   '<div><label>Amount $</label><input id="cn-time-amt" type="number" step="0.01" min="0" placeholder="travel exp / fixed"/></div>'
       + '</div>'
+      + '<div id="cn-time-mealswrap" style="display:none;margin-top:8px;"></div>'
       + '<label>Description</label><input id="cn-time-desc" placeholder="What was done"/>'
       + '<div id="cn-time-hint" class="sub" style="font-size:11px;margin:6px 0;"></div>'
       + '<button class="btn sm" type="button" data-act="time-add" data-sub="' + esc(sub) + '">+ Add time entry</button>'
@@ -4933,14 +4973,17 @@
       row.amount = Math.round(km * kmRate * 100) / 100; // stored for an exact, locked line
       row.data = { unit: 'km', jurisdiction: juris, cents_per_km: _njcKmCents(juris) };
     } else if (res.kind === 'meal_per_diem'){
-      // Meals: amount = days x the NJC daily per-diem total.
+      // Meals: amount = days x the rate of the meals CLAIMED (some may be
+      // provided, so only the ticked meals count).
       var days = Math.max(0, parseFloat(v('cn-time-qty') || '0') || 0);
       if (!(days > 0)){ warn('Enter the number of days.'); return; }
-      var dayRate = _njcMealDaily();
+      var mealKeys = _mealSelectedKeys();
+      if (!mealKeys.length){ warn('Tick at least one meal to claim.'); return; }
+      var dayRate = _mealRateFor(mealKeys);
       row.hours = days;                                 // quantity (days) rides the hours column
-      row.rate = dayRate;                               // $ per day
+      row.rate = dayRate;                               // $ per day for the claimed meals
       row.amount = Math.round(days * dayRate * 100) / 100;
-      row.data = { unit: 'day' };
+      row.data = { unit: 'day', meals: mealKeys };
     } else if (res.kind === 'atcost' || res.kind === 'fixed'){
       var amt = parseFloat(v('cn-time-amt') || '0') || 0;
       if (!(amt > 0)){ warn('Enter the amount.'); return; }
@@ -4985,7 +5028,9 @@
     }
     if (e.kind === 'meal_per_diem'){
       var dys = Number(e.hours) || 0;
-      return { d: cat + tail + ' (' + dys + ' day' + (dys === 1 ? '' : 's') + ' @ ' + feeFmt(Number(e.rate) || 0) + '/day per-diem, NJC Travel Directive' + (e.entry_date ? ', ' + e.entry_date : '') + ')', q: dys, p: Number(e.rate) || 0 };
+      var mealTxt = (e.data && Array.isArray(e.data.meals) && e.data.meals.length && e.data.meals.length < 4)
+        ? ' (' + e.data.meals.map(_mealLabel).join(', ') + ')' : '';
+      return { d: cat + tail + ' (' + dys + ' day' + (dys === 1 ? '' : 's') + mealTxt + ' @ ' + feeFmt(Number(e.rate) || 0) + '/day per-diem, NJC Travel Directive' + (e.entry_date ? ', ' + e.entry_date : '') + ')', q: dys, p: Number(e.rate) || 0 };
     }
     if (e.kind === 'atcost' || e.kind === 'fixed'){
       return { d: cat + tail + (e.entry_date ? ' (' + e.entry_date + ')' : ''), q: 1, p: Math.round((Number(e.amount) || 0) * 100) / 100 };
