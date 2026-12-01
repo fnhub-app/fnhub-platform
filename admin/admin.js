@@ -182,11 +182,22 @@
   // Contract prices come from FEE_SCHEDULE (never retyped), so the subscription
   // agreement's Schedule A and the reseller pricing summary always match the
   // invoice catalog. Lookups are by exact description.
+  // The Provider's hourly professional-services rate. Persisted on
+  // platform_owner.hourly_rate (edited on the Pricing tab); null = not loaded /
+  // not set, so the FEE_SCHEDULE default below applies. feePrice() is the single
+  // source, so setting this flows to the contracts ({{FEE_HOURLY}}), travel time
+  // (50% derived), the dynamic invoice line, the Time & activities log and the
+  // reseller pricing summary all at once.
+  var _hourlyRate = null;
+  function _hourlyDefault(){ for (var i = 0; i < FEE_SCHEDULE.length; i++){ if (FEE_SCHEDULE[i].d === _SVC_CONSULT_FEE) return FEE_SCHEDULE[i].p; } return 150; }
+  function _effectiveHourly(){ return (_hourlyRate != null && isFinite(_hourlyRate) && _hourlyRate > 0) ? _hourlyRate : _hourlyDefault(); }
   function feePrice(desc){
+    // Hourly professional-services rate: use the saved Provider rate when set.
+    if (desc === _SVC_CONSULT_FEE) return _effectiveHourly();
     // Travel time is billed at 50% of the hourly consulting rate, DERIVED so it
     // tracks the hourly rate automatically (see the contract Schedule A, s.4.2).
     if (desc === 'Travel time (per hour, max 8 hrs/travel day)'){
-      return Math.round(feePrice('Consulting / data cleanup / training / custom reports (per hour, 10-min incr.)') * 0.5 * 100) / 100;
+      return Math.round(_effectiveHourly() * 0.5 * 100) / 100;
     }
     for (var i = 0; i < FEE_SCHEDULE.length; i++){ if (FEE_SCHEDULE[i].d === desc) return FEE_SCHEDULE[i].p; }
     throw new Error('Fee schedule item missing: ' + desc);
@@ -2111,6 +2122,7 @@
       +   '<p style="font-size:11px;color:var(--muted);margin:12px 0 0;line-height:1.5;">A what-if calculator. The same flat plan drives the subscription agreement (Schedule A), the dynamic per-invoice pricing and the recurring-invoices generator; editing the values here does not change what nations are billed.</p>'
       + '</div>'
       + '</div>'
+      + '<div id="hourly-rate-root" style="margin-top:18px;"></div>'
       + '<div id="travel-rates-root" style="margin-top:18px;"></div>';
     function num(id, d){ var el = root.querySelector('#' + id); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : d; }
     function set(id, t){ var el = root.querySelector('#' + id); if (el) el.textContent = t; }
@@ -2134,8 +2146,54 @@
     }
     root.addEventListener('input', recompute);
     recompute();
+    // Hourly professional-services rate (persisted; flows into contracts + time billing).
+    _ensureHourlyLoaded().then(function(){ if (typeof renderHourlyRate === 'function') renderHourlyRate(); });
     // Travel rate schedule (NJC) editable card below the calculator.
     _njcEnsureLoaded().then(function(){ if (typeof renderTravelRates === 'function') renderTravelRates(); });
+  };
+
+  // ===== Hourly professional-services rate ===================================
+  // The Provider's hourly rate (consulting / data work / training / custom
+  // reports). Persisted on platform_owner.hourly_rate and read by feePrice(), so
+  // editing it here updates the subscription + consulting agreements, travel time
+  // (50%), the dynamic invoice line and the Time & activities log in one place.
+  window.renderHourlyRate = function(){
+    var mount = document.getElementById('hourly-rate-root'); if (!mount) return;
+    var INP = 'font-family:var(--sans);font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-variant-numeric:tabular-nums;';
+    var hr = _effectiveHourly();
+    var isDefault = (_hourlyRate == null);
+    mount.innerHTML =
+      '<div style="font-family:var(--sans);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;">'
+      + '<h3 style="margin:0 0 4px;font-size:14px;">Hourly rate <span style="color:var(--muted);font-weight:500;">&mdash; professional services</span></h3>'
+      + '<p style="font-size:12px;color:var(--muted);margin:0 0 12px;">Consulting, data work, training and custom reports. This rate prints in the subscription &amp; consulting agreements, sets travel time (50%) and the Time &amp; activities billing &mdash; one source for all of them.' + (isDefault ? ' <b>Using the built-in default</b> until you save a rate.' : '') + '</p>'
+      + '<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">'
+      +   '<label style="font-size:13px;font-weight:600;color:var(--ink);">Rate / hour<div style="display:flex;align-items:center;gap:6px;margin-top:4px;"><span style="color:var(--muted);font-weight:700;">$</span><input type="number" id="pr-hourly" value="' + esc(String(hr)) + '" min="0" step="5" style="' + INP + 'width:120px;"></div></label>'
+      +   '<div style="font-size:12px;color:var(--muted);">Travel time (50%): <b id="pr-hourly-travel" style="color:var(--ink);">' + feeFmt(Math.round(hr * 0.5 * 100) / 100) + '/hr</b></div>'
+      +   '<button class="btn" type="button" data-act="pr-save-hourly">Save hourly rate</button>'
+      +   '<span class="msg" id="pr-hourly-msg" style="font-size:12px;"></span>'
+      + '</div>'
+      + '</div>';
+    var inp = document.getElementById('pr-hourly');
+    if (inp) inp.addEventListener('input', function(){
+      var v = parseFloat(inp.value) || 0; var t = document.getElementById('pr-hourly-travel');
+      if (t) t.textContent = feeFmt(Math.round(v * 0.5 * 100) / 100) + '/hr';
+    });
+  };
+  window.prSaveHourly = async function(){
+    var inp = document.getElementById('pr-hourly');
+    var val = inp ? (parseFloat(inp.value) || 0) : 0;
+    if (!(val > 0)){ setMsg('pr-hourly-msg', 'Enter an hourly rate.'); return; }
+    val = Math.round(val * 100) / 100;
+    var r = await api('PATCH', '/platform_owner?id=eq.1', { hourly_rate: val, updated_by: jwtEmail(), updated_at: new Date().toISOString() }, 'return=minimal');
+    if (r.ok){
+      _hourlyRate = val;
+      if (_provOwner && typeof _provOwner === 'object') _provOwner.hourly_rate = val;   // keep the cache in sync for contracts
+      await audit('owner_hourly_rate_saved', '-', feeFmt(val) + '/hr');
+      setMsg('pr-hourly-msg', 'Saved.', 'ok');
+      renderHourlyRate();
+    } else {
+      setMsg('pr-hourly-msg', 'Could not save (is owner_hourly_rate.sql run?).');
+    }
   };
 
   // ===== Travel rate schedule (NJC Travel Directive) =========================
@@ -3909,9 +3967,15 @@
     try {
       var r = await api('GET', '/platform_owner?id=eq.1&select=*');
       if (!r.ok) return null;
-      var rows = await r.json(); return (rows && rows[0]) || null;
+      var rows = await r.json(); var row = (rows && rows[0]) || null;
+      // Stamp the live hourly rate from the row (single source for feePrice), so
+      // contracts + the time log pick up a saved rate whenever the owner loads.
+      if (row && row.hourly_rate != null && isFinite(Number(row.hourly_rate)) && Number(row.hourly_rate) > 0) _hourlyRate = Number(row.hourly_rate);
+      return row;
     } catch (e){ return null; }
   }
+  // Ensure the hourly rate is loaded (cached via loadProviderOwner).
+  async function _ensureHourlyLoaded(){ try { await loadProviderOwner(); } catch (e){} return _hourlyRate; }
   // Cached Owner record for the invoice "from" block, so the business name /
   // address / phone / email on invoices are edited in ONE place (Resellers ->
   // Owner), the same record the subscription agreement uses. undefined = not
@@ -5778,6 +5842,7 @@
       case 'tr-km-del':       window.trDelKm(el.getAttribute('data-i') || '0'); break;
       case 'tr-save':         window.trSaveRates(); break;
       case 'tr-scrape':       window.trScrapeRates(); break;
+      case 'pr-save-hourly':  window.prSaveHourly(); break;
       case 'inv-del-line':  { var lr = el.closest && el.closest('.inv-line'); if (lr) lr.remove(); break; }
       case 'inv-create':    window.createNationInvoice(el.getAttribute('data-sub') || '', id); break;
       case 'inv-status':    window.setInvoiceStatus(el.getAttribute('data-id') || '', el.getAttribute('data-status') || '', el.getAttribute('data-sub') || ''); break;

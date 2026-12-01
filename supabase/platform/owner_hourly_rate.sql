@@ -1,0 +1,15 @@
+-- ============================================================================
+-- FN Hub CONTROL PLANE -- Provider hourly professional-services rate.
+-- Runs on the "fnhub-platform" project. Super-admins only. Run in the platform
+-- SQL Editor (NOT the Fleet Migrations tool -- this is a platform table).
+--
+-- The Provider's hourly rate for professional services (consulting, data work,
+-- training, custom reports). It is the SINGLE SOURCE for that rate everywhere:
+-- the Pricing tab edits it, the subscription + consulting agreements print it
+-- ({{FEE_HOURLY}}), travel time derives from it (50%), and the Time & activities
+-- log bills from it. Lives on the single platform_owner row (id = 1) next to the
+-- rest of the Provider identity the contracts already read. Idempotent.
+-- A built-in default (admin.js) applies until this is set, so nothing breaks
+-- before the column exists or a value is saved.
+-- ============================================================================
+alter table public.platform_owner add column if not exists hourly_rate numeric;
