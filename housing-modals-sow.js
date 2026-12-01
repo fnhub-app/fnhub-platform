@@ -1646,6 +1646,10 @@ async function _sowPromptWorkOrderEmail(){
       if(!boxes.length){ if(typeof showToast === 'function') showToast('No contractor email or mobile on file.', {type:'error'}); return; }
       var _woMsg = 'Select how to send this work order (PDF attached to email; text links to the portal):';
       if(_noContact.length){ _woMsg += ' (' + (_smsOn ? 'No email or mobile on file for ' : 'No email on file for ') + _noContact.join(', ') + ' — add one in the contractor card to reach them.)'; }
+      // When texting is unavailable for this message, say so explicitly — staff
+      // were left guessing why only email boxes showed (support ticket). The
+      // channel is off when the SMS module OR this event's text channel is off.
+      if(!_smsOn){ _woMsg += ' Texting is turned off for work orders — an ED/admin can enable it in Settings → Modules (Text-message notifications) and Settings → Notifications (Work order to contractor).'; }
       var r2 = await showConfirm({
         title:'Send Work Order?',
         message:_woMsg,
@@ -1991,30 +1995,11 @@ function _applySowModalLock(sow){
   if(_feSel) _feSel.disabled = !_canAssign || readOnly;
 
   // Inline Approve button — shown when the current user has approval authority
-  // and the SOW is in a state that requires their specific action.
-  var apBtn = document.getElementById('sow_approve_btn');
-  if (apBtn) {
-    var _aRole   = window._realRole || window.currentRole || '';
-    var _canHm   = (typeof APPROVAL_AUTHORITY !== 'undefined') && APPROVAL_AUTHORITY.can('approveSowUnderThreshold', _aRole);
-    var _canEd   = (typeof APPROVAL_AUTHORITY !== 'undefined') && APPROVAL_AUTHORITY.can('approveSowOverThreshold', _aRole);
-    var _sowSt   = sow ? (sow.approval_status || '') : '';
-    var _hasPn   = !!(sow && sow.project_number);
-    var _hasItems= !!(sow && sow.items && sow.items.length);
-    // HM sees button when SOW is unreviewed (not yet hm_approved or higher)
-    var _showHm  = _canHm && !_canEd && _hasPn && _hasItems && !completed &&
-                   (_sowSt === '' || _sowSt === 'draft' || _sowSt === 'signed' || _sowSt === 'submitted');
-    // ED sees button when SOW is at hm_approved AND over the budget limit (needs
-    // ED final), or at any pre-approval stage (ED can approve directly — an ED
-    // approval is terminal, so the HM does not also need to approve). NOTE:
-    // 'submitted' must be included or the ED cannot approve a submitted SOW even
-    // though the worklist shows it to them.
-    var _needsEd = (typeof sowRequiresEdApproval === 'function') && sowRequiresEdApproval(sow);
-    var _showEd  = _canEd && _hasPn && _hasItems && !completed &&
-                   ((_sowSt === 'hm_approved' && _needsEd) || _sowSt === '' || _sowSt === 'draft' || _sowSt === 'signed' || _sowSt === 'submitted');
-    var _showAp  = (_showHm || _showEd) && !cancelled;
-    apBtn.style.display = _showAp ? 'flex' : 'none';
-    apBtn.textContent   = (_sowSt === 'hm_approved') ? '✓ Final Approve' : '✓ Approve';
-  }
+  // and the SOW is in a state that requires their specific action. Extracted so
+  // it can be re-run as the form's work items change (see _sowRefreshApproveBtn),
+  // not only on open/save — otherwise a brand-new request shows no Approve button
+  // until the preparer manually saves a draft first.
+  _sowRefreshApproveBtn(sow, { completed: completed, cancelled: cancelled });
 
   // Mark Complete button: only show when SOW is NOT completed/cancelled AND viewer is HM or ED AND there's a unit/saved SOW.
   var mcBtn = document.getElementById('sow_mark_complete_btn');
@@ -2108,6 +2093,59 @@ function _applySowModalLock(sow){
     });
   }
 }
+
+// Show/hide the inline Approve button for the open Maintenance Request. Split
+// out of _applySowModalLock so it can be re-run whenever the form's work items
+// change (recalcSowTotal calls it), not just on open/save. The key fix for the
+// "I have to Save Draft before Approve shows" report: a brand-new request has
+// no saved project number yet, so we treat a meaningful IN-FORM work item (a row
+// with a category, description or cost) as enough to offer Approve. Approving
+// then calls saveSOW(), which creates the record + assigns the SOW number in the
+// same step — one click instead of save-then-approve. `opts` lets the caller
+// pass the completed/cancelled it already computed; otherwise we recompute.
+function _sowRefreshApproveBtn(sow, opts){
+  var apBtn = document.getElementById('sow_approve_btn');
+  if (!apBtn) return;
+  // Resolve the saved record + completed/cancelled when not supplied (e.g. when
+  // called from recalcSowTotal with no args).
+  if (sow === undefined) {
+    sow = (_sowUnitId && window._sowEditingProjectNumber && typeof getSowByProjectNumber === 'function')
+        ? getSowByProjectNumber(_sowUnitId, window._sowEditingProjectNumber) : null;
+  }
+  opts = opts || {};
+  var completed = (opts.completed !== undefined) ? opts.completed : (typeof isSowCompleted === 'function' && isSowCompleted(sow));
+  var cancelled = (opts.cancelled !== undefined) ? opts.cancelled : !!(sow && sow.cancelled);
+
+  var _aRole   = window._realRole || window.currentRole || '';
+  var _canHm   = (typeof APPROVAL_AUTHORITY !== 'undefined') && APPROVAL_AUTHORITY.can('approveSowUnderThreshold', _aRole);
+  var _canEd   = (typeof APPROVAL_AUTHORITY !== 'undefined') && APPROVAL_AUTHORITY.can('approveSowOverThreshold', _aRole);
+  var _sowSt   = sow ? (sow.approval_status || '') : '';
+  // "Has real work" = a saved request with items, OR at least one in-form row
+  // carrying a category, description or cost (so a never-saved request qualifies
+  // without first saving a draft; a bare empty row does not).
+  var _hasItems = !!(sow && sow.items && sow.items.length);
+  if (!_hasItems) {
+    var rows = document.querySelectorAll('#sow_items > div');
+    for (var i = 0; i < rows.length; i++) {
+      var cat  = (rows[i].querySelector('[data-sow="category"]')    || {}).value || '';
+      var desc = (rows[i].querySelector('[data-sow="description"]') || {}).value || '';
+      var cost = (rows[i].querySelector('[data-sow="cost"]')        || {}).value || '';
+      if (String(cat).trim() || String(desc).trim() || String(cost).trim()) { _hasItems = true; break; }
+    }
+  }
+  // HM sees the button when the request is unreviewed (not yet hm_approved+).
+  var _showHm  = _canHm && !_canEd && _hasItems && !completed &&
+                 (_sowSt === '' || _sowSt === 'draft' || _sowSt === 'signed' || _sowSt === 'submitted');
+  // ED sees it when at hm_approved AND over the budget limit (needs ED final), or
+  // at any pre-approval stage (ED can approve directly — terminal, no HM needed).
+  var _needsEd = (typeof sowRequiresEdApproval === 'function') && sowRequiresEdApproval(sow || {});
+  var _showEd  = _canEd && _hasItems && !completed &&
+                 ((_sowSt === 'hm_approved' && _needsEd) || _sowSt === '' || _sowSt === 'draft' || _sowSt === 'signed' || _sowSt === 'submitted');
+  var _showAp  = (_showHm || _showEd) && !cancelled;
+  apBtn.style.display = _showAp ? 'flex' : 'none';
+  apBtn.textContent   = (_sowSt === 'hm_approved') ? '✓ Final Approve' : '✓ Approve';
+}
+window._sowRefreshApproveBtn = _sowRefreshApproveBtn;
 
 // Inline approval from the SOW modal header — used when HM or ED opens a SOW
 // directly (e.g. from the landing-page worklist) and wants to approve without
