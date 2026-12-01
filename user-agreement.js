@@ -60,6 +60,15 @@
     return String(s).replace(/\{\{Nation\}\}/g, _nationName()).replace(/\{\{Platform\}\}/g, _platformName());
   }
   function _today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  // Nation brand logo: the applied theme logo first, then NATION_CONFIG.
+  function _logoUrl() {
+    try {
+      var s = window._appSettings;
+      if (s && s.theme && s.theme.logo) return s.theme.logo;
+    } catch (e) {}
+    try { if (window.NATION_CONFIG && NATION_CONFIG.logo) return NATION_CONFIG.logo; } catch (e) {}
+    return '';
+  }
 
   function _injectStyles() {
     if (document.getElementById('ua_styles')) return;
@@ -68,9 +77,13 @@
       '#ua_modal{position:fixed;inset:0;z-index:12000;background:rgba(var(--ua-ovl,10,20,16),.55);display:none;align-items:center;justify-content:center;padding:16px;font-family:var(--font-body,inherit);}',
       '#ua_modal.ua-open{display:flex;}',
       '.ua-card{background:var(--surface,#fff);color:var(--text,#16211c);width:100%;max-width:720px;max-height:92vh;border-radius:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden;}',
-      '.ua-hd{background:var(--accent,#1d4639);color:var(--on-accent,#fff);padding:16px 20px;}',
-      '.ua-hd h2{margin:0;font-size:18px;font-weight:800;}',
-      '.ua-hd p{margin:4px 0 0;font-size:12px;opacity:.85;}',
+      '.ua-hd{background:var(--accent,#1d4639);color:var(--on-accent,#fff);padding:14px 18px;display:flex;align-items:center;gap:12px;}',
+      '.ua-logo{flex:0 0 auto;width:44px;height:44px;border-radius:11px;background:var(--white,#fff);display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:var(--shadow);}',
+      '.ua-logo img{max-width:88%;max-height:88%;object-fit:contain;display:block;}',
+      '.ua-hd-tx{min-width:0;}',
+      '.ua-hd h2{margin:0;font-size:18px;font-weight:800;line-height:1.15;}',
+      '.ua-hd p{margin:3px 0 0;font-size:12px;opacity:.85;}',
+      '.ua-print{margin-left:auto;flex:0 0 auto;background:rgba(var(--on-accent-rgb,255,255,255),.16);border:1px solid rgba(var(--on-accent-rgb,255,255,255),.38);color:var(--on-accent,#fff);font-family:inherit;font-size:12.5px;font-weight:700;border-radius:9px;padding:7px 12px;cursor:pointer;white-space:nowrap;}',
       '.ua-body{padding:18px 20px;overflow:auto;flex:1;}',
       '.ua-meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--muted,#5e6b64);border-bottom:1px solid var(--border,#ece4d8);padding-bottom:12px;margin-bottom:14px;}',
       '.ua-meta b{color:var(--text,#16211c);}',
@@ -176,7 +189,11 @@
       : '<button class="ua-btn ghost" type="button" data-ua="close">Close</button><button class="ua-btn primary" type="button" data-ua="sign">Agree &amp; sign</button>';
     m.innerHTML =
       '<div class="ua-card" role="dialog" aria-modal="true" aria-label="Platform User Agreement">'
-      + '<div class="ua-hd"><h2>Platform User Agreement</h2><p>' + (required ? 'Please review and sign to continue.' : 'Review and re-sign your acceptance.') + '</p></div>'
+      + '<div class="ua-hd">'
+      +   (_logoUrl() ? '<div class="ua-logo"><img src="' + _esc(_logoUrl()) + '" alt=""></div>' : '')
+      +   '<div class="ua-hd-tx"><h2>Platform User Agreement</h2><p>' + (required ? 'Please review and sign to continue.' : 'Review and re-sign your acceptance.') + '</p></div>'
+      +   '<button class="ua-print" type="button" data-ua="print">&#128424; Print</button>'
+      + '</div>'
       + '<div class="ua-body">'
       +   _agreementBodyHtml()
       +   '<div class="ua-sign">'
@@ -201,6 +218,7 @@
         else if (a === 'clear') window._uaClearSig();
         else if (a === 'close') _closeModal();
         else if (a === 'signout') { if (typeof doLogout === 'function') doLogout(); else { try { sessionStorage.clear(); } catch (e) {} location.href = 'index.html'; } }
+        else if (a === 'print') window._uaPrint();
         else if (a === 'sign') _sign(required);
       });
     });
@@ -253,12 +271,23 @@
     });
   }
 
+  // Print / save a copy (for employees). Uses the current signature if one has
+  // been drawn/typed; otherwise prints an unsigned copy with a blank line.
+  window._uaPrint = function () {
+    if (typeof window.loadJsPdf !== 'function') { if (typeof showToast === 'function') showToast('Could not load the print tool.', { type: 'error' }); return; }
+    var sig = _collectSignature();
+    window.loadJsPdf().then(function () {
+      try { var doc = _buildPdf(sig); doc.output('dataurlnewwindow'); }
+      catch (e) { console.warn('[ua] print failed:', e); try { _buildPdf(sig).save('user-agreement.pdf'); } catch (e2) {} }
+    }, function () {});
+  };
+
   // ---- signed PDF, filed in the platform (best-effort) -----------------------
   function _filePdf(row, sig, rowId) {
     if (typeof window.loadJsPdf !== 'function') return;
     window.loadJsPdf().then(function () {
       try {
-        var doc = _buildPdf(row, sig);
+        var doc = _buildPdf(sig);
         var blob = doc.output('blob');
         var email = row.user_email.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
         var path = 'agreements/' + email + '/user-agreement-v' + UA_VERSION + '-' + Date.now() + '.pdf';
@@ -281,12 +310,17 @@
     }, function () {});
   }
 
-  function _buildPdf(row, sig) {
+  function _buildPdf(sig) {
     var J = window.jspdf && window.jspdf.jsPDF ? window.jspdf.jsPDF : window.jsPDF;
     var doc = new J({ unit: 'pt', format: 'letter' });
     var W = doc.internal.pageSize.getWidth();
     var M = 54, y = 60;
     function ink(r, g, b) { doc.setTextColor(r, g, b); }
+    // Nation logo top-right (best-effort; jsPDF handles PNG/JPEG, not SVG).
+    var logo = _logoUrl();
+    if (logo && /^data:image\/(png|jpe?g)/i.test(logo)) {
+      try { doc.addImage(logo, 'PNG', W - M - 46, y - 14, 46, 46); } catch (e) {}
+    }
     doc.setFont('helvetica', 'bold'); doc.setFontSize(16); ink(20, 49, 42);
     doc.text('Platform User Agreement', M, y); y += 20;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); ink(110, 110, 110);
@@ -310,21 +344,23 @@
     if (y > doc.internal.pageSize.getHeight() - 150) { doc.addPage(); y = 60; }
     y += 6; doc.setDrawColor(236, 228, 216); doc.setLineWidth(1); doc.line(M, y, W - M, y); y += 20;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(10); ink(22, 33, 28);
-    doc.text('Signed and accepted', M, y); y += 16;
-    if (sig.type === 'draw') {
+    doc.text(sig ? 'Signed and accepted' : 'Signature', M, y); y += 16;
+    if (sig && sig.type === 'draw') {
       try { doc.addImage(sig.data, 'PNG', M, y, 180, 50); } catch (e) {}
       y += 54;
-    } else {
+    } else if (sig) {
       doc.setFont('times', 'italic'); doc.setFontSize(20); ink(20, 49, 42);
       doc.text(String(sig.data), M, y + 18); y += 40;
       doc.setFont('helvetica', 'normal');
+    } else {
+      y += 40;  // blank space for a handwritten signature on an unsigned copy
     }
     doc.setDrawColor(150, 150, 150); doc.setLineWidth(0.6); doc.line(M, y, M + 200, y); y += 12;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); ink(90, 90, 90);
-    doc.text('Name: ' + row.user_name, M, y); y += 12;
-    doc.text('Role: ' + row.role, M, y); y += 12;
+    doc.text('Name: ' + _userName(), M, y); y += 12;
+    doc.text('Role: ' + _userRole(), M, y); y += 12;
     doc.text('Nation: ' + _nationName(), M, y); y += 12;
-    doc.text('Date: ' + _today() + '   (' + (sig.type === 'draw' ? 'drawn signature' : 'typed electronic signature') + ')', M, y);
+    doc.text('Date: ' + _today() + (sig ? ('   (' + (sig.type === 'draw' ? 'drawn signature' : 'typed electronic signature') + ')') : '   (unsigned copy)'), M, y);
 
     var pc = doc.internal.getNumberOfPages();
     for (var pg = 1; pg <= pc; pg++) { doc.setPage(pg); doc.setFontSize(8); ink(140, 140, 140); doc.text('Page ' + pg + ' of ' + pc, W - M, doc.internal.pageSize.getHeight() - 24, { align: 'right' }); }
