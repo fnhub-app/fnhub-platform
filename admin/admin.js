@@ -573,6 +573,24 @@
     for (var i=0;i<totp.length;i++){ await mfaDeleteFactor(totp[i].id); }
     adminToast('Authenticator removed. Sign out and back in to set up a new one.');
   };
+  // Set / change the signed-in admin's password (GoTrue PUT /user). The session
+  // is already AAL2 here, so the update is allowed; afterwards they can sign in
+  // with email + password instead of waiting for an email link.
+  window.setMyPassword = async function(){
+    var res = await dlgForm('Set a password', [
+      { key:'pw1', label:'New password (at least 8 characters)', inputType:'password', placeholder:'New password' },
+      { key:'pw2', label:'Confirm new password', inputType:'password', placeholder:'Re-enter it' }
+    ], { okText:'Set password' });
+    if (!res) return;
+    var pw1 = res.pw1 || '', pw2 = res.pw2 || '';
+    if (pw1.length < 8){ adminToast('Password must be at least 8 characters.'); return; }
+    if (pw1 !== pw2){ adminToast('The two passwords do not match.'); return; }
+    try {
+      var r = await afetch(AUTH + '/user', { method:'PUT', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ password: pw1 }) });
+      if (r.ok){ adminToast('Password set. You can now sign in with your email + password (plus your authenticator code).'); }
+      else { var d = await r.json().catch(function(){ return {}; }); adminToast((d && (d.msg || d.error_description || d.error)) || 'Could not set the password.'); }
+    } catch(e){ adminToast('Network error — please try again.'); }
+  };
 
   // ---- Dashboard navigation (Phase 1 redesign) -------------------------------
   // The grouped left rail + per-section page-hero. Each entry drives both the
@@ -663,14 +681,19 @@
     app.className = 'wrap';
     app.innerHTML =
       '<h1>Platform admin sign-in</h1>'
-      + '<p class="sub">Restricted to Nation Pathways platform administrators. Enter your email and we\'ll send a secure sign-in link.</p>'
+      + '<p class="sub">Restricted to Nation Pathways platform administrators. Sign in with your password, or have a one-time link emailed to you.</p>'
       + '<label>Email address</label>'
-      + '<input id="em" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="' + esc(prefill||'') + '"/>'
+      + '<input id="em" type="email" inputmode="email" autocomplete="username" placeholder="you@example.com" value="' + esc(prefill||'') + '"/>'
+      + '<label>Password</label>'
+      + '<input id="pw" type="password" autocomplete="current-password" placeholder="Your password"/>'
       + '<div class="msg" id="lmsg"></div>'
-      + '<button class="btn" id="lbtn" type="button">Email me a sign-in link</button>'
-      + '<div class="foot">If you reach this page and aren\'t an administrator, you won\'t be able to sign in.</div>';
+      + '<button class="btn" id="lbtn-pw" type="button">Sign in</button>'
+      + '<button class="btn ghost" id="lbtn" type="button" style="margin-top:8px;">Email me a sign-in link instead</button>'
+      + '<div class="foot">No password yet? Use the email link, then set one under Administrators &rarr; Password sign-in. Either way you&rsquo;ll still enter your 6-digit authenticator code. If you aren\'t an administrator, you won\'t be able to sign in.</div>';
     document.getElementById('lbtn').addEventListener('click', sendLink);
-    document.getElementById('em').addEventListener('keydown', function(e){ if (e.key === 'Enter') sendLink(); });
+    document.getElementById('lbtn-pw').addEventListener('click', passwordSignIn);
+    document.getElementById('pw').addEventListener('keydown', function(e){ if (e.key === 'Enter') passwordSignIn(); });
+    document.getElementById('em').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ var pw = document.getElementById('pw'); if (pw && pw.value) passwordSignIn(); else if (pw) pw.focus(); } });
   }
   function setMsg(id, t, k){ var el = document.getElementById(id); if (el){ el.className = 'msg ' + (k||'err'); el.textContent = t; } }
   // Success message with an inline "View PDF" link (opens a blob URL in a new tab).
@@ -796,6 +819,25 @@
           + '<button class="btn ghost" type="button" data-act="reload">Back</button></div>';
       } else { var d = await r.json().catch(function(){return{};}); setMsg('lmsg', (d && (d.msg||d.error_description||d.error)) || 'Could not send the link.'); btn.disabled=false; btn.textContent='Email me a sign-in link'; }
     } catch(e){ setMsg('lmsg','Network error. Please try again.'); btn.disabled=false; btn.textContent='Email me a sign-in link'; }
+  }
+  // Password sign-in (GoTrue grant_type=password). Returns an AAL1 session;
+  // showDashboard then steps it up to AAL2 via the existing TOTP gate, so 2FA is
+  // still enforced regardless of sign-in method. Magic link remains available.
+  async function passwordSignIn(){
+    var em = (document.getElementById('em').value || '').trim();
+    var pwEl = document.getElementById('pw'); var pw = pwEl ? pwEl.value : '';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ setMsg('lmsg','Please enter a valid email address.'); return; }
+    if (!pw){ setMsg('lmsg','Enter your password, or use the email sign-in link below.'); return; }
+    var btn = document.getElementById('lbtn-pw'); if (btn){ btn.disabled = true; btn.textContent = 'Signing in…'; }
+    try {
+      var r = await fetch(AUTH + '/token?grant_type=password', { method:'POST', headers:{ apikey:ANON, 'Content-Type':'application/json' }, body: JSON.stringify({ email: em, password: pw }) });
+      var d = await r.json().catch(function(){ return {}; });
+      if (r.ok && d.access_token){ setSession(d.access_token, d.refresh_token); showDashboard(); return; }
+      var m = String((d && (d.error_description || d.msg || d.error)) || '').toLowerCase();
+      if (/invalid|credential|grant/.test(m)) setMsg('lmsg','Email or password is incorrect. If you haven\'t set a password yet, use the email sign-in link below, then set one under Administrators.');
+      else setMsg('lmsg', (d && (d.error_description || d.msg)) || 'Could not sign in.');
+      if (btn){ btn.disabled = false; btn.textContent = 'Sign in'; }
+    } catch(e){ setMsg('lmsg','Network error. Please try again.'); if (btn){ btn.disabled = false; btn.textContent = 'Sign in'; } }
   }
 
   async function showDashboard(){
@@ -1557,6 +1599,10 @@
       +   '<p class="sub" style="margin:2px 0 10px;">Every administrator must verify a 6-digit authenticator code at sign-in, in addition to the email link. It is set up automatically the first time you sign in.</p>'
       +   '<button class="btn sm ghost" type="button" data-act="mfa-reset">Reset my authenticator</button>'
       +   '<p class="sub" style="margin:8px 0 0;font-size:11px;">Switching phones? Reset here, then sign out and back in to scan a new code. Locked out with no device? The platform owner removes your factor in Supabase (Authentication &rarr; Users).</p>'
+      + '</div>'
+      + '<div class="card"><h3>Password sign-in</h3>'
+      +   '<p class="sub" style="margin:2px 0 10px;">Set a password to sign in instantly without waiting for an email link &mdash; handy on your phone. You&rsquo;ll still enter your 6-digit authenticator code, and the email link keeps working too.</p>'
+      +   '<button class="btn sm ghost" type="button" data-act="set-pw">Set / change my password</button>'
       + '</div>';
   }
 
@@ -5880,6 +5926,7 @@
       case 'status':        window.adminSetStatus(id, el.getAttribute('data-status') || ''); break;
       case 'add-admin':     window.adminAdd(); break;
       case 'mfa-reset':     window.mfaResetSelf(); break;
+      case 'set-pw':        window.setMyPassword(); break;
       case 'rm-admin':      window.adminRemove(el.getAttribute('data-email') || ''); break;
       // id is '' from the standalone card, which falls through to the blank
       // wizard; from a Configure page it prefills that nation.
