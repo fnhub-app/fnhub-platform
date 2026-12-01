@@ -831,6 +831,7 @@ var SETTINGS_TILES = [
     { sec:'sec_contracts',          label:'Contracts',              sub:'Lease &amp; contract clause library',           roles:'ed,super_user', ic:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/>' },
     { sec:'sec_config',             label:'Config',                 sub:'Integrations &amp; advanced',                   roles:'ed,super_user', ic:'<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>' },
     { sec:'sec_maint_qr',           label:'Unit Labels',            sub:'Maintenance QR labels',                         roles:'ed,super_user', ic:'<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>' },
+    { sec:'sec_user_agreement',     label:'User Agreement',         sub:'View &amp; e-sign your platform user agreement', ic:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/>' },
   ]},
   { group:'Application Settings', items:[
     { sec:'sec_app_scoring',     label:'Application Scoring', sub:'Need &amp; urgency scoring model',  ic:'<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>' },
@@ -932,6 +933,12 @@ function _wireSettingsCollapsibles() {
 window._wireSettingsCollapsibles = _wireSettingsCollapsibles;
 
 function showSettingsSection(section) {
+  // The User Agreement "section" is the self-injecting agreement modal, not a
+  // settings panel — open it over the current Settings view and stop here.
+  if (section === 'sec_user_agreement') {
+    if (typeof window.openUserAgreement === 'function') window.openUserAgreement({ fromSettings: true });
+    return;
+  }
   // Tile+hero layout: opening a section hides the tile hub and reveals the
   // "All Settings" back row; showSettingsHub() reverses this.
   var _hub = document.getElementById('settings_hub'); if(_hub) _hub.style.display='none';
