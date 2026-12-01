@@ -2184,6 +2184,7 @@
       + '</div>'
       + '<div style="display:flex;gap:8px;align-items:center;margin-top:14px;">'
       +   '<button class="btn" type="button" data-act="tr-save">Save rate schedule</button>'
+      +   '<button class="btn ghost" type="button" data-act="tr-scrape" id="tr-scrape-btn">&#8681; Scrape current NJC rates</button>'
       +   '<span class="msg" id="tr-msg" style="font-size:12px;"></span>'
       + '</div>'
       + '</div>';
@@ -2234,6 +2235,39 @@
       setMsg('tr-msg', 'Saved.', 'ok');
     } else {
       setMsg('tr-msg', 'Could not save (is platform_travel_rates.sql run?).');
+    }
+  };
+  // Scrape the current NJC Travel Directive rates (backend edge function) and
+  // fill the card for REVIEW. Nothing is saved until the admin clicks Save.
+  window.trScrapeRates = async function(){
+    var btn = document.getElementById('tr-scrape-btn');
+    setMsg('tr-msg', 'Fetching current NJC rates...');
+    if (btn){ btn.disabled = true; }
+    try {
+      var r = await afetch(PBASE + '/functions/v1/scrape-travel-rates', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({})
+      });
+      var d = await r.json().catch(function(){ return {}; });
+      if (!r.ok || !d.ok){ setMsg('tr-msg', (d && d.error) ? d.error : 'Scrape failed.'); if (btn){ btn.disabled = false; } return; }
+      // Merge over the current edits: keep what the scrape did not return.
+      var cur = _trCollect() || { km: _njcKilometric(), meals: _njcMeals(), effective_date: '', source_url: '' };
+      var km = (Array.isArray(d.kilometric) && d.kilometric.length) ? d.kilometric : cur.km;
+      var meals = {};
+      ['breakfast','lunch','dinner','incidentals'].forEach(function(k){
+        meals[k] = (d.meals && isFinite(Number(d.meals[k])) && Number(d.meals[k]) > 0) ? Number(d.meals[k]) : (cur.meals[k] || 0);
+      });
+      window._njcRates = {
+        kilometric: km, meals: meals,
+        effective_date: d.effective_date || cur.effective_date || '',
+        source_url: d.source_url || cur.source_url || '',
+        scraped_at: d.scraped_at || new Date().toISOString()
+      };
+      renderTravelRates();
+      var nseg = (d.failed && d.failed.length) ? (' (' + d.failed.length + ' source(s) could not be fetched)') : '';
+      setMsg('tr-msg', 'Fetched ' + km.length + ' kilometric rate(s)' + (Object.keys(meals).length ? ' + meal per-diem' : '') + nseg + '. Review, then Save.', 'ok');
+    } catch (e) {
+      setMsg('tr-msg', 'Scrape failed - please try again.');
+      if (btn){ btn.disabled = false; }
     }
   };
 
@@ -5743,6 +5777,7 @@
       case 'tr-km-add':       window.trAddKm(); break;
       case 'tr-km-del':       window.trDelKm(el.getAttribute('data-i') || '0'); break;
       case 'tr-save':         window.trSaveRates(); break;
+      case 'tr-scrape':       window.trScrapeRates(); break;
       case 'inv-del-line':  { var lr = el.closest && el.closest('.inv-line'); if (lr) lr.remove(); break; }
       case 'inv-create':    window.createNationInvoice(el.getAttribute('data-sub') || '', id); break;
       case 'inv-status':    window.setInvoiceStatus(el.getAttribute('data-id') || '', el.getAttribute('data-status') || '', el.getAttribute('data-sub') || ''); break;

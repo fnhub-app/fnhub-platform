@@ -14,6 +14,9 @@ name: Deploy platform (control-plane) Edge Functions
 #                           same function nations use; its gate accepts an active staff
 #                           member OR a platform super-admin. Needs an email provider
 #                           (EMAIL_PROVIDER + keys) set on the platform project's secrets.
+#   - scrape-travel-rates   (admin calls it; keep JWT verification ON) - fetches the
+#                           current NJC Travel Directive rates for the Travel rate
+#                           schedule card. Read-only (no DB write); uses ANTHROPIC_API_KEY.
 #
 # These are excluded from deploy-supabase-functions.yml (which targets the
 # NATION project). This workflow reuses the same account-scoped
@@ -46,6 +49,7 @@ on:
       - 'supabase/functions/platform-ticket-intake/**'
       - 'supabase/functions/send-notification/**'
       - 'supabase/functions/platform-assist/**'
+      - 'supabase/functions/scrape-travel-rates/**'
       - 'supabase/functions/_shared/**'
       - '.github/workflows/deploy-platform-functions.yml'
   workflow_dispatch:
@@ -107,4 +111,6 @@ jobs:
           supabase functions deploy send-notification --project-ref "$REF" --yes
           echo "──── Deploying platform-assist to $REF (JWT verify ON; super-admin-gated admin help chat) ────"
           supabase functions deploy platform-assist --project-ref "$REF" --yes
+          echo "──── Deploying scrape-travel-rates to $REF (JWT verify ON; super-admin-gated NJC rate fetch) ────"
+          supabase functions deploy scrape-travel-rates --project-ref "$REF" --yes
           echo "Platform functions deployed."
