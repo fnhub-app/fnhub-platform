@@ -7031,7 +7031,7 @@ function ctRenderPeople(people) {
   // by the owner in the portal). The ★ Owner toggle is shown only when the portal
   // module is on; everything rides the housing_contractors `data` jsonb.
   var _ownerHint = _portalOn
-    ? '<div style="font-size:11px;color:var(--muted);font-style:italic;padding:2px 0 8px;">★ marks the account Owner — the Owner controls which teammates can see invoices in the Contractor Portal.</div>'
+    ? '<div style="font-size:11px;color:var(--muted);font-style:italic;padding:2px 0 8px;">★ marks an account Owner — Owners manage crew and control which teammates can see invoices in the Contractor Portal. You can mark more than one.</div>'
     : '';
   list.innerHTML = _ownerHint + window._ctPeople.map(function(p, i) {
     // value attributes escaped — a stored name/email containing a double quote
@@ -7042,7 +7042,7 @@ function ctRenderPeople(people) {
       ? '<button type="button" onclick="inviteContractorPersonFromRow('+i+')" class="btn btn-ghost btn-sm" style="white-space:nowrap;" title="Text this contact a Contractor Portal sign-up link">📱 Invite</button>'
       : '';
     var _ownerBtn = _portalOn
-      ? '<button type="button" onclick="ctSetOwner('+i+')" class="btn btn-sm '+(p.isOwner?'btn-primary':'btn-ghost')+'" style="white-space:nowrap;" title="'+(p.isOwner?'Account owner — controls Contractor Portal invoice visibility. Click to unset.':'Mark as the account owner (controls Contractor Portal invoice visibility)')+'">'+(p.isOwner?'★ Owner':'☆ Owner')+'</button>'
+      ? '<button type="button" onclick="ctSetOwner('+i+')" class="btn btn-sm '+(p.isOwner?'btn-primary':'btn-ghost')+'" style="white-space:nowrap;" title="'+(p.isOwner?'Account owner — manages crew + controls Contractor Portal invoice visibility. Click to unset.':'Mark as an account owner (manages crew + controls Contractor Portal invoice visibility). More than one is allowed.')+'">'+(p.isOwner?'★ Owner':'☆ Owner')+'</button>'
       : '';
     return '<div style="display:grid;grid-template-columns:1fr 1fr 1fr'+(_portalOn?' auto':'')+(_ctCanInvite?' auto':'')+' auto;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:6px;">'
       +'<input type="text"  class="ct-person-name"  data-pi="'+i+'" value="'+escapeHtml(p.name||'')+'"  placeholder="Full name"  style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--sans);background:var(--surface);color:var(--text);"/>'
@@ -7054,15 +7054,16 @@ function ctRenderPeople(people) {
       +'</div>';
   }).join('');
 }
-// Mark exactly one key contact as the Contractor Portal account owner (or clear
-// it). Flushes typed values first so names/phones/emails aren't lost, then
+// Toggle a key contact's Contractor Portal account-owner flag. MULTIPLE owners
+// are allowed — each owner independently can manage crew + control invoice
+// visibility in the portal (the server treats any people[].isOwner===true as an
+// owner). Flushes typed values first so names/phones/emails aren't lost, then
 // re-renders. The flag rides housing_contractors.data.people[].isOwner.
 function ctSetOwner(idx) {
   if (typeof ctGetPeople === 'function') ctGetPeople();   // DOM -> _ctPeople
   var people = (window._ctPeople || []).slice();
   if (!people[idx]) return;
-  var turningOn = !people[idx].isOwner;
-  people.forEach(function(p, i) { if (p) p.isOwner = (turningOn && i === idx); });
+  people[idx].isOwner = !people[idx].isOwner;
   ctRenderPeople(people);
 }
 function ctUpdateClassBorders() {
