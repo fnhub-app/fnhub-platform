@@ -3439,16 +3439,35 @@
     var reply = canReply ? ((res.reply || '').trim()) : '';
     if (!reply) return;                       // "Send reply" with an empty box = just close
     // Send reply then STAY closed (the dialog already closed on submit;
-    // _psSendReply repaints the inbox). Toast instead of reopening the ticket.
-    var ok = await _psSendReply(t, reply);
-    if (ok && typeof adminToast === 'function') adminToast('Reply sent.');
+    // _psSendReply repaints the inbox). Toast only on the clean path (saved AND
+    // emailed) -- the partial/failure paths raise their own dialog.
+    var out = await _psSendReply(t, reply);
+    if (out && out.saved && out.sent && typeof adminToast === 'function') adminToast('Reply sent.');
   };
-  // Email one reply to the ticket's reporter and append it to the ticket's
-  // `replies` thread. Returns true on a successful send. Needs send-notification
-  // deployed to the PLATFORM project with an email provider configured
-  // (EMAIL_PROVIDER + keys) -- see the Support-inbox setup card. A 'new' ticket
-  // moves to 'in progress' on the first reply.
+  // Append a reply to the ticket's `replies` thread, THEN email the reporter.
+  // Order matters: the reply is persisted FIRST so an internal note is never
+  // lost just because outbound email isn't set up on the platform project. The
+  // email is a separate best-effort step; the two outcomes are reported
+  // independently. Needs send-notification deployed to the PLATFORM project with
+  // an email provider (EMAIL_PROVIDER + keys) -- see the Support-inbox setup
+  // card -- for the email half; the save half only needs support_replies.sql.
+  // A 'new' ticket moves to 'in progress' on the first reply. Returns
+  // { saved, sent }.
   async function _psSendReply(t, reply){
+    // 1) Persist the reply to the thread first.
+    var entry = { by: jwtEmail(), at: new Date().toISOString(), text: reply, to: t.reporter_email };
+    var replies = (Array.isArray(t.replies) ? t.replies : []).concat([entry]);
+    var patch = { replies: replies, updated_at: new Date().toISOString() };
+    if ((t.platform_status || 'new') === 'new') patch.platform_status = 'open';
+    var saved = false, saveErr = '';
+    try {
+      var pr = await api('PATCH', '/platform_support_tickets?id=eq.' + encodeURIComponent(t.id), patch, 'return=minimal');
+      if (pr && pr.ok){ saved = true; t.replies = replies; if (patch.platform_status) t.platform_status = patch.platform_status; }
+      else { saveErr = pr ? ('HTTP ' + pr.status) : 'request failed'; }
+    } catch (e){ saveErr = String(e && e.message || e); }
+
+    // 2) Email the reporter (best-effort -- a failure here no longer discards
+    // the reply, which is already saved above).
     var replyHtml = '<p>Reply from Nation Pathways support'
       + (t.subject ? ' about your request &ldquo;' + esc(t.subject) + '&rdquo;' : '') + ':</p>'
       + '<p style="white-space:pre-wrap;">' + esc(reply) + '</p>';
@@ -3462,23 +3481,21 @@
       if (r.ok){ sent = true; }
       else { var d = await r.json().catch(function(){ return {}; }); errMsg = (d && (d.error || d.message)) || ('HTTP ' + r.status); }
     } catch (e){ errMsg = String(e && e.message || e); }
-    if (!sent){
-      dlgAlert('Could not send the reply (' + errMsg + '). The platform project needs the send-notification function deployed and an email provider configured (EMAIL_PROVIDER + keys) in its Edge Function secrets -- see the "Support inbox setup" card on the Provision tab.', { title: 'Reply not sent' });
-      return false;
-    }
-    var entry = { by: jwtEmail(), at: new Date().toISOString(), text: reply, to: t.reporter_email };
-    var replies = (Array.isArray(t.replies) ? t.replies : []).concat([entry]);
-    var patch = { replies: replies, updated_at: new Date().toISOString() };
-    if ((t.platform_status || 'new') === 'new') patch.platform_status = 'open';
-    try {
-      var pr = await api('PATCH', '/platform_support_tickets?id=eq.' + encodeURIComponent(t.id), patch, 'return=minimal');
-      // If the replies column isn't there yet, the reply still sent -- say so.
-      if (pr && !pr.ok){ dlgAlert('Reply emailed, but it could not be saved to the thread. Run supabase/platform/support_replies.sql on the platform project so replies persist.', { title: 'Reply sent' }); }
-      else { t.replies = replies; if (patch.platform_status) t.platform_status = patch.platform_status; }
-    } catch (e){}
+
     try { await audit('platform_support_reply', t.subdomain || t.id, t.reporter_email || ''); } catch (e){}
     psPaint();
-    return true;
+
+    // 3) Report the two outcomes independently so a note is never silently lost.
+    if (!saved){
+      if (sent){
+        dlgAlert('Your reply was emailed to the reporter, but it could not be saved to the ticket thread (' + saveErr + '). Run supabase/platform/support_replies.sql on the platform project so replies persist.', { title: 'Reply emailed' });
+      } else {
+        dlgAlert('Could not save or email the reply (' + (saveErr || 'save failed') + '). Nothing was sent -- please try again. If it keeps failing, run supabase/platform/support_replies.sql on the platform project and check the Support-inbox email setup.', { title: 'Reply not sent' });
+      }
+    } else if (!sent){
+      dlgAlert('Your reply was saved to the ticket thread, but it was NOT emailed to the reporter (' + errMsg + '). The platform project needs the send-notification function deployed and an email provider configured (EMAIL_PROVIDER + keys) in its Edge Function secrets -- see the "Support inbox setup" card on the Provision tab.', { title: 'Saved, not emailed' });
+    }
+    return { saved: saved, sent: sent };
   }
   // Small transient toast (the admin panel had only blocking dialogs). Used so a
   // triage status change gives visible feedback instead of the row silently
