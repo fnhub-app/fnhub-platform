@@ -73,7 +73,7 @@
     { g: 'Add-on', d: 'AI Staff Assistant (per month)', p: FLAT_PLAN.aiMo, q: 1 },
     { g: 'Add-on', d: 'Text-message notifications (per month, incl. 500 texts)', p: FLAT_PLAN.smsMo, q: 1 },
     // Additional services (hourly; written authorization required)
-    { g: 'Additional services (hourly, written authorization)', d: 'Consulting / data cleanup / training / custom reports (per hour, 0.25 incr.)', p: 150, q: 1, hours: true },
+    { g: 'Additional services (hourly, written authorization)', d: 'Consulting / data cleanup / training / custom reports (per hour, 10-min incr.)', p: 150, q: 1, hours: true },
     { g: 'Additional services (hourly, written authorization)', d: 'Travel time (per hour, max 8 hrs/travel day)', p: 75, q: 1, hours: true },
     // Custom / at cost (free-entry amount)
     { g: 'Custom / at cost (enter amount)', d: 'Subscription — Tribal Council / special (custom per quote)', p: 0, q: 1, custom: true },
@@ -95,7 +95,7 @@
   // the group's feeDesc, so feePrice stays the single source); only the work-type
   // label differs on the printed line. An item may override the group's kind/feeDesc
   // (Travel, Fixed price). `needsDesc` forces a description ("Other …", fixed price).
-  var _SVC_CONSULT_FEE = 'Consulting / data cleanup / training / custom reports (per hour, 0.25 incr.)';
+  var _SVC_CONSULT_FEE = 'Consulting / data cleanup / training / custom reports (per hour, 10-min incr.)';
   // Branching category tree for the time/activity picker (cascading <select>s).
   // Each node: {label, key?, kind?, feeDesc?, needsDesc?, children?}. A leaf (no
   // children) inherits kind + feeDesc from the nearest ancestor that sets them,
@@ -181,10 +181,25 @@
   // agreement's Schedule A and the reseller pricing summary always match the
   // invoice catalog. Lookups are by exact description.
   function feePrice(desc){
+    // Travel time is billed at 50% of the hourly consulting rate, DERIVED so it
+    // tracks the hourly rate automatically (see the contract Schedule A, s.4.2).
+    if (desc === 'Travel time (per hour, max 8 hrs/travel day)'){
+      return Math.round(feePrice('Consulting / data cleanup / training / custom reports (per hour, 10-min incr.)') * 0.5 * 100) / 100;
+    }
     for (var i = 0; i < FEE_SCHEDULE.length; i++){ if (FEE_SCHEDULE[i].d === desc) return FEE_SCHEDULE[i].p; }
     throw new Error('Fee schedule item missing: ' + desc);
   }
   function feeFmt(n){ n = Number(n) || 0; return '$' + (n % 1 ? n.toFixed(2) : String(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  // Clean hours display for 10-minute (1/6 hr) billing — avoids ugly repeating
+  // decimals (7/6 -> "1h 10m" instead of 1.1666666667). The billed quantity
+  // stays the precise fraction so hours x rate is exact.
+  function _fmtHoursMin(h){
+    var totalMin = Math.round((Number(h) || 0) * 60);
+    var hh = Math.floor(totalMin / 60), mm = totalMin % 60;
+    if (hh && mm) return hh + 'h ' + mm + 'm';
+    if (hh) return hh + 'h';
+    return mm + 'm';
+  }
   // (Banded helpers removed with the flat-plan switch: subscription + setup are
   // the flat per-home plan -- see FLAT_PLAN / flatSubAnnual / flatSubMonthly /
   // flatSetup above.)
@@ -194,7 +209,7 @@
       + feeFmt(FLAT_PLAN.base) + '/year plus ' + feeFmt(FLAT_PLAN.perHomeMo) + ' per home per month, on every home the nation manages (billed annually in advance; or that annual total / 12 + 10%, billed monthly); Tribal Council / special deployments by quote. '
       + 'One-time setup: a base fee of ' + feeFmt(FLAT_PLAN.setupBase) + ' plus ' + feeFmt(FLAT_PLAN.setupPerHome) + ' per home, including onboarding and training; setup may be paid up front or spread across the first year\'s invoices at no extra cost. '
       + 'Add-ons: AI Staff Assistant ' + feeFmt(feePrice('AI Staff Assistant (per month)')) + '/month (every plan size; includes up to 3,000,000 AI tokens/month, then ' + feeFmt(feePrice('AI tokens beyond the included 3,000,000 (per additional 1,000,000)')) + ' per additional 1,000,000 where a higher limit is approved); text-message notifications ' + feeFmt(feePrice('Text-message notifications (per month, incl. 500 texts)')) + '/month including 500 texts, then $0.05 per additional text. '
-      + 'Additional services ' + feeFmt(feePrice('Consulting / data cleanup / training / custom reports (per hour, 0.25 incr.)')) + '/hour; travel time '
+      + 'Additional services ' + feeFmt(feePrice('Consulting / data cleanup / training / custom reports (per hour, 10-min incr.)')) + '/hour; travel time '
       + feeFmt(feePrice('Travel time (per hour, max 8 hrs/travel day)')) + '/hour; travel expenses at cost. '
       + 'Prices are locked for the signed term (no discounts). Only recurring subscription fees earn Commission (Section 7.3).';
   }
@@ -222,7 +237,7 @@
   var _FEE_IN_BUILDER = {
     'Subscription - Nation Pathways (flat plan, enter amount)': 1,
     'One-time setup - Nation Pathways (flat, enter amount)': 1,
-    'Consulting / data cleanup / training / custom reports (per hour, 0.25 incr.)': 1,
+    'Consulting / data cleanup / training / custom reports (per hour, 10-min incr.)': 1,
     'Travel time (per hour, max 8 hrs/travel day)': 1,
     'Travel expenses (at cost, NJC Travel Directive, no markup)': 1
   };
@@ -238,7 +253,7 @@
     var opts = groups.map(function(g){
       if (!g.items.length) return '';
       return '<optgroup label="' + esc(g.g) + '">' + g.items.map(function(x){
-        var price = x.it.custom ? 'enter amount' : (x.it.hours ? _money(x.it.p) + '/hr' : _money(x.it.p));
+        var price = x.it.custom ? 'enter amount' : (x.it.hours ? _money(feePrice(x.it.d)) + '/hr' : _money(x.it.p));
         return '<option value="' + x.i + '">' + esc(x.it.d) + '  —  ' + price + '</option>';
       }).join('') + '</optgroup>';
     }).join('');
@@ -3690,7 +3705,7 @@
       .replace(/\{\{FEE_AI\}\}/g, function(){ return feeFmt(feePrice('AI Staff Assistant (per month)')); })
       .replace(/\{\{FEE_AI_OVER\}\}/g, function(){ return feeFmt(feePrice('AI tokens beyond the included 3,000,000 (per additional 1,000,000)')); })
       .replace(/\{\{FEE_SMS\}\}/g, function(){ return feeFmt(feePrice('Text-message notifications (per month, incl. 500 texts)')); })
-      .replace(/\{\{FEE_HOURLY\}\}/g, function(){ return feeFmt(feePrice('Consulting / data cleanup / training / custom reports (per hour, 0.25 incr.)')); })
+      .replace(/\{\{FEE_HOURLY\}\}/g, function(){ return feeFmt(feePrice('Consulting / data cleanup / training / custom reports (per hour, 10-min incr.)')); })
       .replace(/\{\{FEE_TRAVEL_HR\}\}/g, function(){ return feeFmt(feePrice('Travel time (per hour, max 8 hrs/travel day)')); })
       .replace(/\{\{NATION\}\}/g, nationName)
       .replace(/\{\{ADDRESS\}\}/g, address || '______________________________')
@@ -3732,7 +3747,7 @@
       .replace(/\{\{PROVIDER_PARTY\}\}/g, owner ? partyRecital(o) : partyName(o))
       .replace(/\{\{PROVIDER_NOTICE\}\}/g, (o.signatory_name || o.legal_name || '') + ' - ' + (o.email || PROVIDER.email))
       .replace(/\{\{SERVICES\}\}/g, function(){ return _slaServicesList(); })
-      .replace(/\{\{FEE_HOURLY\}\}/g, function(){ return feeFmt(feePrice('Consulting / data cleanup / training / custom reports (per hour, 0.25 incr.)')); })
+      .replace(/\{\{FEE_HOURLY\}\}/g, function(){ return feeFmt(feePrice('Consulting / data cleanup / training / custom reports (per hour, 10-min incr.)')); })
       .replace(/\{\{FEE_TRAVEL_HR\}\}/g, function(){ return feeFmt(feePrice('Travel time (per hour, max 8 hrs/travel day)')); })
       .replace(/\{\{NATION\}\}/g, nationName)
       .replace(/\{\{ADDRESS\}\}/g, address || '______________________________')
@@ -4477,7 +4492,7 @@
               + '<td>' + esc(e.entry_date || '') + '</td>'
               + '<td><div class="std-id-main">' + esc(cat) + '</div>' + (e.description ? '<div class="std-id-sub">' + esc(e.description) + '</div>' : '') + '</td>'
               + '<td>' + esc(proj ? _projLabel(proj) : '—') + '</td>'
-              + '<td>' + (atcost ? '—' : esc(e.hours + ' hrs')) + '</td>'
+              + '<td>' + (atcost ? '—' : esc(_fmtHoursMin(e.hours))) + '</td>'
               + '<td class="num">' + _money(amt) + '</td>'
               + '<td class="std-rowend"><button class="btn sm danger" type="button" data-act="time-del" data-id="' + esc(e.id) + '" data-sub="' + esc(sub) + '" title="Delete">&times;</button></td></tr>';
           }).join('') + '</tbody></table></div></div>';
@@ -4488,14 +4503,14 @@
       + '</div>'
       + '<div style="display:grid;grid-template-columns:1fr 110px 140px;gap:8px;align-items:end;margin-top:6px;">'
       +   '<div><label>Project</label><select id="cn-time-proj">' + _timeProjOptions() + '</select></div>'
-      +   '<div><label>Hours</label><input id="cn-time-hrs" type="number" step="0.25" min="0" placeholder="0.00"/></div>'
+      +   '<div><label>Hours (10-min incr.)</label><input id="cn-time-hrs" type="number" step="0.1667" min="0" placeholder="0.00"/></div>'
       +   '<div><label>Amount $</label><input id="cn-time-amt" type="number" step="0.01" min="0" placeholder="travel exp / fixed"/></div>'
       + '</div>'
       + '<label>Description</label><input id="cn-time-desc" placeholder="What was done"/>'
       + '<div id="cn-time-hint" class="sub" style="font-size:11px;margin:6px 0;"></div>'
       + '<button class="btn sm" type="button" data-act="time-add" data-sub="' + esc(sub) + '">+ Add time entry</button>'
       + '<div class="msg" id="cn-time-msg"></div>'
-      + '<div style="margin-top:14px;font-weight:700;font-size:13px;">Unbilled &mdash; ' + rows.length + ' entr' + (rows.length === 1 ? 'y' : 'ies') + (totHours ? ' &middot; ' + totHours + ' hrs' : '') + ' &middot; ' + _money(totAmt) + '</div>'
+      + '<div style="margin-top:14px;font-weight:700;font-size:13px;">Unbilled &mdash; ' + rows.length + ' entr' + (rows.length === 1 ? 'y' : 'ies') + (totHours ? ' &middot; ' + _fmtHoursMin(totHours) : '') + ' &middot; ' + _money(totAmt) + '</div>'
       + '<div style="margin-top:6px;">' + list + '</div>';
     _svcTreeRender(document.getElementById('cn-time-cat'));
     var banner = document.getElementById('cn-inv-time');
@@ -4523,6 +4538,7 @@
     } else {
       var hrs = parseFloat(v('cn-time-hrs') || '0') || 0;
       if (!(hrs > 0)){ warn('Enter the number of hours.'); return; }
+      hrs = Math.round(hrs * 6) / 6; // bill in 10-minute (1/6 hour) increments
       if (res.kind === 'travel_time' && hrs > 8){ warn('Travel time is capped at 8 hrs per travel day — log multi-day travel as separate dated entries.'); return; }
       row.hours = hrs; row.rate = feePrice(res.feeDesc);
     }
@@ -4542,7 +4558,7 @@
     if (e.kind === 'atcost' || e.kind === 'fixed'){
       return { d: cat + tail + (e.entry_date ? ' (' + e.entry_date + ')' : ''), q: 1, p: Math.round((Number(e.amount) || 0) * 100) / 100 };
     }
-    return { d: cat + tail + ' (' + (Number(e.hours) || 0) + ' hrs @ ' + feeFmt(Number(e.rate) || 0) + '/hr' + (e.entry_date ? ', ' + e.entry_date : '') + ')', q: Number(e.hours) || 0, p: Number(e.rate) || 0 };
+    return { d: cat + tail + ' (' + _fmtHoursMin(e.hours) + ' @ ' + feeFmt(Number(e.rate) || 0) + '/hr' + (e.entry_date ? ', ' + e.entry_date : '') + ')', q: Number(e.hours) || 0, p: Number(e.rate) || 0 };
   }
   window.addUnbilledTimeToInvoice = function(sub){
     var rows = window._nicTime || [];
@@ -5026,7 +5042,7 @@
     var opts = groups.map(function(g){
       return '<optgroup label="' + esc(g.g) + '">' + g.items.map(function(it){
         var sel = (it.d === selDesc); if (sel) found = true;
-        var price = it.custom ? 'enter amount' : (it.hours ? _money(it.p) + '/hr' : _money(it.p));
+        var price = it.custom ? 'enter amount' : (it.hours ? _money(feePrice(it.d)) + '/hr' : _money(it.p));
         return '<option value="' + esc(it.d) + '" data-amt="' + (it.custom ? '' : it.p) + '"' + (sel ? ' selected' : '') + '>' + esc(it.d) + '  —  ' + price + '</option>';
       }).join('') + '</optgroup>';
     }).join('');
