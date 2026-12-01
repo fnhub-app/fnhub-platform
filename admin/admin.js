@@ -121,6 +121,8 @@
     ] },
     { label: 'Travel', children: [
       { label: 'Travel time', key: 'travel_time', kind: 'travel_time', feeDesc: 'Travel time (per hour, max 8 hrs/travel day)' },
+      { label: 'Mileage / kilometric', key: 'travel_km', kind: 'mileage', feeDesc: 'Travel expenses (at cost, NJC Travel Directive, no markup)' },
+      { label: 'Meals (per diem)', key: 'travel_meals', kind: 'meal_per_diem', feeDesc: 'Travel expenses (at cost, NJC Travel Directive, no markup)' },
       { label: 'Travel expenses (at cost)', key: 'travel_exp', kind: 'atcost', feeDesc: 'Travel expenses (at cost, NJC Travel Directive, no markup)' }
     ] },
     { label: 'Fixed price', children: [
@@ -207,6 +209,94 @@
   var _TIME_MIN_OPTIONS = [0, 10, 20, 30, 40, 50].map(function(m){
     return '<option value="' + m + '">' + ('0' + m).slice(-2) + ' min</option>';
   }).join('');
+
+  // ---- NJC Travel Directive rate schedule -----------------------------------
+  // Travel expenses on the time log are billed from the Provider's contract rate
+  // schedule (shown in the consulting agreement's Schedule A): mileage = km x the
+  // per-jurisdiction kilometric rate; meals = days x the daily per-diem. These
+  // follow the National Joint Council (NJC) Travel Directive. The authoritative
+  // copy lives in the platform table `platform_travel_rates` (one row); these are
+  // STARTING DEFAULTS so the app works before that row exists or a scrape runs --
+  // confirm/update them via the Travel rate schedule card (Pricing) or the Scrape
+  // button. cents_per_km is in cents; meal values are dollars per day.
+  var NJC_RATE_DEFAULTS = {
+    kilometric: [
+      { jurisdiction: 'Alberta',                   cents_per_km: 55.5 },
+      { jurisdiction: 'British Columbia',          cents_per_km: 60.0 },
+      { jurisdiction: 'Manitoba',                  cents_per_km: 56.0 },
+      { jurisdiction: 'New Brunswick',             cents_per_km: 59.5 },
+      { jurisdiction: 'Newfoundland and Labrador', cents_per_km: 61.5 },
+      { jurisdiction: 'Northwest Territories',     cents_per_km: 73.5 },
+      { jurisdiction: 'Nova Scotia',               cents_per_km: 60.5 },
+      { jurisdiction: 'Nunavut',                   cents_per_km: 71.5 },
+      { jurisdiction: 'Ontario',                   cents_per_km: 61.0 },
+      { jurisdiction: 'Prince Edward Island',      cents_per_km: 58.5 },
+      { jurisdiction: 'Quebec',                    cents_per_km: 61.0 },
+      { jurisdiction: 'Saskatchewan',              cents_per_km: 54.5 },
+      { jurisdiction: 'Yukon',                     cents_per_km: 72.5 }
+    ],
+    meals: { breakfast: 24.00, lunch: 24.30, dinner: 59.60, incidentals: 17.80 },
+    effective_date: '',          // filled when scraped/edited
+    source_url: 'https://www.njc-cnm.gc.ca/directive/d10/en'
+  };
+  // Live schedule, replaced at boot by the stored row when present (merged over
+  // defaults). Always an object with the same shape.
+  window._njcRates = window._njcRates || NJC_RATE_DEFAULTS;
+  function _njcRates(){ var r = window._njcRates; return (r && typeof r === 'object') ? r : NJC_RATE_DEFAULTS; }
+  function _njcKilometric(){ var k = _njcRates().kilometric; return Array.isArray(k) && k.length ? k : NJC_RATE_DEFAULTS.kilometric; }
+  function _njcKmCents(jur){
+    var list = _njcKilometric();
+    for (var i = 0; i < list.length; i++){ if (list[i] && list[i].jurisdiction === jur){ var c = Number(list[i].cents_per_km); return isFinite(c) ? c : 0; } }
+    return 0;
+  }
+  function _njcKmDollars(jur){ return Math.round(_njcKmCents(jur)) / 100; }     // $/km (cents -> dollars)
+  function _njcMeals(){ var m = _njcRates().meals; return (m && typeof m === 'object') ? m : NJC_RATE_DEFAULTS.meals; }
+  function _njcMealDaily(){ var m = _njcMeals(); return (Number(m.breakfast)||0) + (Number(m.lunch)||0) + (Number(m.dinner)||0) + (Number(m.incidentals)||0); }
+  // Contract Schedule A cell text for the NJC travel rates (consulting SLA).
+  function _slaMileageText(){
+    var eff = _njcRates().effective_date;
+    var on = _njcKmCents('Ontario');
+    var egc = on ? (' (e.g. Ontario ' + Math.round(on) + ' cents/km)') : '';
+    return 'Per the NJC Travel Directive kilometric rate for the province/territory of travel' + egc + (eff ? ', rates in effect ' + eff : '') + ', at cost, no markup';
+  }
+  function _slaMealsText(){
+    var m = _njcMeals();
+    return feeFmt(_njcMealDaily()) + ' per day (NJC per-diem: breakfast ' + feeFmt(Number(m.breakfast)||0) + ', lunch ' + feeFmt(Number(m.lunch)||0) + ', dinner ' + feeFmt(Number(m.dinner)||0) + ', incidentals ' + feeFmt(Number(m.incidentals)||0) + ')';
+  }
+  function _njcJurisOptions(sel){
+    return _njcKilometric().map(function(k){
+      var j = k.jurisdiction || '';
+      var def = (sel != null) ? (j === sel) : (j === 'Ontario');
+      return '<option value="' + esc(j) + '"' + (def ? ' selected' : '') + '>' + esc(j) + ' (' + feeFmt(_njcKmDollars(j)) + '/km)</option>';
+    }).join('');
+  }
+  // Fetch the stored schedule once per dashboard session; merge over defaults so
+  // a partially-filled row still resolves every field. Fail-open (keep defaults).
+  var _njcLoaded = false;
+  async function _njcEnsureLoaded(){
+    if (_njcLoaded) return window._njcRates;
+    _njcLoaded = true;
+    try {
+      var r = await api('GET', '/platform_travel_rates?id=eq.current&select=*&limit=1');
+      if (r.ok){
+        var rows = await r.json().catch(function(){ return []; });
+        var row = rows && rows[0];
+        if (row){
+          window._njcRates = {
+            kilometric: (Array.isArray(row.kilometric) && row.kilometric.length) ? row.kilometric : NJC_RATE_DEFAULTS.kilometric,
+            meals: (row.meals && typeof row.meals === 'object' && Object.keys(row.meals).length) ? row.meals : NJC_RATE_DEFAULTS.meals,
+            effective_date: row.effective_date || '',
+            source_url: row.source_url || NJC_RATE_DEFAULTS.source_url,
+            scraped_at: row.scraped_at || null,
+            updated_at: row.updated_at || null
+          };
+        }
+      }
+    } catch (e) { /* keep defaults */ }
+    return window._njcRates;
+  }
+  window._njcEnsureLoaded = _njcEnsureLoaded;
+
   // (Banded helpers removed with the flat-plan switch: subscription + setup are
   // the flat per-home plan -- see FLAT_PLAN / flatSubAnnual / flatSubMonthly /
   // flatSetup above.)
@@ -2020,7 +2110,8 @@
       +   prout('Year 1 (all-in + setup)', 'pr-out-y1', true)
       +   '<p style="font-size:11px;color:var(--muted);margin:12px 0 0;line-height:1.5;">A what-if calculator. The same flat plan drives the subscription agreement (Schedule A), the dynamic per-invoice pricing and the recurring-invoices generator; editing the values here does not change what nations are billed.</p>'
       + '</div>'
-      + '</div>';
+      + '</div>'
+      + '<div id="travel-rates-root" style="margin-top:18px;"></div>';
     function num(id, d){ var el = root.querySelector('#' + id); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : d; }
     function set(id, t){ var el = root.querySelector('#' + id); if (el) el.textContent = t; }
     function money(v){ return '$' + (Number(v) || 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -2043,6 +2134,107 @@
     }
     root.addEventListener('input', recompute);
     recompute();
+    // Travel rate schedule (NJC) editable card below the calculator.
+    _njcEnsureLoaded().then(function(){ if (typeof renderTravelRates === 'function') renderTravelRates(); });
+  };
+
+  // ===== Travel rate schedule (NJC Travel Directive) =========================
+  // The mileage + meal per-diem rates that drive travel billing on the time log
+  // (and print in the consulting agreement's Schedule A). Editable + saved to the
+  // platform_travel_rates single row. PR C adds a "Scrape current NJC rates"
+  // button that fills this card from the NJC site for review before saving.
+  window.renderTravelRates = function(){
+    var mount = document.getElementById('travel-rates-root'); if (!mount) return;
+    var rates = _njcRates();
+    var INP = 'font-family:var(--sans);font-size:13px;padding:5px 7px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);font-variant-numeric:tabular-nums;';
+    function kmRowsHtml(){
+      return (_njcKilometric()).map(function(k, i){
+        return '<tr data-km-row="' + i + '">'
+          + '<td style="padding:3px 6px 3px 0;"><input data-km="jurisdiction" value="' + esc(k.jurisdiction || '') + '" style="' + INP + 'width:100%;"></td>'
+          + '<td style="padding:3px 0;width:120px;"><div style="display:flex;align-items:center;gap:4px;"><input data-km="cents" type="number" min="0" step="0.1" value="' + esc(String(k.cents_per_km == null ? '' : k.cents_per_km)) + '" style="' + INP + 'width:80px;"><span style="color:var(--muted);font-size:12px;">&cent;/km</span></div></td>'
+          + '<td style="width:30px;text-align:right;"><button class="btn sm danger" type="button" data-act="tr-km-del" data-i="' + i + '" title="Remove">&times;</button></td></tr>';
+      }).join('');
+    }
+    var m = _njcMeals();
+    var _d10 = function(ts){ return String(ts || '').slice(0, 10); };
+    var stamp = rates.scraped_at ? ('Last scraped ' + _d10(rates.scraped_at)) : (rates.updated_at ? ('Last saved ' + _d10(rates.updated_at)) : 'Built-in defaults — not yet saved');
+    mount.innerHTML =
+      '<div style="font-family:var(--sans);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;">'
+      + '<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">'
+      +   '<h3 style="margin:0;font-size:14px;">Travel rate schedule <span style="color:var(--muted);font-weight:500;">&mdash; NJC Travel Directive</span></h3>'
+      +   '<span style="font-size:11px;color:var(--muted);">' + esc(stamp) + '</span>'
+      + '</div>'
+      + '<p style="font-size:12px;color:var(--muted);margin:4px 0 12px;">These rates auto-calculate travel on the Time &amp; activities log (mileage = km &times; rate; meals = days &times; per-diem) and print in the consulting agreement&rsquo;s Schedule A.</p>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start;">'
+      +   '<div>'
+      +     '<div style="font-weight:700;font-size:13px;margin-bottom:6px;">Kilometric (per province / territory)</div>'
+      +     '<table style="width:100%;border-collapse:collapse;"><tbody id="tr-km-body">' + kmRowsHtml() + '</tbody></table>'
+      +     '<button class="btn sm" type="button" data-act="tr-km-add" style="margin-top:8px;">+ Add jurisdiction</button>'
+      +   '</div>'
+      +   '<div>'
+      +     '<div style="font-weight:700;font-size:13px;margin-bottom:6px;">Meal per-diem (per day)</div>'
+      +     ['breakfast','lunch','dinner','incidentals'].map(function(key){
+            var label = key.charAt(0).toUpperCase() + key.slice(1);
+            return '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;margin:4px 0;"><span>' + label + '</span><span style="color:var(--muted);">$</span><input data-meal="' + key + '" type="number" min="0" step="0.01" value="' + esc(String(m[key] == null ? '' : m[key])) + '" style="' + INP + 'width:90px;"></label>';
+          }).join('')
+      +     '<div style="display:flex;justify-content:space-between;border-top:1px solid var(--line);margin-top:6px;padding-top:6px;font-weight:700;font-size:13px;"><span>Daily total</span><span id="tr-meal-total">' + feeFmt(_njcMealDaily()) + '</span></div>'
+      +     '<label style="display:block;font-size:12px;color:var(--ink);margin-top:12px;">Effective date<input id="tr-eff" value="' + esc(rates.effective_date || '') + '" placeholder="e.g. 2026-10-01" style="' + INP + 'width:100%;margin-top:3px;"></label>'
+      +     '<label style="display:block;font-size:12px;color:var(--ink);margin-top:8px;">Source URL<input id="tr-src" value="' + esc(rates.source_url || '') + '" style="' + INP + 'width:100%;margin-top:3px;"></label>'
+      +   '</div>'
+      + '</div>'
+      + '<div style="display:flex;gap:8px;align-items:center;margin-top:14px;">'
+      +   '<button class="btn" type="button" data-act="tr-save">Save rate schedule</button>'
+      +   '<span class="msg" id="tr-msg" style="font-size:12px;"></span>'
+      + '</div>'
+      + '</div>';
+    // Live daily-total as meal fields change.
+    mount.addEventListener('input', function(ev){
+      if (ev.target && ev.target.getAttribute && ev.target.getAttribute('data-meal') != null){
+        var t = 0; mount.querySelectorAll('[data-meal]').forEach(function(el){ t += parseFloat(el.value) || 0; });
+        var tt = document.getElementById('tr-meal-total'); if (tt) tt.textContent = feeFmt(Math.round(t * 100) / 100);
+      }
+    });
+  };
+  // Collect the edited rate schedule from the card.
+  function _trCollect(){
+    var mount = document.getElementById('travel-rates-root'); if (!mount) return null;
+    var km = [];
+    mount.querySelectorAll('#tr-km-body tr[data-km-row]').forEach(function(tr){
+      var j = (tr.querySelector('[data-km="jurisdiction"]') || {}).value || '';
+      var c = parseFloat((tr.querySelector('[data-km="cents"]') || {}).value || '');
+      if (j.trim() && isFinite(c)) km.push({ jurisdiction: j.trim(), cents_per_km: Math.round(c * 10) / 10 });
+    });
+    var meals = {};
+    ['breakfast','lunch','dinner','incidentals'].forEach(function(key){
+      var el = mount.querySelector('[data-meal="' + key + '"]'); meals[key] = Math.round((parseFloat(el ? el.value : '0') || 0) * 100) / 100;
+    });
+    return { km: km, meals: meals, effective_date: (document.getElementById('tr-eff') || {}).value || '', source_url: (document.getElementById('tr-src') || {}).value || '' };
+  }
+  window.trAddKm = function(){
+    var c = _trCollect(); if (!c) return;
+    c.km.push({ jurisdiction: '', cents_per_km: 0 });
+    window._njcRates = { kilometric: c.km, meals: c.meals, effective_date: c.effective_date, source_url: c.source_url };
+    renderTravelRates();
+  };
+  window.trDelKm = function(i){
+    var c = _trCollect(); if (!c) return;
+    c.km.splice(Number(i), 1);
+    window._njcRates = { kilometric: c.km, meals: c.meals, effective_date: c.effective_date, source_url: c.source_url };
+    renderTravelRates();
+  };
+  window.trSaveRates = async function(){
+    var c = _trCollect(); if (!c){ return; }
+    if (!c.km.length){ setMsg('tr-msg', 'Add at least one kilometric rate.'); return; }
+    var payload = { id: 'current', kilometric: c.km, meals: c.meals, effective_date: c.effective_date || null, source_url: c.source_url || null, updated_by: jwtEmail(), updated_at: new Date().toISOString() };
+    var r = await api('POST', '/platform_travel_rates', payload, 'resolution=merge-duplicates,return=minimal');
+    if (r.ok){
+      window._njcRates = { kilometric: c.km, meals: c.meals, effective_date: c.effective_date, source_url: c.source_url, updated_at: payload.updated_at };
+      _njcLoaded = true;
+      await audit('travel_rates_saved', '-', c.km.length + ' jurisdictions');
+      setMsg('tr-msg', 'Saved.', 'ok');
+    } else {
+      setMsg('tr-msg', 'Could not save (is platform_travel_rates.sql run?).');
+    }
   };
 
   // ===== Requests (development ticket queue) ==================================
@@ -3297,7 +3489,7 @@
     '-On-site (in-community) training and related travel.',
     'The Provider will not invoice setup amounts beyond those stated in Schedule A (Section 5). If source data turns out to be materially worse than represented, the parties will discuss scope in good faith, but any additional fee requires the Nation\'s written agreement.',
     '###Additional services and travel (hourly)',
-    '-Work outside the included scope that the Nation requests in writing - for example extended data cleanup or entry of historical records, additional training sessions, custom reports, or consulting - is billed at {{FEE_HOURLY}} per hour, in fifteen (15) minute increments. The Provider will give a written estimate before starting, and will not exceed the estimate without the Nation\'s written approval.',
+    '-Work outside the included scope that the Nation requests in writing - for example extended data cleanup or entry of historical records, additional training sessions, custom reports, or consulting - is billed at {{FEE_HOURLY}} per hour, in ten (10) minute increments. The Provider will give a written estimate before starting, and will not exceed the estimate without the Nation\'s written approval.',
     '-Where the Nation requests on-site work, travel expenses (transportation, accommodation, meals and incidentals) are billed at the rates in the National Joint Council (NJC) Travel Directive in effect at the time of travel, at cost, with no markup.',
     '-Time spent in travel is billed at fifty percent (50%) of the hourly rate ({{FEE_TRAVEL_HR}} per hour), to a maximum of eight (8) hours of travel time per travel day.',
     '##Schedule C - Support and Service Levels',
@@ -3404,9 +3596,11 @@
     '{{SERVICES}}',
     '###Rates',
     '|*Hourly professional services (consulting, data work, training, custom reports)|*{{FEE_HOURLY}} per hour',
-    '|Billing increment|15 minutes',
+    '|Billing increment|10 minutes',
     '|Travel time|{{FEE_TRAVEL_HR}} per hour (max 8 hrs per travel day)',
-    '|Travel expenses|At cost - NJC Travel Directive, no markup',
+    '|Travel - mileage|{{TRAVEL_MILEAGE}}',
+    '|Travel - meal per-diem|{{TRAVEL_MEALS}}',
+    '|Travel expenses (other)|At cost - NJC Travel Directive, no markup',
     '|Fixed-price engagements|By written quote per Work Request',
     '###Contacts',
     'Nation\'s primary contact for Work Requests and notices: name ____________________ email ____________________',
@@ -3756,6 +3950,8 @@
       .replace(/\{\{SERVICES\}\}/g, function(){ return _slaServicesList(); })
       .replace(/\{\{FEE_HOURLY\}\}/g, function(){ return feeFmt(feePrice('Consulting / data cleanup / training / custom reports (per hour, 10-min incr.)')); })
       .replace(/\{\{FEE_TRAVEL_HR\}\}/g, function(){ return feeFmt(feePrice('Travel time (per hour, max 8 hrs/travel day)')); })
+      .replace(/\{\{TRAVEL_MILEAGE\}\}/g, function(){ return _slaMileageText(); })
+      .replace(/\{\{TRAVEL_MEALS\}\}/g, function(){ return _slaMealsText(); })
       .replace(/\{\{NATION\}\}/g, nationName)
       .replace(/\{\{ADDRESS\}\}/g, address || '______________________________')
       .replace(/\{\{DATE\}\}/g, _fmtDateLong());
@@ -3846,6 +4042,7 @@
             if (pr.ok) n.office_address = addr;
           } catch (_e){ /* keep generating even if the save fails */ }
         }
+        await _njcEnsureLoaded();   // so Schedule A prints the current travel rate schedule
         var doc = buildConsultingSlaPdf(name, addr, await loadOwner(), await loadLogoDataUrl());
         var safe = name.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '');
         var fname = 'Consulting-Services-Agreement-' + safe + '.pdf';
@@ -4467,25 +4664,93 @@
     if (r.ok){ renderNationProjects(sub); }   // chains renderNationTime
   };
 
-  // Update the rate hint when the branching category selection changes.
+  // Swap the entry fields + rate hint when the branching category changes, and
+  // show the live auto-calculated amount. Travel mileage/meals and hourly work
+  // all bill from the contract rate schedule, so their Amount is computed (read-
+  // only) from the quantity x rate; only at-cost/fixed take a typed amount.
   window._svcTreeOnChange = function(mount){
     if (!mount || mount.id !== 'cn-time-cat') return;
-    var hintEl = document.getElementById('cn-time-hint'); if (!hintEl) return;
     var res = _svcTreeResolve(mount);
-    if (!res){ hintEl.textContent = ''; return; }
-    if (res.kind === 'atcost'){ hintEl.textContent = 'At cost — enter the amount (no markup). Use the Amount field.'; }
-    else if (res.kind === 'fixed'){ hintEl.textContent = 'Fixed price — enter the amount; a description is required. Use the Amount field.'; }
-    else { hintEl.textContent = feeFmt(feePrice(res.feeDesc)) + '/hr — use the Time field (hours + minutes)' + (res.kind === 'travel_time' ? ', travel time capped at 8 hrs/day' : '') + (res.needsDesc ? '; a description is required' : '') + '.'; }
+    var hintEl    = document.getElementById('cn-time-hint');
+    var jurisWrap = document.getElementById('cn-time-juriswrap');
+    var timeWrap  = document.getElementById('cn-time-timewrap');
+    var qtyWrap   = document.getElementById('cn-time-qtywrap');
+    var qtyLabel  = document.getElementById('cn-time-qtylabel');
+    var qtyInput  = document.getElementById('cn-time-qty');
+    var kind = res ? res.kind : null;
+    var isMileage = (kind === 'mileage'), isMeal = (kind === 'meal_per_diem');
+    var isQty = isMileage || isMeal;
+    if (jurisWrap) jurisWrap.style.display = isMileage ? '' : 'none';
+    if (timeWrap)  timeWrap.style.display  = isQty ? 'none' : '';
+    if (qtyWrap)   qtyWrap.style.display   = isQty ? '' : 'none';
+    if (qtyLabel)  qtyLabel.textContent    = isMileage ? 'Kilometres' : (isMeal ? 'Days' : 'Quantity');
+    if (qtyInput && isQty){ qtyInput.step = isMeal ? '1' : '1'; qtyInput.placeholder = isMileage ? 'km' : 'days'; }
+    if (hintEl){
+      if (!res) hintEl.textContent = '';
+      else if (kind === 'atcost') hintEl.textContent = 'At cost — enter the amount (no markup). Use the Amount field.';
+      else if (kind === 'fixed')  hintEl.textContent = 'Fixed price — enter the amount; a description is required. Use the Amount field.';
+      else if (isMileage) hintEl.textContent = 'Mileage billed from the NJC Travel Directive — pick the province/territory and enter kilometres; the amount is calculated automatically.';
+      else if (isMeal)    hintEl.textContent = 'Meal per-diem ' + feeFmt(_njcMealDaily()) + '/day (NJC Travel Directive) — enter the number of days; the amount is calculated automatically.';
+      else hintEl.textContent = feeFmt(feePrice(res.feeDesc)) + '/hr — use the Time field (hours + minutes)' + (kind === 'travel_time' ? ', travel time capped at 8 hrs/day' : '') + (res.needsDesc ? '; a description is required' : '') + '.';
+    }
+    // Refresh the jurisdiction option labels (rates may have loaded after render).
+    if (isMileage){ var js = document.getElementById('cn-time-juris'); if (js){ var cur = js.value; js.innerHTML = _njcJurisOptions(cur || 'Ontario'); } }
+    _timeRecalc();
   };
+  // Compute and display the auto-calculated amount for rate-driven activities
+  // (hourly / travel time / mileage / meals). At-cost and fixed keep a typed,
+  // editable amount. Returns the computed {qty, rate, amount} or null.
+  function _timeRecalc(){
+    var amtEl = document.getElementById('cn-time-amt');
+    var mount = document.getElementById('cn-time-cat');
+    var res = mount ? _svcTreeResolve(mount) : null;
+    if (!amtEl) return null;
+    if (!res || res.kind === 'atcost' || res.kind === 'fixed'){
+      amtEl.readOnly = false; amtEl.style.background = '';
+      return null;
+    }
+    function nval(id){ var e = document.getElementById(id); return e ? (parseFloat(e.value) || 0) : 0; }
+    var qty = 0, rate = 0;
+    if (res.kind === 'mileage'){
+      var juris = (document.getElementById('cn-time-juris') || {}).value || 'Ontario';
+      qty = Math.max(0, nval('cn-time-qty')); rate = _njcKmDollars(juris);
+    } else if (res.kind === 'meal_per_diem'){
+      qty = Math.max(0, nval('cn-time-qty')); rate = _njcMealDaily();
+    } else { // hourly / travel_time
+      var wholeH = Math.max(0, Math.floor(nval('cn-time-hrs')));
+      var mins   = parseInt((document.getElementById('cn-time-min') || {}).value || '0', 10) || 0;
+      qty = wholeH + mins / 60; rate = feePrice(res.feeDesc);
+    }
+    var amount = Math.round(qty * rate * 100) / 100;
+    amtEl.readOnly = true; amtEl.style.background = 'var(--bg, #f6f6f4)';
+    amtEl.value = amount > 0 ? amount.toFixed(2) : '';
+    return { qty: qty, rate: rate, amount: amount, kind: res.kind };
+  }
+  window._timeRecalc = _timeRecalc;
+  // Time-entry display helpers (unit-aware for travel mileage/meals).
+  function _timeIsHourly(e){ return e && (e.kind === 'hourly' || e.kind === 'travel_time' || !e.kind); }
+  function _timeAmount(e){
+    if (!e) return 0;
+    if (_timeIsHourly(e)) return (Number(e.hours) || 0) * (Number(e.rate) || 0);
+    return Number(e.amount) || 0;   // atcost / fixed / mileage / meal_per_diem carry a stored amount
+  }
+  function _timeQtyCell(e){
+    if (!e) return '—';
+    if (e.kind === 'mileage')       return (Number(e.hours) || 0) + ' km';
+    if (e.kind === 'meal_per_diem'){ var d = Number(e.hours) || 0; return d + ' day' + (d === 1 ? '' : 's'); }
+    if (e.kind === 'atcost' || e.kind === 'fixed') return '—';
+    return _fmtHoursMin(e.hours);
+  }
   async function renderNationTime(sub){
     var host = document.getElementById('cn-time'); if (!host) return;
+    await _njcEnsureLoaded();   // travel rate schedule (mileage/meal auto-calc + jurisdiction list)
     var r = await api('GET', '/nation_time_entries?subdomain=eq.' + encodeURIComponent(sub) + '&billed=eq.false&order=entry_date.desc,created_at.desc');
     var rows = r.ok ? await r.json().catch(function(){ return []; }) : [];
     window._nicTime = rows; window._nicTimeSub = sub;
     var totHours = 0, totAmt = 0;
     rows.forEach(function(e){
-      if (e.kind === 'atcost' || e.kind === 'fixed'){ totAmt += Number(e.amount) || 0; }
-      else { totHours += Number(e.hours) || 0; totAmt += (Number(e.hours) || 0) * (Number(e.rate) || 0); }
+      if (_timeIsHourly(e)) totHours += Number(e.hours) || 0;   // real time only (km/days are not hours)
+      totAmt += _timeAmount(e);
     });
     totAmt = Math.round(totAmt * 100) / 100; totHours = Math.round(totHours * 100) / 100;
     var list = !rows.length ? '<div class="empty">No unbilled time yet.</div>'
@@ -4493,13 +4758,13 @@
         + rows.map(function(e){
             var cat = (e.category_path && e.category_path.length) ? e.category_path.join(' / ') : (e.category_key || '—');
             var proj = _projById(e.project_id);
-            var atcost = (e.kind === 'atcost' || e.kind === 'fixed');
-            var amt = atcost ? (Number(e.amount) || 0) : (Number(e.hours) || 0) * (Number(e.rate) || 0);
+            var amt = _timeAmount(e);
+            var sub2 = (e.data && e.data.jurisdiction) ? (e.data.jurisdiction + ((e.description) ? ' — ' + e.description : '')) : (e.description || '');
             return '<tr>'
               + '<td>' + esc(e.entry_date || '') + '</td>'
-              + '<td><div class="std-id-main">' + esc(cat) + '</div>' + (e.description ? '<div class="std-id-sub">' + esc(e.description) + '</div>' : '') + '</td>'
+              + '<td><div class="std-id-main">' + esc(cat) + '</div>' + (sub2 ? '<div class="std-id-sub">' + esc(sub2) + '</div>' : '') + '</td>'
               + '<td>' + esc(proj ? _projLabel(proj) : '—') + '</td>'
-              + '<td>' + (atcost ? '—' : esc(_fmtHoursMin(e.hours))) + '</td>'
+              + '<td>' + esc(_timeQtyCell(e)) + '</td>'
               + '<td class="num">' + _money(amt) + '</td>'
               + '<td class="std-rowend"><button class="btn sm danger" type="button" data-act="time-del" data-id="' + esc(e.id) + '" data-sub="' + esc(sub) + '" title="Delete">&times;</button></td></tr>';
           }).join('') + '</tbody></table></div></div>';
@@ -4508,12 +4773,18 @@
       +   '<div><label>Date</label><input id="cn-time-date" type="date" value="' + _dPlus(0) + '"/></div>'
       +   '<div><label>Category</label><div id="cn-time-cat" class="svc-branch"></div></div>'
       + '</div>'
-      + '<div style="display:grid;grid-template-columns:1fr 150px 140px;gap:8px;align-items:end;margin-top:6px;">'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end;margin-top:6px;">'
       +   '<div><label>Project</label><select id="cn-time-proj">' + _timeProjOptions() + '</select></div>'
-      +   '<div><label>Time (h : m)</label><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">'
-      +       '<input id="cn-time-hrs" type="number" step="1" min="0" placeholder="h" title="Whole hours"/>'
-      +       '<select id="cn-time-min" title="Minutes (10-minute increments, per the fee schedule)">' + _TIME_MIN_OPTIONS + '</select>'
-      +     '</div></div>'
+      +   '<div id="cn-time-juriswrap" style="display:none;"><label>Province / territory</label><select id="cn-time-juris">' + _njcJurisOptions() + '</select></div>'
+      + '</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 160px;gap:8px;align-items:end;margin-top:6px;">'
+      +   '<div>'
+      +     '<div id="cn-time-timewrap"><label>Time (h : m)</label><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">'
+      +         '<input id="cn-time-hrs" type="number" step="1" min="0" placeholder="h" title="Whole hours"/>'
+      +         '<select id="cn-time-min" title="Minutes (10-minute increments, per the fee schedule)">' + _TIME_MIN_OPTIONS + '</select>'
+      +       '</div></div>'
+      +     '<div id="cn-time-qtywrap" style="display:none;"><label id="cn-time-qtylabel">Quantity</label><input id="cn-time-qty" type="number" step="1" min="0" placeholder="0"/></div>'
+      +   '</div>'
       +   '<div><label>Amount $</label><input id="cn-time-amt" type="number" step="0.01" min="0" placeholder="travel exp / fixed"/></div>'
       + '</div>'
       + '<label>Description</label><input id="cn-time-desc" placeholder="What was done"/>'
@@ -4523,6 +4794,11 @@
       + '<div style="margin-top:14px;font-weight:700;font-size:13px;">Unbilled &mdash; ' + rows.length + ' entr' + (rows.length === 1 ? 'y' : 'ies') + (totHours ? ' &middot; ' + _fmtHoursMin(totHours) : '') + ' &middot; ' + _money(totAmt) + '</div>'
       + '<div style="margin-top:6px;">' + list + '</div>';
     _svcTreeRender(document.getElementById('cn-time-cat'));
+    // Live-recalculate the auto-amount as the quantity / jurisdiction / time changes.
+    ['cn-time-hrs','cn-time-min','cn-time-qty','cn-time-juris'].forEach(function(id){
+      var el = document.getElementById(id);
+      if (el){ el.addEventListener('input', _timeRecalc); el.addEventListener('change', _timeRecalc); }
+    });
     var banner = document.getElementById('cn-inv-time');
     if (banner){
       if (rows.length){
@@ -4541,7 +4817,26 @@
     var desc = String(v('cn-time-desc') || '').trim();
     if (res.needsDesc && !desc){ warn('A description is required for this activity.'); return; }
     var row = { subdomain: sub, project_id: (v('cn-time-proj') || null), entry_date: date, category_path: res.path, category_key: res.key || null, kind: res.kind, description: desc || null, created_by: jwtEmail() };
-    if (res.kind === 'atcost' || res.kind === 'fixed'){
+    if (res.kind === 'mileage'){
+      // Mileage: amount = kilometres x the jurisdiction's NJC kilometric rate.
+      var juris = v('cn-time-juris') || 'Ontario';
+      var km = Math.max(0, parseFloat(v('cn-time-qty') || '0') || 0);
+      if (!(km > 0)){ warn('Enter the kilometres driven.'); return; }
+      var kmRate = _njcKmDollars(juris);
+      row.hours = km;                                   // quantity (km) rides the hours column
+      row.rate = kmRate;                                // $ per km
+      row.amount = Math.round(km * kmRate * 100) / 100; // stored for an exact, locked line
+      row.data = { unit: 'km', jurisdiction: juris, cents_per_km: _njcKmCents(juris) };
+    } else if (res.kind === 'meal_per_diem'){
+      // Meals: amount = days x the NJC daily per-diem total.
+      var days = Math.max(0, parseFloat(v('cn-time-qty') || '0') || 0);
+      if (!(days > 0)){ warn('Enter the number of days.'); return; }
+      var dayRate = _njcMealDaily();
+      row.hours = days;                                 // quantity (days) rides the hours column
+      row.rate = dayRate;                               // $ per day
+      row.amount = Math.round(days * dayRate * 100) / 100;
+      row.data = { unit: 'day' };
+    } else if (res.kind === 'atcost' || res.kind === 'fixed'){
       var amt = parseFloat(v('cn-time-amt') || '0') || 0;
       if (!(amt > 0)){ warn('Enter the amount.'); return; }
       row.amount = Math.round(amt * 100) / 100;
@@ -4557,6 +4852,15 @@
       row.hours = hrs; row.rate = feePrice(res.feeDesc);
     }
     var r = await api('POST', '/nation_time_entries', row, 'return=minimal');
+    // Resilience: the `data` jsonb column is added by re-running
+    // nation_projects_time.sql. If it isn't there yet, retry without it and fold
+    // the mileage jurisdiction into the description so the entry still saves.
+    if (!r.ok && row.data){
+      var jur = row.data.jurisdiction;
+      delete row.data;
+      if (jur && !row.description) row.description = jur;
+      r = await api('POST', '/nation_time_entries', row, 'return=minimal');
+    }
     if (r.ok){ await audit('nation_time_added', sub, res.fullLabel + ' ' + date); renderNationTime(sub); }
     else warn('Could not save the time entry.');
   };
@@ -4569,6 +4873,15 @@
     var cat = (e.category_path && e.category_path.length) ? e.category_path[e.category_path.length - 1] : (e.category_key || 'Service');
     var proj = _projById(e.project_id), projTxt = proj ? _projNumbers(proj) : '';
     var tail = (projTxt ? ' — ' + projTxt : '') + (e.description ? ' — ' + e.description : '');
+    if (e.kind === 'mileage'){
+      var jur = (e.data && e.data.jurisdiction) ? e.data.jurisdiction + ' — ' : '';
+      var km = Number(e.hours) || 0;
+      return { d: cat + tail + ' (' + jur + km + ' km @ ' + feeFmt(Number(e.rate) || 0) + '/km, NJC Travel Directive' + (e.entry_date ? ', ' + e.entry_date : '') + ')', q: km, p: Number(e.rate) || 0 };
+    }
+    if (e.kind === 'meal_per_diem'){
+      var dys = Number(e.hours) || 0;
+      return { d: cat + tail + ' (' + dys + ' day' + (dys === 1 ? '' : 's') + ' @ ' + feeFmt(Number(e.rate) || 0) + '/day per-diem, NJC Travel Directive' + (e.entry_date ? ', ' + e.entry_date : '') + ')', q: dys, p: Number(e.rate) || 0 };
+    }
     if (e.kind === 'atcost' || e.kind === 'fixed'){
       return { d: cat + tail + (e.entry_date ? ' (' + e.entry_date + ')' : ''), q: 1, p: Math.round((Number(e.amount) || 0) * 100) / 100 };
     }
@@ -5427,6 +5740,9 @@
       case 'time-add':        window.addTimeEntry(el.getAttribute('data-sub') || ''); break;
       case 'time-del':        window.deleteTimeEntry(id, el.getAttribute('data-sub') || ''); break;
       case 'time-to-inv':     window.addUnbilledTimeToInvoice(el.getAttribute('data-sub') || ''); break;
+      case 'tr-km-add':       window.trAddKm(); break;
+      case 'tr-km-del':       window.trDelKm(el.getAttribute('data-i') || '0'); break;
+      case 'tr-save':         window.trSaveRates(); break;
       case 'inv-del-line':  { var lr = el.closest && el.closest('.inv-line'); if (lr) lr.remove(); break; }
       case 'inv-create':    window.createNationInvoice(el.getAttribute('data-sub') || '', id); break;
       case 'inv-status':    window.setInvoiceStatus(el.getAttribute('data-id') || '', el.getAttribute('data-status') || '', el.getAttribute('data-sub') || ''); break;

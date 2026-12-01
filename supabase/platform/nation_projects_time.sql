@@ -47,6 +47,10 @@ create table if not exists public.nation_time_entries (
   created_by     text,
   created_at     timestamptz not null default now()
 );
+-- Per-entry extras (idempotent): travel mileage carries the NJC jurisdiction +
+-- unit so the invoice line and record keep their provenance (amount = km x rate,
+-- or days x per-diem, is still locked in the amount column).
+alter table public.nation_time_entries add column if not exists data jsonb not null default '{}'::jsonb;
 create index if not exists nation_time_entries_sub_idx on public.nation_time_entries (subdomain, billed, entry_date);
 
 -- RLS: super-admins only (both tables), one `for all` policy = read + write
