@@ -83,6 +83,7 @@ function gateChatContext(role: string, ctx: Record<string, unknown>): Record<str
   }
   if (role === 'field_employee') {
     delete g.sows
+    delete g.workItemCosts   // derived from all SOWs; crew sees only their own work
   }
   return g
 }
@@ -1217,6 +1218,10 @@ Rules:
     ? `\n\n## Maintenance Requests - ${ctx.sows.length} records\nThese are stored internally as SOWs (Scope of Work) in the housing_sow table, but ALWAYS call them "Maintenance Requests" when talking to staff - that is the term shown in the app UI. Each maintenance request is linked to a housing unit.\nApproval fields: approval_status is one of ''/draft/signed/submitted/hm_approved/ed_approved/completed; approved=true means hm_approved, ed_approved, or completed. IMPORTANT: if system_approved=true the maintenance request was AUTO-approved by the tendering workflow (an RFQ was awarded), NOT signed off by the Executive Director - call this "System Approved", and do NOT count it as an ED approval even though approval_status reads 'ed_approved'. approved_via_rfq marks the same thing.\nAssignment fields: assigned_team is 'contractor' or 'in_house'; contractor is the contractor COMPANY name for a contractor-assigned job (contractor_id is its id); assigned_to_name is the in-house crew member. To answer "how many work orders were sent to / assigned to contractor X", count the maintenance requests whose contractor matches X (case-insensitive, allow partial name matches); ALWAYS give a number (0 if none match) - never reply with nothing.\n` + JSON.stringify(ctx.sows)
     : '\n\n## Maintenance Requests\nNo maintenance request data loaded yet.'
 
+  const workItemCostsJson = ctx?.workItemCosts?.length
+    ? `\n\n## Maintenance Work-Item Cost History (${nationShort}'s own numbers)\nThis is a roll-up of past maintenance-request work-item costs, drawn ONLY from APPROVED or COMPLETED maintenance requests (speculative drafts are excluded), grouped by work category and, within each, by the exact work-item description. Each entry: category, n (number of past work items), median, min, max (dollars); items[] is the same stats per description.\nUSE THIS to answer "what's our average / typical cost to <do X>?" or "how much do we usually spend on <Y>?". Rules: (1) match the question to the most specific description in items[] first (case-insensitive, allow partial matches, e.g. "replace an exterior door" -> an item whose description mentions exterior door); if no description matches, fall back to the whole category. (2) Report the MEDIAN as the typical cost, give the min-max range, and ALWAYS state how many past jobs it is based on (n) - e.g. "About $1,850 (median of 4 completed jobs; range $1,200-$2,600)." (3) These are ${nationShort}'s own historical costs, not quotes or market rates - say so. (4) If there is no matching category or description here, say plainly that there isn't enough approved/completed history on file to give an average yet - do NOT invent a figure or use general/market knowledge.\n` + JSON.stringify(ctx.workItemCosts)
+    : ''
+
   const rfqsJson = ctx?.rfqs?.length
     ? `\n\n## RFQs / Requests for Quotes - ${ctx.rfqs.length} records\nRFQs are procurement requests sent to contractors for pricing on upcoming work.\n` + JSON.stringify(ctx.rfqs.slice(0, 30))
     : ''
@@ -1264,7 +1269,7 @@ IMPORTANT terminology for this system:
 - "RFQ" = Request for Quotes (sent to contractors for pricing)
 - "Tier" on an application = priority tier (e.g. Emergency, High, Medium, Low)
 - "Capital Project" = a funded initiative (build N houses / develop N lots), numbered CP-YYYY-NN in the housing_projects table. This is DIFFERENT from the SOW-YYYY-NN "Project #" shown on a maintenance request - do not mix them up. Capital projects track milestones, budget vs actual expenses, lots (raw/serviced/built), and units built on those lots; "allocate costs" means dividing the project total equally across its units to set each unit's construction cost.
-${appsJson}${unitsJson}${sowsJson}${rfqsJson}${contractorsJson}${renoJson}${projectsJson}${policyBlock}${faqBlock}
+${appsJson}${unitsJson}${sowsJson}${workItemCostsJson}${rfqsJson}${contractorsJson}${renoJson}${projectsJson}${policyBlock}${faqBlock}
 
 ## query_database tool
 You also have a read-only query_database tool for precise or large-data lookups

@@ -358,6 +358,12 @@ function aiSendMessage() {
       };
     }),
     sows:        sowList,
+    // Nation's OWN approved/completed work-item cost history, rolled up by
+    // category + description so the assistant can answer "what's our average
+    // cost to replace an exterior door?" from real past jobs (median + range +
+    // N). Same in-app aggregation as the Maintenance Request cost hint; OCAP-
+    // safe (nothing new leaves the nation). Gated like sows server-side.
+    workItemCosts: (typeof _sowWorkItemCostSummary === 'function') ? _sowWorkItemCostSummary() : [],
     rfqs:        Object.keys(window._rfqCache || {}).map(function(id) {
       var r = window._rfqCache[id] || {};
       var d = r.data || {};

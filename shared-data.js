@@ -6539,6 +6539,64 @@ function _sowCostEstimate(category, descSegment){
   if(c) return { level:'category', stats:c };
   return null;
 }
+// Cache-wide roll-up of APPROVED/COMPLETED work-item costs, grouped by category
+// and (within each category) by the exact work-item description, so the AI
+// assistant can answer "what's our average cost to X?" from the nation's OWN
+// maintenance history. Same approved/completed-only filter as _sowCostEstimate
+// (drafts/submitted are speculative). Returns a compact, token-bounded array;
+// nothing leaves the app beyond the normal ai-chat call (OCAP: in-app numbers).
+function _sowWorkItemCostSummary(opts){
+  opts = opts || {};
+  var maxItemsPerCat = opts.maxItemsPerCat || 10;  // top N description-groups / category
+  var minGroup = opts.minGroup || 1;               // keep a group with >=1 real cost
+  var catAgg = {};   // category -> costs[]
+  var descAgg = {};  // category -> { normDesc -> { label, costs[] } }
+  try{
+    var cache = window._sowCache || {};
+    Object.keys(cache).forEach(function(uid){
+      var wrap = cache[uid];
+      var sows = (wrap && Array.isArray(wrap.sows)) ? wrap.sows : (wrap ? [wrap] : []);
+      sows.forEach(function(sw){
+        if(!sw || sw.cancelled || sw.archived) return;
+        var st = (sw.approval_status==null) ? '' : sw.approval_status;
+        if(!(sw.system_approved || st==='hm_approved' || st==='ed_approved' || st==='completed')) return;
+        (sw.items||[]).forEach(function(it){
+          if(!it || !it.category) return;
+          var cost = parseFloat(String(it.cost==null?'':it.cost).replace(/[^0-9.]/g,''));
+          if(!isFinite(cost) || cost<=0) return;
+          var cat = it.category;
+          (catAgg[cat] = catAgg[cat] || []).push(cost);
+          var raw = String(it.description==null?'':it.description).trim();
+          if(raw){
+            var norm = raw.toLowerCase().replace(/\s+/g,' ');
+            var bucket = (descAgg[cat] = descAgg[cat] || {});
+            if(!bucket[norm]) bucket[norm] = { label: raw, costs: [] };
+            bucket[norm].costs.push(cost);
+          }
+        });
+      });
+    });
+  }catch(e){ console.warn('[AI] work-item cost summary error:', e); }
+  var out = [];
+  Object.keys(catAgg).forEach(function(cat){
+    var cs = _sowCostStats(catAgg[cat]);
+    if(!cs) return;
+    var items = [];
+    var bucket = descAgg[cat] || {};
+    Object.keys(bucket).forEach(function(norm){
+      var g = bucket[norm];
+      var gs = _sowCostStats(g.costs);
+      if(gs && gs.n >= minGroup) items.push({ description:g.label, n:gs.n, median:gs.median, min:gs.min, max:gs.max });
+    });
+    // Most-seen descriptions first (best signal), capped to bound tokens.
+    items.sort(function(a,b){ return b.n - a.n; });
+    if(items.length > maxItemsPerCat) items = items.slice(0, maxItemsPerCat);
+    out.push({ category:cat, n:cs.n, median:cs.median, min:cs.min, max:cs.max, items:items });
+  });
+  // Biggest categories first.
+  out.sort(function(a,b){ return b.n - a.n; });
+  return out;
+}
 // Render the "your past cost" hint + a one-tap "Use $X" under a work-item row.
 // ED-signed-off external price reference (generic market rates the ED enters in
 // Settings -> Reno Budget). OCAP-safe: stored in-app, used only as a labelled
