@@ -574,7 +574,7 @@
     { k:'migrations',grp:'Overview', label:'Migrations',    icon:ICO.db,     eyebrow:'Control Plane', title:'Fleet migrations', sub:'Run a SQL migration across every nation' },
     { k:'business',  grp:'Business', label:'Business profile', icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>', eyebrow:'Business', title:'Business profile', sub:'Logo, business name, address and contacts used on invoices and contracts' },
     { k:'resellers', grp:'Business', label:'Resellers',     icon:ICO.users,  eyebrow:'Business',      title:'Resellers',        sub:'Agreements, commission statements, and sales' },
-    { k:'pricing',   grp:'Business', label:'Pricing',       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>', eyebrow:'Business', title:'Pricing calculator', sub:'Model a nation’s subscription on the flat per-home plan' },
+    { k:'pricing',   grp:'Business', label:'Pricing',       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>', eyebrow:'Business', title:'Pricing &amp; rates', sub:'Flat per-home plan, your hourly rate, and the travel rate schedule' },
     { k:'sop',       grp:'System',   label:'Onboarding SOP',icon:ICO.doc,    eyebrow:'System',        title:'Onboarding SOP',   sub:'The standard operating procedure for onboarding a nation' },
     { k:'admins',    grp:'System',   label:'Administrators',icon:ICO.shield, eyebrow:'System',        title:'Administrators',   sub:'Platform administrators and two-factor' }
   ];
@@ -2096,7 +2096,13 @@
         + '<span id="' + id + '" style="font-variant-numeric:tabular-nums;font-size:' + (bold ? '15px' : '13px') + ';color:var(--ink);">—</span></div>';
     }
     root.innerHTML =
-      '<div style="font-family:var(--sans);display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start;margin-top:10px;">'
+      '<div class="price-subtabs">'
+      +   '<button class="price-subtab active" type="button" data-act="price-tab" data-pricetab="flat">Flat plan</button>'
+      +   '<button class="price-subtab" type="button" data-act="price-tab" data-pricetab="hourly">Hourly rate</button>'
+      +   '<button class="price-subtab" type="button" data-act="price-tab" data-pricetab="travel">Travel rates</button>'
+      + '</div>'
+      + '<div class="price-subpanel active" data-pricepanel="flat">'
+      + '<div style="font-family:var(--sans);display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start;margin-top:14px;">'
       + '<form id="pr-form" style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;">'
       +   '<h3 style="margin:0 0 4px;font-size:14px;">Flat per-home plan</h3>'
       +   '<p style="font-size:12px;color:var(--muted);margin:0 0 4px;">A base platform fee plus a flat rate per home, on every home. Every value is editable.</p>'
@@ -2122,8 +2128,9 @@
       +   '<p style="font-size:11px;color:var(--muted);margin:12px 0 0;line-height:1.5;">A what-if calculator. The same flat plan drives the subscription agreement (Schedule A), the dynamic per-invoice pricing and the recurring-invoices generator; editing the values here does not change what nations are billed.</p>'
       + '</div>'
       + '</div>'
-      + '<div id="hourly-rate-root" style="margin-top:18px;"></div>'
-      + '<div id="travel-rates-root" style="margin-top:18px;"></div>';
+      + '</div>'  // end flat panel
+      + '<div class="price-subpanel" data-pricepanel="hourly"><div id="hourly-rate-root" style="margin-top:14px;"></div></div>'
+      + '<div class="price-subpanel" data-pricepanel="travel"><div id="travel-rates-root" style="margin-top:14px;"></div></div>';
     function num(id, d){ var el = root.querySelector('#' + id); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : d; }
     function set(id, t){ var el = root.querySelector('#' + id); if (el) el.textContent = t; }
     function money(v){ return '$' + (Number(v) || 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -5163,6 +5170,12 @@
     Array.prototype.forEach.call(document.querySelectorAll('.fin-subtab'), function(b){ b.classList.toggle('active', b.getAttribute('data-fintab') === name); });
     Array.prototype.forEach.call(document.querySelectorAll('.fin-subpanel'), function(p){ p.classList.toggle('active', p.getAttribute('data-finpanel') === name); });
   };
+  // Pricing tab sub-sections (Flat plan / Hourly rate / Travel rates).
+  window.priceTab = function(name){
+    name = name || 'flat';
+    Array.prototype.forEach.call(document.querySelectorAll('.price-subtab'), function(b){ b.classList.toggle('active', b.getAttribute('data-pricetab') === name); });
+    Array.prototype.forEach.call(document.querySelectorAll('.price-subpanel'), function(p){ p.classList.toggle('active', p.getAttribute('data-pricepanel') === name); });
+  };
   window.exportNationInvoices = function(sub){
     var inv = window._nicInvoices || [];
     if (!inv.length){ dlgAlert('No invoices to export.'); return; }
@@ -5843,6 +5856,7 @@
       case 'tr-save':         window.trSaveRates(); break;
       case 'tr-scrape':       window.trScrapeRates(); break;
       case 'pr-save-hourly':  window.prSaveHourly(); break;
+      case 'price-tab':       window.priceTab(el.getAttribute('data-pricetab') || 'flat'); break;
       case 'inv-del-line':  { var lr = el.closest && el.closest('.inv-line'); if (lr) lr.remove(); break; }
       case 'inv-create':    window.createNationInvoice(el.getAttribute('data-sub') || '', id); break;
       case 'inv-status':    window.setInvoiceStatus(el.getAttribute('data-id') || '', el.getAttribute('data-status') || '', el.getAttribute('data-sub') || ''); break;
