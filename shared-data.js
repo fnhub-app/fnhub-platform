@@ -6687,9 +6687,9 @@ function addSowItem(data){
     recalcSowTotal();
   });
   var _catSel=div.querySelector('[data-sow="category"]');
-  if(_catSel) _catSel.addEventListener('change',function(){ _sowRenderItemSuggestions(idx); _sowRenderCostEstimate(idx); });
+  if(_catSel) _catSel.addEventListener('change',function(){ _sowRenderItemSuggestions(idx); _sowRenderCostEstimate(idx); if(typeof window._sowRefreshApproveBtn==='function') window._sowRefreshApproveBtn(); });
   var _descInp=div.querySelector('[data-sow="description"]');
-  if(_descInp) _descInp.addEventListener('input',function(){ _sowRenderItemSuggestions(idx); _sowRenderCostEstimate(idx); });
+  if(_descInp) _descInp.addEventListener('input',function(){ _sowRenderItemSuggestions(idx); _sowRenderCostEstimate(idx); if(typeof window._sowRefreshApproveBtn==='function') window._sowRefreshApproveBtn(); });
   _sowRenderItemSuggestions(idx);
   _sowRenderCostEstimate(idx);
   recalcSowTotal();
@@ -8099,6 +8099,9 @@ function recalcSowTotal(){
   var el=document.getElementById('sow_total_cost');
   if(el) el.value = total>0 ? formatCurrency(total) : '';
   if (typeof _sowRefreshStrip === 'function') _sowRefreshStrip();
+  // Re-evaluate the inline Approve button: adding/removing/pricing a work item
+  // can make a brand-new request approvable without saving a draft first.
+  if (typeof window._sowRefreshApproveBtn === 'function') window._sowRefreshApproveBtn();
 }
 function removeRenoPhoto(idx) {
   window._rpStoredPhotos = window._rpStoredPhotos || [];

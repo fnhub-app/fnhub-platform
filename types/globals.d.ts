@@ -61,6 +61,9 @@ interface Window {
   CLFN_CONFIG_LOADED: boolean;
   CLFN_DEBUG: boolean;
 
+  // --- Maintenance Request (SOW) modal (housing-modals-sow.js) ---
+  _sowRefreshApproveBtn: (sow?: any, opts?: any) => void;  // re-evaluate the inline Approve button as work items change
+
   // --- Unit key inventory (shared-data.js, Phase 2) ---
   _keysCtx: any;                                  // shared-data.js (current keys panel render context)
   _unitKeysCache: Record<string, any[]>;          // shared-data.js (per-unit loaded keys)
