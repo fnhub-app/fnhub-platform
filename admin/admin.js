@@ -4936,7 +4936,10 @@
       + '<div id="cn-time-hint" class="sub" style="font-size:11px;margin:6px 0;"></div>'
       + '<button class="btn sm" type="button" data-act="time-add" data-sub="' + esc(sub) + '">+ Add time entry</button>'
       + '<div class="msg" id="cn-time-msg"></div>'
-      + '<div style="margin-top:14px;font-weight:700;font-size:13px;">Unbilled &mdash; ' + rows.length + ' entr' + (rows.length === 1 ? 'y' : 'ies') + (totHours ? ' &middot; ' + _fmtHoursMin(totHours) : '') + ' &middot; ' + _money(totAmt) + '</div>'
+      + '<div style="margin-top:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">'
+      +   '<div style="font-weight:700;font-size:13px;">Unbilled &mdash; ' + rows.length + ' entr' + (rows.length === 1 ? 'y' : 'ies') + (totHours ? ' &middot; ' + _fmtHoursMin(totHours) : '') + ' &middot; ' + _money(totAmt) + '</div>'
+      +   (rows.length ? '<button class="btn sm" type="button" data-act="time-to-inv" data-sub="' + esc(sub) + '">Add to a new invoice &rarr;</button>' : '')
+      + '</div>'
       + '<div style="margin-top:6px;">' + list + '</div>';
     _svcTreeRender(document.getElementById('cn-time-cat'));
     // Live-recalculate the auto-amount as the quantity / jurisdiction / time changes.
@@ -5040,10 +5043,18 @@
   window.addUnbilledTimeToInvoice = function(sub){
     var rows = window._nicTime || [];
     if (!rows.length){ dlgAlert('No unbilled time to add.'); return; }
-    rows.forEach(function(e){ window.invAddLine(_timeEntryLine(e)); });
-    window._pendingTimeEntryIds = rows.map(function(e){ return e.id; });
-    var det = document.querySelector('details.fin-create'); if (det) det.open = true;
-    setMsg('cn-time-msg', rows.length + ' entr' + (rows.length === 1 ? 'y' : 'ies') + ' added to the invoice below — marked billed when you Create it.', 'ok');
+    // Idempotent: only add entries not already queued, so clicking the button on
+    // the Time tab and again on the Invoices banner doesn't duplicate lines.
+    var pending = window._pendingTimeEntryIds || [];
+    var fresh = rows.filter(function(e){ return pending.indexOf(e.id) === -1; });
+    fresh.forEach(function(e){ window.invAddLine(_timeEntryLine(e)); });
+    window._pendingTimeEntryIds = pending.concat(fresh.map(function(e){ return e.id; }));
+    // Switch to the Invoices tab and open the New-invoice builder so the result
+    // is visible (the entry point also lives on the Time tab's Unbilled summary).
+    if (typeof window.finTab === 'function') window.finTab('invoices');
+    var det = document.querySelector('details.fin-create'); if (det){ det.open = true; try { det.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch(e){} }
+    var n = fresh.length || rows.length;
+    adminToast(n + ' time entr' + (n === 1 ? 'y' : 'ies') + ' added to the invoice — marked billed when you Create it.');
   };
   // Mark pending time entries billed after an invoice is created from them.
   async function _markTimeEntriesBilled(number){
