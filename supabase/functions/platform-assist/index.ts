@@ -77,7 +77,7 @@ const KB_ADMIN = [
   '',
   'REQUESTS (build queue): Dashboard -> Requests turns a plain-language feature or fix request into an optimized build prompt (context, goal, roles, reusable building blocks, rules, Done-when) and saves it to the build queue as REQ-NNN. It can flag a request as a per-nation custom module. Copy the prompt to hand to a developer / coding assistant.',
   '',
-  'ADMINISTRATORS + SIGN-IN: Dashboard -> Administrators manages platform admins. Admin sign-in is an email magic link plus enforced two-factor (TOTP) - the dashboard requires AAL2 before it renders. Reset your own authenticator from the Administrators card.',
+  'ADMINISTRATORS + SIGN-IN: Dashboard -> Administrators manages platform admins. You can sign in two ways, and either way enforced two-factor (TOTP) is still required - the dashboard requires AAL2 before it renders: (1) email + password on the sign-in page, or (2) an email magic link. To SET A PASSWORD: sign in once (magic link + your authenticator code), then Dashboard -> Administrators -> the "Password sign-in" card -> "Set / change my password" (8+ characters). After that, sign in with email + password + your authenticator code; the magic link still works too. Reset your own authenticator from the Administrators card. TIP: if sign-in links stop arriving with "email rate limit exceeded", raise "Rate limit for sending emails" in the platform project Supabase Authentication -> Rate Limits (or configure SMTP) - setting a password avoids relying on email links.',
 ].join('\n')
 
 function buildSystem(): string {

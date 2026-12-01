@@ -86,6 +86,34 @@ serve(async (req) => {
 
   let body: any = {}
   try { body = await req.json() } catch (_e) { return json({ error: 'bad_json' }, 400) }
+
+  // Platform-self target: set the PLATFORM project's OWN ANTHROPIC_API_KEY (the
+  // key scrape-travel-rates + platform-assist read). Only that one secret is
+  // allowed on this path; it writes to the platform project's own ref derived
+  // from this function's SUPABASE_URL, so the admin panel can manage it without
+  // a Supabase dashboard visit. No subdomain / nation marker.
+  if (body.target === 'platform') {
+    const pname = String(body.name || 'ANTHROPIC_API_KEY').trim()
+    const pval  = String(body.value || '')
+    if (pname !== 'ANTHROPIC_API_KEY') return json({ error: 'secret_not_allowed', name: pname }, 400)
+    if (!pval || pval.length < 8) return json({ error: 'missing_or_short_value', name: pname }, 400)
+    const pref = refFromUrl(SUPABASE_URL)
+    if (!pref) return json({ error: 'platform_ref_unresolved' }, 500)
+    const pres = await fetch(MGMT_BASE + '/v1/projects/' + pref + '/secrets', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + MGMT_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify([{ name: pname, value: pval }]),
+    })
+    if (!pres.ok) {
+      const t = await pres.text().catch(() => '')
+      return json({ error: 'mgmt_set_secret_failed', status: pres.status, detail: t.slice(0, 300) }, 502)
+    }
+    try {
+      await admin.from('platform_audit').insert({ action: 'platform_ai_key_set', subdomain: '__platform__', detail: 'ANTHROPIC_API_KEY set by ' + caller + ' (...' + pval.slice(-4) + ')' })
+    } catch (_e) { /* best-effort */ }
+    return json({ ok: true, target: 'platform', last4: pval.slice(-4) })
+  }
+
   const sub = String(body.subdomain || '').trim().toLowerCase()
   if (!SUB_RE.test(sub)) return json({ error: 'bad_subdomain' }, 400)
 
