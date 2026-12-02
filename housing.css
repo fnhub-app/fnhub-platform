@@ -281,6 +281,21 @@
 .ct-person-email { font-size: 12px; color: var(--muted); }
 .ct-person-phone { font-size: 12px; color: var(--muted); }
 
+/* Key People row (CIC) — wrapping flex so it never squishes on a phone. The
+   three inputs grow and the Owner/Invite/remove actions sit at the end; below
+   640px the inputs stack full-width and the actions drop to their own row. */
+.ct-person-row {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 12px; margin-bottom: 6px;
+}
+.ct-person-row > input { flex: 1 1 160px; min-width: 140px; }
+.ct-person-actions { display: flex; flex: 0 0 auto; gap: 8px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .ct-person-row > input { flex: 1 1 100%; min-width: 0; }
+  .ct-person-actions { width: 100%; justify-content: flex-start; }
+}
+
 /* Finance info boxes and table wrappers */
 
 

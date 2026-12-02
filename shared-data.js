@@ -7044,13 +7044,18 @@ function ctRenderPeople(people) {
     var _ownerBtn = _portalOn
       ? '<button type="button" onclick="ctSetOwner('+i+')" class="btn btn-sm '+(p.isOwner?'btn-primary':'btn-ghost')+'" style="white-space:nowrap;" title="'+(p.isOwner?'Account owner — manages crew + controls Contractor Portal invoice visibility. Click to unset.':'Mark as an account owner (manages crew + controls Contractor Portal invoice visibility). More than one is allowed.')+'">'+(p.isOwner?'★ Owner':'☆ Owner')+'</button>'
       : '';
-    return '<div style="display:grid;grid-template-columns:1fr 1fr 1fr'+(_portalOn?' auto':'')+(_ctCanInvite?' auto':'')+' auto;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:6px;">'
-      +'<input type="text"  class="ct-person-name"  data-pi="'+i+'" value="'+escapeHtml(p.name||'')+'"  placeholder="Full name"  style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--sans);background:var(--surface);color:var(--text);"/>'
-      +'<input type="tel"   class="ct-person-phone" data-pi="'+i+'" value="'+escapeHtml(p.phone?formatPhone(p.phone):'')+'" placeholder="(705)-000-0000" oninput="fmtPhone(this)" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--sans);background:var(--surface);color:var(--text);"/>'
-      +'<input type="email" class="ct-person-email" data-pi="'+i+'" value="'+escapeHtml(p.email||'')+'" placeholder="Email"      style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;font-family:var(--sans);background:var(--surface);color:var(--text);"/>'
+    // Wrapping flex row (see .ct-person-row in housing.css): on a phone the three
+    // inputs stack full-width and the Owner/Invite/remove actions drop to their
+    // own row, instead of squishing into one fixed 6-column grid.
+    return '<div class="ct-person-row">'
+      +'<input type="text"  class="ct-person-name"  data-pi="'+i+'" value="'+escapeHtml(p.name||'')+'"  placeholder="Full name"  style="padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:var(--sans);background:var(--surface);color:var(--text);"/>'
+      +'<input type="tel"   class="ct-person-phone" data-pi="'+i+'" value="'+escapeHtml(p.phone?formatPhone(p.phone):'')+'" placeholder="(705)-000-0000" oninput="fmtPhone(this)" style="padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:var(--sans);background:var(--surface);color:var(--text);"/>'
+      +'<input type="email" class="ct-person-email" data-pi="'+i+'" value="'+escapeHtml(p.email||'')+'" placeholder="Email"      style="padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:var(--sans);background:var(--surface);color:var(--text);"/>'
+      +'<div class="ct-person-actions">'
       + _ownerBtn
       + _inviteBtn
-      +'<button type="button" onclick="ctRemovePerson('+i+')" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:16px;padding:2px 6px;line-height:1;" title="Remove">✕</button>'
+      +'<button type="button" onclick="ctRemovePerson('+i+')" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:18px;padding:2px 8px;line-height:1;" title="Remove">✕</button>'
+      +'</div>'
       +'</div>';
   }).join('');
 }
