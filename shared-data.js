@@ -8183,19 +8183,30 @@ function printWorkOrder(){
   // and renders the in-house crew checklist OR the priced contractor work order.
   if (typeof _sowSafePreprintSave === 'function') _sowSafePreprintSave();
   else if (typeof saveSOW === 'function') saveSOW({ keepOpen: true });
-  if (typeof _generateWorkOrderPdfBase64 === 'function') {
-    Promise.resolve(_generateWorkOrderPdfBase64('print')).catch(function(e){
-      console.warn('[work order] print failed:', e);
-      if (typeof showToast === 'function') showToast('Could not generate the work order PDF.', { type:'error' });
-    });
-  } else if (typeof showToast === 'function') {
-    showToast('Work order PDF generator is not available on this page.', { type:'error' });
+
+  // Open the branded Work Order PDF (the same one the email attaches). On a phone
+  // this opens in a new tab and takes focus, so we do it AFTER the send dialog
+  // rather than before — otherwise it covers the "who to notify" options.
+  function _openWorkOrderPdf(){
+    if (typeof _generateWorkOrderPdfBase64 === 'function') {
+      Promise.resolve(_generateWorkOrderPdfBase64('print')).catch(function(e){
+        console.warn('[work order] print failed:', e);
+        if (typeof showToast === 'function') showToast('Could not generate the work order PDF.', { type:'error' });
+      });
+    } else if (typeof showToast === 'function') {
+      showToast('Work order PDF generator is not available on this page.', { type:'error' });
+    }
   }
-  // Generating the Work Order document hands off to the SEND step: prompt who to
-  // email / text the work order to (contractor key people, or the in-house crew).
-  // This call was dropped in the #392 letterhead refactor, which silently killed
-  // the work-order email/text picker; restore it so printing still offers to send.
-  if (typeof _sowPromptWorkOrderEmail === 'function') _sowPromptWorkOrderEmail();
+
+  // Show the SEND step FIRST — prompt who to email / text the work order to
+  // (contractor key people, or the in-house crew) — then open the PDF preview
+  // once they've chosen, so the dialog is never hidden behind the document.
+  // (The picker call was dropped in the #392 letterhead refactor; restored here.)
+  if (typeof _sowPromptWorkOrderEmail === 'function') {
+    Promise.resolve(_sowPromptWorkOrderEmail()).catch(function(){}).then(_openWorkOrderPdf);
+  } else {
+    _openWorkOrderPdf();
+  }
 }
 
 function recalcSowTotal(){
