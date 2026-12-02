@@ -6343,6 +6343,103 @@ window._toE164 = function(raw){
   return '';
 };
 
+// ── Messages sent (emails & texts) log ──────────────────────────────────────
+// Every outbound email (send-notification) and text (send-sms) already writes a
+// row to housing_audit_log keyed to the record (entity_type / entity_id):
+//   email -> detail "Email -> <to> | <subject> | via <provider>", action <event>
+//   text  -> detail "SMS -> <to> | via <provider>",               action <event>_sms
+// These helpers surface that trail READ-ONLY so staff see exactly what the app
+// sent for a request / tenant, without copying anything into the record.
+
+function _msgIsSend(row){
+  var d = String((row && row.detail) || '');
+  return d.indexOf('Email -> ') === 0 || d.indexOf('SMS -> ') === 0;
+}
+function _msgParseSend(row){
+  var d = String((row && row.detail) || '');
+  var email = d.indexOf('Email -> ') === 0;
+  var parts = d.slice(email ? 9 : 7).split(' | ');   // drop "Email -> " / "SMS -> "
+  var to = parts[0] || '', subject = '', provider = '';
+  var stripVia = function(s){ return String(s || '').replace(/^via\s*/i, ''); };
+  if(email){ provider = stripVia(parts[parts.length - 1]); subject = parts.slice(1, parts.length - 1).join(' | '); }
+  else     { provider = stripVia(parts[1]); }
+  return { channel: email ? 'email' : 'sms', to: to, subject: subject, provider: provider,
+           action: String((row && row.action) || ''), at: (row && row.created_at) || '',
+           actor: (row && row.actor) || '' };
+}
+// Fetch send rows for one or more entity specs. specs = {type,id} | {type,ids:[]}
+// or an array of them. Best-effort, deduped, newest first.
+async function sbLoadSentMessages(specs){
+  if(!Array.isArray(specs)) specs = [specs];
+  var out = [], seen = {};
+  for(var i = 0; i < specs.length; i++){
+    var s = specs[i]; if(!s || !s.type) continue;
+    var q = 'housing_audit_log?entity_type=eq.' + encodeURIComponent(s.type);
+    if(s.id != null && s.id !== ''){ q += '&entity_id=eq.' + encodeURIComponent(s.id); }
+    else if(Array.isArray(s.ids) && s.ids.length){
+      q += '&entity_id=in.(' + s.ids.map(function(x){ return '"' + String(x).replace(/"/g, '') + '"'; }).join(',') + ')';
+    } else { continue; }
+    q += '&order=created_at.desc&limit=200';
+    try {
+      var r = await fetch(SUPABASE_URL + '/rest/v1/' + q, { headers: HOUSING_HEADERS });
+      if(!r.ok) continue;
+      var rows = await r.json();
+      (rows || []).forEach(function(row){
+        if(!_msgIsSend(row)) return;
+        var key = (row && row.id != null) ? ('id:' + row.id) : (String(row.created_at) + '|' + String(row.detail));
+        if(seen[key]) return; seen[key] = true;
+        out.push(_msgParseSend(row));
+      });
+    } catch(e){ /* best-effort */ }
+  }
+  out.sort(function(a, b){ return String(b.at).localeCompare(String(a.at)); });
+  return out;
+}
+window.sbLoadSentMessages = sbLoadSentMessages;
+
+function _msgEventLabel(action){
+  var a = String(action || '').replace(/_sms$/, '');
+  var map = {
+    sow_work_order_to_contractor: 'Work order to contractor',
+    sow_created: 'Maintenance request filed',
+    sow_tenant_copy: 'Copy to tenant',
+    sow_assigned_to_field_employee: 'Work order to crew',
+    sow_cancelled: 'Cancellation notice',
+    contractor_portal_invite: 'Portal invite',
+    rfq_award: 'RFQ award', rfq_regret: 'RFQ regret', rfq_cancelled: 'RFQ cancelled', rfq_invite: 'RFQ invitation',
+    email_sent: 'Email', sms_sent: 'Text', sms: 'Text', notification: 'Notification'
+  };
+  return map[a] || a.replace(/_/g, ' ');
+}
+// Render the read-only "Messages Sent" list into mountEl for the given specs.
+async function renderSentMessagesInto(mountEl, specs){
+  if(!mountEl) return;
+  mountEl.innerHTML = '<div style="font-size:12px;color:var(--muted);">Loading messages&hellip;</div>';
+  var msgs = [];
+  try { msgs = await sbLoadSentMessages(specs); } catch(e){ msgs = []; }
+  if(!msgs.length){
+    mountEl.innerHTML = '<div style="font-size:12px;color:var(--muted);">No emails or texts have been sent yet.</div>';
+    return;
+  }
+  var esc = (typeof escapeHtml === 'function') ? escapeHtml : function(s){ return String(s == null ? '' : s); };
+  mountEl.innerHTML = msgs.map(function(m){
+    var icon = m.channel === 'email' ? '📧' : '📱';   // envelope / phone
+    var when = '';
+    try { when = new Date(m.at).toLocaleString(); } catch(e){ when = String(m.at || ''); }
+    var sub = (m.channel === 'email' && m.subject)
+      ? (' &middot; <span style="color:var(--text);">' + esc(m.subject) + '</span>') : '';
+    return '<div style="padding:8px 0;border-bottom:1px solid var(--border);">'
+      + '<div style="font-size:12px;"><span style="margin-right:6px;">' + icon + '</span>'
+      + '<strong>' + esc(_msgEventLabel(m.action)) + '</strong>'
+      + ' <span style="color:var(--muted);">to</span> ' + esc(m.to) + sub + '</div>'
+      + '<div style="font-size:11px;color:var(--muted);margin-top:2px;">' + esc(when)
+      + (m.actor ? (' &middot; by ' + esc(m.actor)) : '')
+      + (m.provider ? (' &middot; via ' + esc(m.provider)) : '')
+      + '</div></div>';
+  }).join('');
+}
+window.renderSentMessagesInto = renderSentMessagesInto;
+
 // Live validation feedback for an SMS mobile input: as the user types, show the
 // normalized E.164 the number will be saved as (green), or a red note if it
 // can't be made valid, and disable the consent checkbox until it is. Shared by
@@ -8088,6 +8185,11 @@ function printWorkOrder(){
   } else if (typeof showToast === 'function') {
     showToast('Work order PDF generator is not available on this page.', { type:'error' });
   }
+  // Generating the Work Order document hands off to the SEND step: prompt who to
+  // email / text the work order to (contractor key people, or the in-house crew).
+  // This call was dropped in the #392 letterhead refactor, which silently killed
+  // the work-order email/text picker; restore it so printing still offers to send.
+  if (typeof _sowPromptWorkOrderEmail === 'function') _sowPromptWorkOrderEmail();
 }
 
 function recalcSowTotal(){

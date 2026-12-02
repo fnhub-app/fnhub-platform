@@ -3306,17 +3306,18 @@ window.generateSowSourceLetter = _buildSowSourceLetterPdf;
 // blank (a key contact may still have one); callers decide who to send to.
 async function _resolveContractorForEmail(contractorId) {
   if (!contractorId) return null;
-  function _shape(email, name, people) {
+  function _shape(email, name, people, phone) {
     return {
       email:  (email || '').trim(),
       name:   name || '',
+      phone:  (phone || '').trim(),
       people: Array.isArray(people) ? people : []
     };
   }
   var cache = window._contractors || [];
   for (var i = 0; i < cache.length; i++) {
     if (cache[i] && cache[i].id === contractorId) {
-      return _shape(cache[i].email, cache[i].name, cache[i].people);
+      return _shape(cache[i].email, cache[i].name, cache[i].people, cache[i].phone);
     }
   }
   if (typeof SUPABASE_URL === 'undefined' || typeof HOUSING_HEADERS === 'undefined') return null;
@@ -3334,7 +3335,7 @@ async function _resolveContractorForEmail(contractorId) {
     var row  = rows && rows[0];
     if (!row) return null;
     var d = row.data || {};
-    return _shape(d.email, row.name || d.name, d.people);
+    return _shape(d.email, row.name || d.name, d.people, d.phone);
   } catch (e) {
     console.warn('[notify] contractor lookup error:', e);
     return null;

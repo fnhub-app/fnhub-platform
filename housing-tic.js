@@ -2659,7 +2659,31 @@
          +     '<button type="button" class="btn btn-primary" data-tic-action="note-save">Add Note</button>'
          +   '</div>'
          + '</div>';
+    // Read-only log of every email/text the app sent for this tenant + their
+    // unit (incl. all its work orders), pulled live from the audit trail.
+    html += '<div class="tic-section tic-section-spaced" id="tic_msgs_sent_section">'
+         +   '<div class="tic-section-h">Messages Sent</div>'
+         +   '<div style="font-size:11px;color:var(--muted);margin:-4px 0 8px;">Emails and texts the app sent for this person and their unit.</div>'
+         +   '<div id="tic_msgs_sent"></div>'
+         + '</div>';
     _ticEl('tic_panel_notes').innerHTML = html;
+    // Populate the Messages Sent log (best-effort; never blocks the notes tab).
+    try {
+      var _mMount = document.getElementById('tic_msgs_sent');
+      if(_mMount && typeof window.renderSentMessagesInto === 'function'){
+        var _mUid  = (_ticState.unit && _ticState.unit.id) || '';
+        var _mRaw  = (_mUid && window._sowCache && window._sowCache[_mUid]) || null;
+        var _mSows = _mRaw && Array.isArray(_mRaw.sows) ? _mRaw.sows : [];
+        var _mPns  = _mSows.map(function(s){ return s && s.project_number; }).filter(Boolean);
+        var _mSpecs = [];
+        if(_mUid) _mSpecs.push({ type:'tenant', id:_mUid });
+        if(_mPns.length) _mSpecs.push({ type:'sow', ids:_mPns });
+        var _mAppId = _ticState.application && _ticState.application.id;
+        if(_mAppId) _mSpecs.push({ type:'application', id:_mAppId });
+        if(_mSpecs.length) window.renderSentMessagesInto(_mMount, _mSpecs);
+        else _mMount.innerHTML = '<div style="font-size:12px;color:var(--muted);">No unit linked yet.</div>';
+      }
+    } catch(e){ /* best-effort */ }
     // "✦ Draft with AI" on the note box — turns a few rough words into a
     // concise, policy-grounded note for this tenant/applicant file.
     if (typeof window.aiAttachNoteButton === 'function') {

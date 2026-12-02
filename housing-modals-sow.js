@@ -393,6 +393,14 @@ function _buildSowModalHTML() {
             '<div class="tic-section-h">Contractor Notes</div>' +
             '<div id="sow_contractor_notes"></div>' +
           '</div>' +
+          // Read-only log of emails/texts the app has sent for THIS request,
+          // pulled live from the audit trail. Hidden until the request is saved
+          // (it needs a project number to key on).
+          '<div class="tic-section" id="sow_msgs_sent_section" style="display:none;">' +
+            '<div class="tic-section-h">Messages Sent</div>' +
+            '<div style="font-size:11px;color:var(--muted);margin:-4px 0 8px;">Emails and texts the app sent for this request (work orders, tenant copies, cancellations).</div>' +
+            '<div id="sow_msgs_sent"></div>' +
+          '</div>' +
           // Terms & Conditions default to COLLAPSED — the section is long
           // boilerplate that users rarely need to read in full once they've
           // seen it once. The accordion uses the shared .collapsible-card
@@ -948,6 +956,7 @@ function openSowModal(unitId, projectNumber) {
     resetSow();
   }
   _sowRenderContractorNotes(saved);
+  _sowRenderSentMessages(saved);
   if(label) { var addr=document.getElementById('sow_address'); if(addr) addr.value=label; }
   // Populate fund source dropdown for this unit's funder type
   var savedFs = saved ? (saved.fundSource || '') : '';
@@ -1096,6 +1105,20 @@ function _sowRenderContractorNotes(saved){
   sec.style.display = '';
 }
 window._sowRenderContractorNotes = _sowRenderContractorNotes;
+
+// Read-only "Messages Sent" log for THIS request — pulled live from the audit
+// trail (keyed entity_type 'sow' + project number). Hidden until the request is
+// saved (an unsaved draft has no project number to key on).
+function _sowRenderSentMessages(saved){
+  var sec   = document.getElementById('sow_msgs_sent_section');
+  var mount = document.getElementById('sow_msgs_sent');
+  if(!sec || !mount) return;
+  var pn = saved && saved.project_number;
+  if(!pn || typeof window.renderSentMessagesInto !== 'function'){ sec.style.display = 'none'; return; }
+  sec.style.display = '';
+  window.renderSentMessagesInto(mount, [{ type:'sow', id: pn }]);
+}
+window._sowRenderSentMessages = _sowRenderSentMessages;
 
 // ── Request Source + source letters ───────────────────────────────────────
 // The Overview "Request Source" dropdown (Tenant / Emergency / Housing /
@@ -1616,40 +1639,63 @@ async function _sowPromptWorkOrderEmail(){
           _sowMarkWorkStarted(unit && unit.id, sow, sow.assignedToName || 'the assigned employee');
         }
       }
-    } else if(sow.contractorId){
+    } else if(sow.contractorId || sow.assignedTeam === 'contractor'){
       if(typeof notifyWorkOrderToContractor !== 'function' || typeof _resolveContractorForEmail !== 'function') return;
-      var ct = await _resolveContractorForEmail(sow.contractorId);
-      if(!ct){ if(typeof showToast === 'function') showToast('Contractor record not found.', {type:'error'}); return; }
-      // Per-contact send options: for the company and each Key Contact, offer an
-      // EMAIL box (if a valid email) and a TEXT box (if SMS is on and the contact
-      // has a valid mobile), so staff can reach each person by email, text, or
-      // both. Texts link contractors to the portal (they sign in by phone).
+      var ct = sow.contractorId ? await _resolveContractorForEmail(sow.contractorId) : null;
+      // Fallback: a request assigned by NAME only (e.g. a job awarded via RFQ) may
+      // carry no contractorId — match the assigned name against the registry so
+      // the key-people picker still opens.
+      if(!ct){
+        var _wantNm = String(sow.assignedToName || sow.contractorName || '').trim().toLowerCase();
+        var _hit = (window._contractors || []).filter(function(c){ return c && _wantNm && String(c.name || '').trim().toLowerCase() === _wantNm; })[0];
+        if(_hit) ct = { email:(_hit.email||'').trim(), name:_hit.name||'', phone:(_hit.phone||'').trim(), people: Array.isArray(_hit.people) ? _hit.people : [] };
+      }
+      if(!ct){ if(typeof showToast === 'function') showToast('Could not find this contractor to send the work order. Open the request and re-select the contractor under "Assigned To" on the Overview tab.', {type:'error'}); return; }
+
       var _validEmail = function(e){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e||'').trim()); };
       var _toE = function(p){ var n = (typeof window._toE164 === 'function') ? window._toE164(p) : String(p||'').trim(); return /^\+[1-9]\d{7,14}$/.test(n) ? n : ''; };
-      // SMS is available when the module + event are on AND some number exists.
+      // SMS is available when the module + event are on (a number is still needed per contact).
       var _smsOn = !!(typeof window._contractorWorkOrderSmsNumber === 'function' && window._contractorWorkOrderSmsNumber(ct));
-      var boxes = [], emailById = {}, smsById = {}, seenE = {}, seenS = {}, _noContact = [];
-      var _addContact = function(idBase, name, email, phone, defEmail){
-        var hit = false;
-        var e = String(email||'').trim();
-        if(_validEmail(e) && !seenE[e.toLowerCase()]){ seenE[e.toLowerCase()] = true; hit = true; emailById['e_'+idBase] = e;
-          boxes.push({ id:'e_'+idBase, label:'&#9993;&#65039; ' + _esc(name) + ' &middot; <span style="color:var(--muted);">' + _esc(e) + '</span>', defaultChecked: !!defEmail }); }
-        if(_smsOn){ var n = _toE(phone); if(n && !seenS[n]){ seenS[n] = true; hit = true; smsById['s_'+idBase] = n;
-          boxes.push({ id:'s_'+idBase, label:'&#128241; Text ' + _esc(name) + ' &middot; <span style="color:var(--muted);">' + _esc(n) + '</span>', defaultChecked:false }); } }
-        return hit;
-      };
-      _addContact('company', (ct.name || 'Company') + ' (company)', ct.email, ct.phone, true);
+
+      // Recipient roster = the company + EVERY key person. Each reachable channel
+      // becomes a checkbox; every person is ALSO listed in the message so staff
+      // see the whole team and exactly who still needs an email/mobile added.
+      // The COMPANY row is email-only — the business number is usually a landline,
+      // so texts only ever go to a KEY PERSON's mobile (noText flags that).
+      var _recips = [{ name:(ct.name || 'Company') + ' (company)', email:ct.email, phone:ct.phone, idBase:'company', defEmail:true, noText:true }];
       (ct.people || []).forEach(function(p, i){
-        var nm = (p && p.name) ? (p.name + ' (key contact)') : 'Key contact';
-        if(!_addContact('kc'+i, nm, p && p.email, p && p.phone, false) && p && p.name) _noContact.push(p.name);
+        _recips.push({ name:((p && p.name) ? p.name : 'Key contact') + ' (key contact)', email:p && p.email, phone:p && p.phone, idBase:'kc'+i, defEmail:false });
       });
-      if(!boxes.length){ if(typeof showToast === 'function') showToast('No contractor email or mobile on file.', {type:'error'}); return; }
-      var _woMsg = 'Select how to send this work order (PDF attached to email; text links to the portal):';
-      if(_noContact.length){ _woMsg += ' (' + (_smsOn ? 'No email or mobile on file for ' : 'No email on file for ') + _noContact.join(', ') + ' — add one in the contractor card to reach them.)'; }
-      // When texting is unavailable for this message, say so explicitly — staff
-      // were left guessing why only email boxes showed (support ticket). The
-      // channel is off when the SMS module OR this event's text channel is off.
-      if(!_smsOn){ _woMsg += ' Texting is turned off for work orders — an ED/admin can enable it in Settings → Modules (Text-message notifications) and Settings → Notifications (Work order to contractor).'; }
+      var boxes = [], emailById = {}, smsById = {}, seenE = {}, seenS = {}, rosterLines = [];
+      _recips.forEach(function(rc){
+        var e = String(rc.email || '').trim();
+        var n = rc.noText ? '' : _toE(rc.phone);   // business line is never a text target
+        var parts = [];
+        if(_validEmail(e) && !seenE[e.toLowerCase()]){ seenE[e.toLowerCase()] = true; emailById['e_'+rc.idBase] = e;
+          boxes.push({ id:'e_'+rc.idBase, label:'&#9993;&#65039; ' + _esc(rc.name) + ' &middot; <span style="color:var(--muted);">' + _esc(e) + '</span>', defaultChecked: !!rc.defEmail });
+          parts.push('&#9993;&#65039; email'); }
+        else if(_validEmail(e)){ parts.push('&#9993;&#65039; email (same as above)'); }
+        if(n && _smsOn && !seenS[n]){ seenS[n] = true; smsById['s_'+rc.idBase] = n;
+          boxes.push({ id:'s_'+rc.idBase, label:'&#128241; Text ' + _esc(rc.name) + ' &middot; <span style="color:var(--muted);">' + _esc(n) + '</span>', defaultChecked:false });
+          parts.push('&#128241; text'); }
+        else if(n && !_smsOn){ parts.push('&#128241; mobile on file (texting off)'); }
+        rosterLines.push('&bull; ' + _esc(rc.name) + ' &mdash; ' + (parts.length ? parts.join(' + ') : '<span style="color:var(--danger);">&#9888; no email or mobile on file</span>'));
+      });
+      var _rosterHtml = '<div style="font-size:12px;color:var(--muted);margin:6px 0 2px;">Team on file for this contractor:</div>'
+                      + '<div style="font-size:12px;color:var(--text);line-height:1.7;">' + rosterLines.join('<br>') + '</div>';
+
+      if(!boxes.length){
+        // Nobody is reachable yet — still SHOW the key people so staff know who to
+        // add contact info for, instead of a silent toast that looked like nothing happened.
+        if(typeof showConfirm === 'function'){
+          await showConfirm({ title:'No way to send this work order yet',
+            message:'None of this contractor’s contacts has a valid email' + (_smsOn ? ' or mobile' : '') + ' on file, so there is no one to send to. Add an email' + (_smsOn ? '/mobile' : '') + ' on the contractor card, then open the Work Order again.<br><br>' + _rosterHtml,
+            confirmText:'OK' });
+        } else if(typeof showToast === 'function'){ showToast('No contractor email or mobile on file — add one on the contractor card.', {type:'error'}); }
+        return;
+      }
+      var _woMsg = 'Choose who receives this work order (a PDF is attached to each email; a text links to the Contractor Portal):<br><br>' + _rosterHtml;
+      if(!_smsOn){ _woMsg += '<div style="font-size:11px;color:var(--muted);margin-top:10px;">Texting is turned off for work orders. An ED/admin can enable it in Settings &rarr; Modules (Text-message notifications) and Settings &rarr; Notifications (Work order to contractor).</div>'; }
       var r2 = await showConfirm({
         title:'Send Work Order?',
         message:_woMsg,
