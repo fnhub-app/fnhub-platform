@@ -2249,11 +2249,16 @@ function sowApproveInline() {
     // tenant PDF copy" prompt. saveSOW derives approval_status from the hm/ed
     // name+date fields set above.
     if (typeof saveSOW === 'function') saveSOW();
-    // Now approved — prompt the next step (issue work order / start RFQ), once.
-    var _wasApproved = _prevSt === 'hm_approved' || _prevSt === 'ed_approved' || _prevSt === 'completed';
+    // Now approved — offer the next step. Fetch the just-saved record so the
+    // shared helper sees the final approval_status + assignment: RFQ requests
+    // prompt on first approval; work-order requests open the notification screen
+    // only on reaching a final-approved state and only when assigned.
     var js = window._sowJustSaved;
-    if (!_wasApproved && js && js.unitId && js.projectNumber && typeof _sowPromptIssue === 'function') {
-      _sowPromptIssue(js.unitId, js.projectNumber, js.amount);
+    if (js && js.unitId && js.projectNumber && typeof getSowByProjectNumber === 'function') {
+      var _savedSow = getSowByProjectNumber(js.unitId, js.projectNumber);
+      if (_savedSow && typeof _sowAfterApprovalPrompt === 'function') {
+        _sowAfterApprovalPrompt(js.unitId, js.projectNumber, _savedSow, _prevSt);
+      }
     }
   });
 }
@@ -2367,14 +2372,11 @@ function _wlApproveSow(uid, pn){
     if(typeof showToast === 'function') showToast('✓ ' + pn + ' approved', {type:'info'});
     if(typeof renderWorklist === 'function') renderWorklist();
     if(typeof udpRenderSowTable === 'function' && document.getElementById('udp_sow_table_wrap')) udpRenderSowTable(uid);
-    // Now approved — prompt the next step (issue work order / start RFQ). Only
-    // on the FIRST approval transition, so an over-threshold request that goes
-    // HM -> ED doesn't prompt twice.
-    var _wasApproved = prevStatus === 'hm_approved' || prevStatus === 'ed_approved' || prevStatus === 'completed';
-    if(!_wasApproved && typeof _sowPromptIssue === 'function'){
-      var _amt = parseFloat(sow.amount) || parseFloat(String(sow.totalCost||'').replace(/[^0-9.]/g,'')) || 0;
-      _sowPromptIssue(uid, pn, _amt);
-    }
+    // Now approved — offer the next step. RFQ requests prompt on first approval;
+    // work-order requests prompt the notification screen only once they REACH a
+    // final-approved state (so an ED's final sign-off triggers it) and only when
+    // a contractor or in-house crew is assigned. See _sowAfterApprovalPrompt.
+    _sowAfterApprovalPrompt(uid, pn, sow, prevStatus);
   });
 }
 window._wlApproveSow = _wlApproveSow;
@@ -2977,6 +2979,36 @@ function _sowPromptIssue(unitId, projectNumber, amount) {
   });
 }
 window._sowPromptIssue = _sowPromptIssue;
+
+// After an approval, decide whether to offer the next step. Two cases:
+//  - RFQ path (at/over the RFQ threshold, rfq module on): offer the RFQ hand-off
+//    on the FIRST approval transition, as before.
+//  - Work-order path (everything else): offer the work-order notification screen
+//    (email/text picker) ONLY when this approval REACHES a final-approved state
+//    AND the request is assigned to a contractor or in-house crew (someone to
+//    notify). Firing on "reaches final" — not just the first approval — means an
+//    ED's final sign-off on an over-threshold request triggers it too; before,
+//    the first-approval-only guard suppressed it and the user just landed back on
+//    the worklist/home with no work-order screen.
+function _sowAfterApprovalPrompt(uid, pn, sow, prevStatus){
+  if(!sow || typeof _sowPromptIssue !== 'function') return;
+  var amt   = parseFloat(sow.amount) || parseFloat(String(sow.totalCost||'').replace(/[^0-9.]/g,'')) || 0;
+  var over  = (typeof _sowMeetsRfqThreshold === 'function') && _sowMeetsRfqThreshold({ amount: amt });
+  var rfqOn = (typeof moduleOn !== 'function') || moduleOn('rfq');
+  var now   = sow.approval_status || '';
+  var prev  = prevStatus || '';
+  if(over && rfqOn){
+    var wasApproved = prev === 'hm_approved' || prev === 'ed_approved' || prev === 'completed';
+    if(!wasApproved) _sowPromptIssue(uid, pn, amt);   // _sowPromptIssue picks the RFQ wording
+    return;
+  }
+  var needsEd  = (typeof sowRequiresEdApproval === 'function') && sowRequiresEdApproval({ amount: amt });
+  var isFinal  = now === 'ed_approved' || (now === 'hm_approved' && !needsEd);
+  var wasFinal = prev === 'ed_approved' || prev === 'completed' || (prev === 'hm_approved' && !needsEd);
+  var assigned = !!sow.contractorId || (sow.assignedTeam === 'in_house' && !!sow.assignedTo);
+  if(isFinal && !wasFinal && assigned) _sowPromptIssue(uid, pn, amt);
+}
+window._sowAfterApprovalPrompt = _sowAfterApprovalPrompt;
 
 // Perform the chosen next step: start the RFQ (hand off to rfq.html) or issue
 // (print) the work order for this request.
