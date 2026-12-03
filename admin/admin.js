@@ -3569,7 +3569,6 @@
   // The agreement, marker-formatted. Placeholders: {{NATION}} {{ADDRESS}} {{DATE}}.
   // Markers:  >disclaimer  #title  %subtitle  ##section  ###clause  -bullet  (blank)=gap
   var AGREEMENT_TPL = [
-    '>TEMPLATE - This agreement was prepared as a working draft and is not legal advice. Have it reviewed by a lawyer (ideally one experienced with First Nations clients) before first use. The Provider party details are filled in from Platform Admin > Resellers > Owner.',
     '#SOFTWARE SUBSCRIPTION AGREEMENT',
     '%Nation Pathways - Housing Management Platform',
     'This Software Subscription Agreement (the "Agreement") is made as of the date of last signature below (the "Effective Date") between:',
@@ -3758,7 +3757,6 @@
   var CONSULTING_SLA_TPL = [
     '#CONSULTING SERVICES AGREEMENT',
     '%Nation Pathways - Professional Services',
-    '>TEMPLATE - This agreement was prepared as a working draft and is not legal advice. Have it reviewed by a lawyer (ideally one experienced with First Nations clients) before first use. The Consultant party details are filled in from Platform Admin > Resellers > Owner.',
     'This Consulting Services Agreement (the "Agreement") is made as of the date of last signature below (the "Effective Date") between:',
     '{{PROVIDER_PARTY}} (the "Consultant"), and',
     '{{NATION}}, a First Nation with administrative offices at {{ADDRESS}} (the "Nation").',
