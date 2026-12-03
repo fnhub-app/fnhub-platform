@@ -3829,7 +3829,8 @@
     '|Travel expenses (other)|At cost - NJC Travel Directive, no markup',
     '|Fixed-price engagements|By written quote per Work Request',
     '###Contacts',
-    'Nation\'s primary contact for Work Requests and notices: name ____________________ email ____________________',
+    'Nation\'s primary contact for Work Requests and notices:',
+    'Name: ____________________________   Email: ____________________________',
     'Consultant contact for notices: {{PROVIDER_NOTICE}}',
     '##Schedule B - Service Levels',
     '-Acknowledgement of a Work Request: within two (2) business days.',
@@ -4036,6 +4037,9 @@
       if (mc) { para(runIn(mc[2]), { indent: 11, gutter: mc[1], keep: true }); return; }
       var mdp = /^("[^"]+")(\s+(?:means|has|includes)\b.*)$/.exec(line); // definition paragraph: bold the term
       if (mdp) { para([{ t: mdp[1], b: true }, { t: mdp[2] }], {}); return; }
+      // Fill-in lines (a run of underscores) are left-aligned, never justified
+      // -- justifying stretches the words around the blanks into ragged gaps.
+      if (/_{4,}/.test(line)) { para([{ t: line }], { justify: false }); return; }
       para([{ t: line }], {});
     });
 
