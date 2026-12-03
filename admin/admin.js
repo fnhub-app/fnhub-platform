@@ -4195,8 +4195,9 @@
       logo: logo, footerLeft: 'Consulting Services Agreement - ' + nationName + ' - Confidential',
       breakBefore: function(h){ return h.indexOf('Schedule ') === 0 || h.indexOf('10. Execution') === 0; },
       sigs: {
-        nation:   { label: 'For the Nation', party: nationName, titleCaption: 'Title / Position', extra: ['Band Council Resolution No. (if applicable): ____________________'] },
-        provider: { label: 'For the Consultant', party: prov, titleCaption: 'Title / Position' }
+        nation:   { label: 'For the Nation', party: nationName, titleCaption: 'Title / Position' },
+        provider: { label: 'For the Consultant', party: prov, titleCaption: 'Title / Position',
+                    name: o.signatory_name || o.legal_name || '', title: o.signatory_title || '' }
       }
     });
   }
