@@ -4019,9 +4019,17 @@
         var cells = line.slice(1).split('|'), lab = cells[0] || '', val = cells[1] || '';
         var bold = lab.charAt(0) === '*'; lab = lab.replace(/^\*/, ''); val = val.replace(/^\*/, '');
         font(bold ? 'bold' : 'normal', 9.5, bold ? INK : BODY);
-        var ll = doc.splitTextToSize(lab, cW - 45), rh = ll.length * LH + 2.2; ensure(rh);
+        // Give the value its own right-hand column sized to its content (capped
+        // at 60% of the row), wrap BOTH sides, and height the row by the taller
+        // column -- a long value (e.g. the mileage/meal-per-diem rates) now
+        // wraps instead of overrunning the label on the left.
+        var gap = 8;
+        var valW = Math.min(Math.max(doc.getTextWidth(val) + 2, 30), cW * 0.6);
+        var labW = cW - valW - gap;
+        var ll = doc.splitTextToSize(lab, labW), vl = doc.splitTextToSize(val, valW);
+        var rh = Math.max(ll.length, vl.length) * LH + 2.2; ensure(rh);
         if (bold && /amount/i.test(val)) { doc.setFillColor(245, 245, 240); doc.rect(mL, y, cW, rh, 'F'); }
-        doc.text(ll, mL + 2, y + 3.6); doc.text(val, W - mR - 2, y + 3.6, { align: 'right' });
+        doc.text(ll, mL + 2, y + 3.6); doc.text(vl, W - mR - 2, y + 3.6, { align: 'right' });
         y += rh; doc.setDrawColor(228); doc.setLineWidth(0.2); doc.line(mL, y, W - mR, y); return;
       }
       var mc = /^(\d+(?:\.\d+)+)\s+(.*)$/.exec(line);       // numbered clause with run-in title
