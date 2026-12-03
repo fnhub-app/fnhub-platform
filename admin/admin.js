@@ -3782,7 +3782,7 @@
     '-3.3 Scheduling. The parties will agree target dates for each engagement in the Work Request. The Consultant will tell the Nation promptly if a target date is at risk.',
     '-3.4 Progress. For an engagement longer than one month, the Consultant will give the Nation a brief written progress update at least monthly.',
     '##4. Fees, travel and invoicing',
-    '-4.1 Rates. Services are billed at the rates in Schedule A. Hourly work is billed in fifteen (15) minute increments.',
+    '-4.1 Rates. Services are billed at the rates in Schedule A. Hourly work is billed in ten (10) minute increments.',
     '-4.2 Travel. Where the Nation requests on-site or travel work, travel time is billed at the Schedule A travel rate (to a maximum of eight (8) hours of travel time per travel day), and travel expenses (transportation, accommodation, meals and incidentals) are billed at the rates in the National Joint Council (NJC) Travel Directive in effect at the time of travel, at cost, with no markup.',
     '-4.3 Fixed price. Where a Work Request is quoted as a fixed price, that price applies in place of hourly rates for the described scope; a change to scope is handled as a new estimate.',
     '-4.4 Invoicing. The Consultant invoices monthly in arrears for work performed, itemized by Work Request. Invoices are payable within thirty (30) days.',
