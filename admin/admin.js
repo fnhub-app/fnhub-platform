@@ -3831,12 +3831,7 @@
     '###Contacts',
     'Nation\'s primary contact for Work Requests and notices:',
     'Name: ____________________________   Email: ____________________________',
-    'Consultant contact for notices: {{PROVIDER_NOTICE}}',
-    '##Schedule B - Service Levels',
-    '-Acknowledgement of a Work Request: within two (2) business days.',
-    '-A written estimate (hours or fixed price) before chargeable work begins; no overrun of an approved estimate without the Nation\'s written approval.',
-    '-A brief written progress update at least monthly for an engagement longer than one month.',
-    '-Monthly invoicing in arrears, itemized by Work Request, payable within thirty (30) days.'
+    'Consultant contact for notices: {{PROVIDER_NOTICE}}'
   ].join('\n');
 
   function _fmtDateLong(){
