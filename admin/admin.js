@@ -3962,7 +3962,7 @@
       font('normal', 9.5, INK); if (s.name) doc.text(String(s.name), mL, y + 4);
       if (s.title) doc.text(doc.splitTextToSize(String(s.title), colW)[0], colX, y + 4);
       doc.line(mL, y + 5.5, mL + sigW, y + 5.5); doc.line(colX, y + 5.5, colX + colW, y + 5.5);
-      font('normal', 7, MUTED); doc.text('Name', mL, y + 9); doc.text('Title', colX, y + 9);
+      font('normal', 7, MUTED); doc.text('Name', mL, y + 9); doc.text(String(s.titleCaption || 'Title'), colX, y + 9);
       y += 13;
       (s.extra || []).forEach(function(line){ ensure(9); font('normal', 9, BODY); doc.text(String(line), mL, y + 4); y += 7; });
       y += 4;
@@ -4195,9 +4195,8 @@
       logo: logo, footerLeft: 'Consulting Services Agreement - ' + nationName + ' - Confidential',
       breakBefore: function(h){ return h.indexOf('Schedule ') === 0 || h.indexOf('10. Execution') === 0; },
       sigs: {
-        nation:   { label: 'For the Nation', party: nationName, extra: ['Band Council Resolution No. (if applicable): ____________________'] },
-        provider: { label: 'For the Consultant', party: prov, name: o.signatory_name || o.legal_name || '',
-                    title: (o.signatory_title || '') + (o.operating_as && o.signatory_title ? ', ' + o.operating_as : '') }
+        nation:   { label: 'For the Nation', party: nationName, titleCaption: 'Title / Position', extra: ['Band Council Resolution No. (if applicable): ____________________'] },
+        provider: { label: 'For the Consultant', party: prov, titleCaption: 'Title / Position' }
       }
     });
   }
