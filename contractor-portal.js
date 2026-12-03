@@ -612,30 +612,27 @@
                + '<div>' + esc(it.description || '') + '</div></div>';
         }).join('')
       : '<div class="cp-empty">No scope items listed.</div>');
-    // Staff-written Maintenance Request notes, shown as a message from the
-    // housing office (access requirements, tenant considerations, instructions).
-    var officeNotesHtml = d.notes
-      ? '<h3 class="cp-h3">Notes from the housing office</h3><div class="cp-office-note">' + esc(d.notes) + '</div>'
-      : '';
     var hs = Array.isArray(d.hsFlags) ? d.hsFlags : [];
     var hsHtml = hs.length
       ? '<h3 class="cp-h3">Health &amp; safety</h3><div class="cp-hs-row">'
         + hs.map(function (f) { return '<span class="cp-hs">&#9888; ' + esc(f) + '</span>'; }).join('')
         + '</div>'
       : '';
+    // One conversation thread, styled like the staff app's notes thread: the
+    // housing office's note(s) and the contractor's replies in time order.
+    // Office messages are the staff MR Notes (d.notes); the contractor's own are
+    // contractorNotes. Rendered with the shared notesThreadHtml (shared.js) so it
+    // matches the staff chat box exactly.
+    var officeName = ((window.NATION_CONFIG && (window.NATION_CONFIG.short || window.NATION_CONFIG.display_name)) || 'Housing') + ' office';
     var cnotes = Array.isArray(d.contractorNotes) ? d.contractorNotes : [];
-    // Shared chat-style thread (newest at the bottom) — these are the notes the
-    // contractor posted, so they're attributed "You". Falls back to the old list
-    // if shared.js's renderer isn't available for any reason.
-    var notesReadHtml = cnotes.length
-      ? '<h3 class="cp-h3">Your notes</h3>' + (typeof window.notesThreadHtml === 'function'
-          ? window.notesThreadHtml(cnotes.map(function (n) { return { author: 'You', text: (n && n.text) || '', at: (n && n.at) || '' }; }), { order: 'asc' })
-          : cnotes.slice().reverse().map(function (n) {
-              var when = n && n.at ? String(n.at).slice(0, 10) : '';
-              return '<div class="cp-your-note">' + esc((n && n.text) || '')
-                   + (when ? '<div class="cp-your-note-at">' + esc(when) + '</div>' : '') + '</div>';
-            }).join(''))
-      : '';
+    var _thread = [];
+    if (d.notes) _thread.push({ author: officeName, text: d.notes, at: '' });
+    cnotes.forEach(function (n) { _thread.push({ author: 'You', text: (n && n.text) || '', at: (n && n.at) || '' }); });
+    var messagesHtml = '<h3 class="cp-h3">Messages</h3>' + (typeof window.notesThreadHtml === 'function'
+      ? window.notesThreadHtml(_thread, { order: 'asc', emptyText: 'No messages yet. Add a note below to start the conversation.' })
+      : (_thread.length
+          ? _thread.map(function (n) { return '<div class="cp-your-note"><strong>' + esc(n.author) + '</strong><br>' + esc((n && n.text) || '') + '</div>'; }).join('')
+          : '<div class="cp-empty">No messages yet.</div>'));
     var docs = Array.isArray(d.documents) ? d.documents : [];
     var docsHtml = '<h3 class="cp-h3">Documents</h3>' + (docs.length
       ? docs.map(function (f) {
@@ -662,7 +659,6 @@
       + field('Housing contact', d.contactName)
       + field('Contact phone', d.contactPhone)
       + scopeHtml
-      + officeNotesHtml
       + docsHtml
       + '<div class="cp-msg" id="cp_detail_msg"></div>'
       + '<h3 class="cp-h3">Progress</h3>'
@@ -682,12 +678,12 @@
                 + '<div class="cp-upload-row"><button type="button" class="cp-upbtn" data-cp-complete="1">&#9989; Mark work complete</button></div>'
                 + '<div class="cp-note">When the work is done, mark it complete to send it to the housing office for their final sign-off &mdash; they approve it to close the job.</div>'
                 + '<div class="cp-msg" id="cp_complete_msg"></div>'))
-      + notesReadHtml
+      + messagesHtml
       + '<div id="cp_sub_status"></div>'
       + (isClosed ? '<div class="cp-note">✓ This job is marked complete. You can still send your <strong>final invoice</strong>, photos, or a note below.</div>' : '')
       + '<h3 class="cp-h3">Submit to the housing office</h3>'
       + '<div class="cp-upload-row">'
-      +   '<button type="button" class="cp-upbtn" data-cp-upload="photo">&#128247; Add photos</button>'
+      +   '<button type="button" class="cp-upbtn" data-cp-upload="photo">&#128206; Add photos / PDFs</button>'
       + '</div>'
       // Invoices are visible only to the account owner + teammates the owner has
       // granted (set on the staff Contractor card + the owner's portal toggles).
@@ -707,7 +703,7 @@
       // WSIB / liability insurance are handled at the account level now (the
       // compliance card on the home screen, shown only when missing/expired) --
       // not per work order.
-      + '<input type="file" id="cp_up_photo" accept="image/*" multiple class="hidden"/>'
+      + '<input type="file" id="cp_up_photo" accept="image/*,application/pdf" multiple class="hidden"/>'
       + '<input type="file" id="cp_up_invoice" accept="image/*,application/pdf" class="hidden"/>'
       + '<div class="cp-msg" id="cp_up_msg"></div>';
     hide('cp_app'); show('cp_detail');

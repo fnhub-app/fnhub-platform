@@ -2754,7 +2754,21 @@ function _updateCicSaveButtonState() {
   var allReviewed = visited >= _CIC_TAB_TOTAL;
   btn.dataset.mode = allReviewed ? 'submit' : 'draft';
   btn.textContent  = allReviewed ? '📤 Submit Contractor' : '💾 Save Draft';
-  if (prog) prog.textContent = allReviewed ? 'All sections reviewed' : (visited + ' of ' + _CIC_TAB_TOTAL + ' sections reviewed');
+  // Progress bar toward the approval stage: reviewing every section flips the
+  // Save button to "Submit Contractor", which moves it out of draft into
+  // pending_review where HM/ED can approve it.
+  if (prog) {
+    var _done = Math.min(visited, _CIC_TAB_TOTAL);
+    var _pct  = Math.round((_done / _CIC_TAB_TOTAL) * 100);
+    var _label = allReviewed
+      ? 'All sections reviewed — ready to submit for approval'
+      : (_done + ' of ' + _CIC_TAB_TOTAL + ' sections reviewed — review all to submit for approval');
+    prog.innerHTML =
+      '<div style="font-size:11px;color:var(--muted);margin-bottom:4px;">' + _label + '</div>'
+      + '<div style="height:6px;width:200px;max-width:100%;border-radius:999px;background:var(--border);overflow:hidden;">'
+      +   '<div style="height:100%;width:' + _pct + '%;background:' + (allReviewed ? 'var(--success,var(--accent))' : 'var(--accent)') + ';border-radius:999px;transition:width .25s ease;"></div>'
+      + '</div>';
+  }
 }
 
 // prefix lets the same renderer feed two surfaces: the legacy side panel
@@ -3425,17 +3439,16 @@ function _ctPortalPreviewOpen(i){
     +   '<button type="button" disabled style="' + _dis + '">📝 Add note</button>'
     + '</div>'
     + '<div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5;">In the portal the contractor adds progress photos, submits invoices (which land on this job\'s Payments tab as a draw), and posts notes here. Disabled in this staff preview.</div>';
-  // Staff MR notes shown to the contractor as a message from the housing office.
-  var officeNotesHtml = d.notes
-    ? '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:14px 0 8px;">Notes from the housing office</div>'
-      + '<div style="border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;padding:10px 12px;background:var(--bg);color:var(--text);font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">' + esc(d.notes) + '</div>'
-    : '';
-  var cnotes = Array.isArray(d.contractorNotes) ? d.contractorNotes : [];
-  var notesReadHtml = cnotes.length
-    ? '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:18px 0 8px;">Contractor notes</div>'
-      + (typeof window.notesThreadHtml === 'function'
-          ? window.notesThreadHtml(cnotes.map(function(n){ return { author:'Contractor', text:(n && n.text) || '', at:(n && n.at) || '' }; }), { order:'asc' })
-          : '')
+  // One conversation thread (same as the live portal): the housing office's MR
+  // note(s) and the contractor's replies, in time order, via the shared
+  // notesThreadHtml so it matches the staff notes/chat styling.
+  var _ppOffice = ((window.NATION_CONFIG && (window.NATION_CONFIG.short || window.NATION_CONFIG.display_name)) || 'Housing') + ' office';
+  var _ppThread = [];
+  if(d.notes) _ppThread.push({ author:_ppOffice, text:d.notes, at:'' });
+  (Array.isArray(d.contractorNotes) ? d.contractorNotes : []).forEach(function(n){ _ppThread.push({ author:'Contractor', text:(n && n.text) || '', at:(n && n.at) || '' }); });
+  var messagesHtml = _ppThread.length
+    ? '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:18px 0 8px;">Messages</div>'
+      + (typeof window.notesThreadHtml === 'function' ? window.notesThreadHtml(_ppThread, { order:'asc' }) : '')
     : '';
   _ctPortalPreviewShell(
     '<button type="button" onclick="_ctPortalPreviewRenderList()" class="btn btn-ghost btn-sm" style="margin-bottom:12px;">← Back to work orders</button>'
@@ -3452,9 +3465,8 @@ function _ctPortalPreviewOpen(i){
     + field('Housing contact', d.contactName)
     + field('Contact phone', d.contactPhone)
     + scopeHtml
-    + officeNotesHtml
     + docsHtml
-    + notesReadHtml
+    + messagesHtml
     + submitHtml
   );
   // Fill the tenant phone lazily (same source the sync uses), so the preview
