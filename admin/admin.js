@@ -3828,6 +3828,7 @@
     '|Travel - meal per-diem|{{TRAVEL_MEALS}}',
     '|Travel expenses (other)|At cost - NJC Travel Directive, no markup',
     '|Fixed-price engagements|By written quote per Work Request',
+    'All travel expenses - mileage, meal and incidental per-diems, transportation and accommodation - are reimbursed in accordance with the National Joint Council (NJC) Travel Directive rates in effect at the time of travel, at cost with no markup. Travel time is billed at the Schedule A travel rate.',
     '###Contacts',
     'Nation\'s primary contact for Work Requests and notices:',
     'Name: ____________________________   Email: ____________________________',
