@@ -2934,6 +2934,11 @@ function _cwoDetailFromSow(sow, unit){
     targetStart:      sow.startDate || '',
     targetCompletion: sow.endDate || '',
     condition:        sow.condition || '',
+    // Staff-written Maintenance Request notes (the sow_notes field: access
+    // requirements, tenant considerations, messages to the contractor). Shown to
+    // the contractor on the work-order detail as a message from the housing
+    // office. Rides the RLS-scoped projection row like every other field here.
+    notes:            sow.notes || '',
     hsFlags:          _cwoHsFlags(sow),
     contactName:      sow.preparedBy || '',
     contactPhone:     nc.phone || nc.contact_phone || '',
@@ -3039,6 +3044,45 @@ function backfillContractorWorkOrders(opts){
   } catch(e){ console.warn('[portal] backfill threw:', e); return Promise.resolve(0); }
 }
 window.backfillContractorWorkOrders = backfillContractorWorkOrders;
+
+// Staff "Sync to portal" (Contractor card footer): force-push THIS contractor's
+// assigned, non-cancelled Maintenance Requests from the in-memory SOW cache to
+// the contractor_work_orders projection the portal reads. Fixes the case where a
+// just-created MR is visible on the staff side but hasn't reached the portal
+// (its per-save sync missed, or it was added after the once-per-boot backfill).
+// If nothing is found, the toast points at the likely cause: the MR isn't
+// Assigned To this contractor.
+function _ctSyncThisContractorToPortal(){
+  var ct = (window._ctEditIdx != null && window._ctEditIdx > -1)
+    ? (window._contractors || [])[window._ctEditIdx] : null;
+  if(!ct || !ct.id){ if(typeof showToast === 'function') showToast('Save the contractor first.', {type:'info'}); return; }
+  if(typeof moduleOn === 'function' && !moduleOn('contractor_portal')){
+    if(typeof showToast === 'function') showToast('Contractor Portal module is off — enable it in Settings first.', {type:'error'}); return;
+  }
+  var cache = window._sowCache || {};
+  var units = (typeof housingUnits !== 'undefined' && housingUnits) ? housingUnits : [];
+  var byId = {}; units.forEach(function(u){ if(u && u.id) byId[u.id] = u; });
+  var jobs = [];
+  Object.keys(cache).forEach(function(uid){
+    var wrap = cache[uid];
+    var sows = (wrap && Array.isArray(wrap.sows)) ? wrap.sows : (wrap ? [wrap] : []);
+    sows.forEach(function(sow){
+      if(sow && sow.assignedTeam === 'contractor' && String(sow.contractorId) === String(ct.id) && !sow.cancelled){
+        jobs.push(sbSyncContractorWorkOrder(sow.unitId ? sow : Object.assign({}, sow, { unitId: uid }), byId[uid]));
+      }
+    });
+  });
+  if(!jobs.length){
+    if(typeof showToast === 'function') showToast('No work orders are Assigned To ' + (ct.name || 'this contractor') + '. Open the Maintenance Request, set Assigned To -> this contractor, save, then sync again.', {type:'info'});
+    return;
+  }
+  if(typeof showToast === 'function') showToast('Syncing ' + jobs.length + ' work order(s) to the portal...', {type:'info'});
+  Promise.all(jobs).then(function(res){
+    var ok = res.filter(Boolean).length;
+    if(typeof showToast === 'function') showToast('Synced ' + ok + ' of ' + jobs.length + ' work order(s) to the portal for ' + (ct.name || 'the contractor') + '. They can tap Refresh in the portal to see them.', {type:'info'});
+  });
+}
+window._ctSyncThisContractorToPortal = _ctSyncThisContractorToPortal;
 
 // Invite a contractor's key contacts (those with a mobile number) to the
 // portal: write a contractor_invites row per phone. The invite ALONE can't
@@ -3381,6 +3425,11 @@ function _ctPortalPreviewOpen(i){
     +   '<button type="button" disabled style="' + _dis + '">📝 Add note</button>'
     + '</div>'
     + '<div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5;">In the portal the contractor adds progress photos, submits invoices (which land on this job\'s Payments tab as a draw), and posts notes here. Disabled in this staff preview.</div>';
+  // Staff MR notes shown to the contractor as a message from the housing office.
+  var officeNotesHtml = d.notes
+    ? '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:14px 0 8px;">Notes from the housing office</div>'
+      + '<div style="border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;padding:10px 12px;background:var(--bg);color:var(--text);font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word;">' + esc(d.notes) + '</div>'
+    : '';
   var cnotes = Array.isArray(d.contractorNotes) ? d.contractorNotes : [];
   var notesReadHtml = cnotes.length
     ? '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:18px 0 8px;">Contractor notes</div>'
@@ -3403,6 +3452,7 @@ function _ctPortalPreviewOpen(i){
     + field('Housing contact', d.contactName)
     + field('Contact phone', d.contactPhone)
     + scopeHtml
+    + officeNotesHtml
     + docsHtml
     + notesReadHtml
     + submitHtml
@@ -7014,12 +7064,15 @@ function ctRenderPeople(people) {
   try {
     var _invBtn = document.getElementById('ct_portal_invite_btn');
     var _prevBtn = document.getElementById('ct_portal_preview_btn');
-    if(_invBtn || _prevBtn){
+    var _syncBtn = document.getElementById('ct_portal_sync_btn');
+    if(_invBtn || _prevBtn || _syncBtn){
       var _showPortalBtns = _ctCanInvite ? '' : 'none';
       if(_invBtn)  _invBtn.style.display  = _showPortalBtns;
-      // Preview is a read-only staff view of the contractor's portal; same
-      // gate as Invite (saved contractor + module on).
+      // Preview is a read-only staff view of the contractor's portal; Sync
+      // force-pushes their assigned work orders. Same gate as Invite (saved
+      // contractor + module on).
       if(_prevBtn) _prevBtn.style.display = _showPortalBtns;
+      if(_syncBtn) _syncBtn.style.display = _showPortalBtns;
     }
   } catch(e){ /* non-fatal */ }
   if(!window._ctPeople.length) {
@@ -11918,6 +11971,7 @@ function _buildAddContractorModalHTML() {
           '<span class="tic-footer-spacer"></span>',
           '<button type="button" id="ct_portal_invite_btn" onclick="inviteContractorToPortal()" class="btn btn-ghost" style="display:none;" title="Authorize this contractor\'s key contacts to sign in to the Contractor Portal">📱 Invite to portal</button>',
           '<button type="button" id="ct_portal_preview_btn" onclick="_ctPortalPreview()" class="btn btn-ghost" style="display:none;" title="See the Work Orders this contractor sees after signing in to the portal (staff preview, read-only)">👁 Preview portal view</button>',
+          '<button type="button" id="ct_portal_sync_btn" onclick="_ctSyncThisContractorToPortal()" class="btn btn-ghost" style="display:none;" title="Push this contractor\'s assigned Maintenance Requests to the live portal (use if a new one isn\'t showing for them)">⟳ Sync to portal</button>',
           '<button type="button" onclick="closeAddContractorModal()" class="btn btn-ghost">Cancel</button>',
           '<button type="button" id="ct_save_btn" onclick="saveContractorAndFinalize()" class="btn btn-primary" data-mode="draft">💾 Save Draft</button>',
         '</div>',

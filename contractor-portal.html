@@ -81,6 +81,14 @@
     .cp-your-note { border:1px solid var(--line); border-radius:8px; padding:9px 11px; margin-bottom:6px;
                     background:var(--bg); font-size:14px; white-space:pre-wrap; word-break:break-word; }
     .cp-your-note-at { font-size:11px; color:var(--muted); margin-top:3px; }
+    .cp-office-note { border:1px solid var(--line); border-left:3px solid var(--cp-accent); border-radius:8px;
+                      padding:10px 12px; margin-bottom:6px; background:var(--bg); font-size:14px; line-height:1.5;
+                      white-space:pre-wrap; word-break:break-word; color:var(--ink); }
+    .cp-wo-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .cp-refresh { width:auto; margin:0; padding:7px 13px; font-size:13px; font-weight:700; background:transparent;
+                  color:var(--ink); border:1px solid var(--cp-accent); border-radius:8px; cursor:pointer; flex:0 0 auto; }
+    .cp-refresh:hover { background:var(--bg); }
+    .cp-refresh[disabled] { opacity:.6; cursor:default; }
     .cp-subrow { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); }
     .cp-sub-ic { flex:0 0 auto; }
     .cp-sub-name { flex:1 1 auto; min-width:0; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -192,7 +200,10 @@
 
     <!-- Work orders -->
     <div class="cp-card hidden" id="cp_app">
-      <h1>My Work Orders</h1>
+      <div class="cp-wo-head">
+        <h1>My Work Orders</h1>
+        <button id="cp_refresh" type="button" class="cp-refresh" data-cp-refresh="1" title="Reload your work orders">&#8635; Refresh</button>
+      </div>
       <div class="cp-count" id="cp_count"></div>
 
       <!-- Account-level compliance (WSIB / liability insurance). Self-renders

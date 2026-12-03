@@ -281,6 +281,15 @@
     } catch (e) { setMsg('Could not load your work orders: ' + e.message, true); }
   }
 
+  // Manual refresh (header button) — re-fetch the contractor_work_orders
+  // projection so a newly assigned Maintenance Request, an updated note from the
+  // housing office, or a status change shows without signing out and back in.
+  function refreshWorkOrders(btn) {
+    if (btn) { btn.disabled = true; btn.innerHTML = '&#8635; Refreshing&hellip;'; }
+    var restore = function () { if (btn) { btn.disabled = false; btn.innerHTML = '&#8635; Refresh'; } };
+    Promise.resolve().then(loadWorkOrders).then(restore, restore);
+  }
+
   // Account-level compliance card (WSIB / liability insurance). Renders into
   // #cp_compliance ONLY when a certificate is missing or past its expiry date
   // (per the summary contractor-claim returns); hidden entirely when both are
@@ -603,6 +612,11 @@
                + '<div>' + esc(it.description || '') + '</div></div>';
         }).join('')
       : '<div class="cp-empty">No scope items listed.</div>');
+    // Staff-written Maintenance Request notes, shown as a message from the
+    // housing office (access requirements, tenant considerations, instructions).
+    var officeNotesHtml = d.notes
+      ? '<h3 class="cp-h3">Notes from the housing office</h3><div class="cp-office-note">' + esc(d.notes) + '</div>'
+      : '';
     var hs = Array.isArray(d.hsFlags) ? d.hsFlags : [];
     var hsHtml = hs.length
       ? '<h3 class="cp-h3">Health &amp; safety</h3><div class="cp-hs-row">'
@@ -648,6 +662,7 @@
       + field('Housing contact', d.contactName)
       + field('Contact phone', d.contactPhone)
       + scopeHtml
+      + officeNotesHtml
       + docsHtml
       + '<div class="cp-msg" id="cp_detail_msg"></div>'
       + '<h3 class="cp-h3">Progress</h3>'
@@ -950,6 +965,8 @@
     if (appEl) appEl.addEventListener('click', function (e) {
       if (!e.target || !e.target.closest) return;
       if (e.target.closest('[data-cp-addperson]')) { submitAddPerson(); return; }
+      var rfr = e.target.closest('[data-cp-refresh]');
+      if (rfr) { refreshWorkOrders(rfr); return; }
       if (e.target.closest('#cp_signout')) { signOut(); return; }
       var acc = e.target.closest('[data-cp-invaccess]');
       if (acc) { setInvoiceAccess(acc.getAttribute('data-key'), acc.getAttribute('data-allow') === '1'); return; }
