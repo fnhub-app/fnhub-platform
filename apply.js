@@ -544,24 +544,25 @@
     }).join('');
     var html = (thumbs ? '<div class="photos">' + thumbs + '</div>' : '');
     if (_mrq.photos.length < MR_MAX_PHOTOS) {
-      html += '<label class="addphoto" id="mr_addbtn">\uD83D\uDCF7 Add a photo'
-        + (_mrq.photos.length ? ' (' + _mrq.photos.length + ' of ' + MR_MAX_PHOTOS + ' added)' : '')
-        + '<input id="mr_file" type="file" accept="image/*" style="display:none;"/></label>';
+      html += '<div id="mr_drop" style="border:2px dashed var(--hair);border-radius:10px;padding:16px;text-align:center;cursor:pointer;background:var(--bg);transition:border-color .15s;">'
+        + '<div style="font-size:22px;line-height:1;margin-bottom:6px;">📷</div>'
+        + '<div id="mr_addtxt" style="font-size:13px;color:var(--muted);pointer-events:none;">Drag &amp; drop a photo, or <b style="color:var(--ink);">tap to add</b>'
+        + (_mrq.photos.length ? ' (' + _mrq.photos.length + ' of ' + MR_MAX_PHOTOS + ')' : '') + '</div>'
+        + '<input id="mr_file" type="file" accept="image/*" style="display:none;"/></div>';
     }
     wrap.innerHTML = html;
-    var f = document.getElementById('mr_file');
-    if (f) f.addEventListener('change', function (ev) {
-      var file = ev.target.files && ev.target.files[0];
+    function _mrAddPhotoFile(file) {
       if (!file) return;
-      var btn = document.getElementById('mr_addbtn'); if (btn) btn.textContent = 'Adding\u2026';
+      var txt = document.getElementById('mr_addtxt'); if (txt) txt.textContent = 'Adding…';
       _mrCompress(file, function (dataUrl) {
         if (dataUrl && _mrq.photos.length < MR_MAX_PHOTOS) _mrq.photos.push(dataUrl);
         _mrRenderPhotos();
-        // A failed decode (unsupported format, corrupt file) used to be
-        // silent — the member believed the photo attached.
         if (!dataUrl) setMsg('mr_msg', 'That photo could not be read. Try a different photo (JPEG or PNG works best).', 'err');
       });
-    });
+    }
+    var f = document.getElementById('mr_file');
+    if (f) f.addEventListener('change', function (ev) { _mrAddPhotoFile(ev.target.files && ev.target.files[0]); ev.target.value = ''; });
+    _wizDropWire('mr_drop', 'mr_file', function (files) { if (files && files[0]) _mrAddPhotoFile(files[0]); });
     wrap.querySelectorAll('[data-rm]').forEach(function (b) {
       b.addEventListener('click', function () { _mrq.photos.splice(Number(b.getAttribute('data-rm')), 1); _mrRenderPhotos(); });
     });
@@ -1008,7 +1009,11 @@
           + '<label>Document type</label>'
           + '<select id="doc_cat"><option value="id">ID</option><option value="income">Proof of income</option><option value="housing_hist">Housing history</option><option value="medical">Medical</option><option value="other">Other</option></select>'
           + '<label style="margin-top:10px;">Choose a file</label>'
-          + '<input id="doc_file" type="file" accept="image/*,application/pdf" style="padding:9px 10px;"/>'
+          + '<div id="doc_drop" style="margin-top:4px;border:2px dashed var(--hair);border-radius:10px;padding:18px 16px;text-align:center;cursor:pointer;background:var(--bg);transition:border-color .15s,background .15s;">'
+          +   '<div style="font-size:22px;line-height:1;margin-bottom:6px;">📥</div>'
+          +   '<div style="font-size:13px;color:var(--muted);pointer-events:none;">Drag &amp; drop a file here, or <b style="color:var(--ink);">tap to choose</b></div>'
+          + '</div>'
+          + '<input id="doc_file" type="file" accept="image/*,application/pdf" style="display:none;"/>'
           + '<div id="doc_list" style="margin-top:14px;">' + list + '</div>'
           + '<div class="msg" id="doc_msg"></div>';
       }, collect: function () { /* docs persist on upload */ }, wire: function () { _wizWireDocs(); } },
@@ -1088,9 +1093,27 @@
       });
     } catch (e) {}
   }
+  // Drag-and-drop + tap-to-choose dropzone wired to a hidden file input, mirroring
+  // the admin control plane's uploader. Per-element guard so a re-render wires each
+  // fresh dropzone once. On mobile the box is just a tappable "choose a file".
+  function _wizDropWire(dzId, inputId, onFiles) {
+    var dz = document.getElementById(dzId), inp = document.getElementById(inputId);
+    if (!dz || !inp || dz.dataset.dzWired) return;
+    dz.dataset.dzWired = '1';
+    function hot(on) { dz.style.borderColor = on ? 'var(--accent)' : 'var(--hair)'; }
+    dz.addEventListener('click', function () { inp.click(); });
+    ['dragenter', 'dragover'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); hot(true); }); });
+    ['dragleave', 'dragend'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); hot(false); }); });
+    dz.addEventListener('drop', function (e) {
+      e.preventDefault(); e.stopPropagation(); hot(false);
+      var files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length && typeof onFiles === 'function') onFiles(files);
+    });
+  }
   function _wizWireDocs() {
     var f = document.getElementById('doc_file');
     if (f) f.addEventListener('change', function (ev) { var file = ev.target.files && ev.target.files[0]; if (file) _wizAddDoc(file); ev.target.value = ''; });
+    _wizDropWire('doc_drop', 'doc_file', function (files) { if (files && files[0]) _wizAddDoc(files[0]); });
     var list = document.getElementById('doc_list');
     if (list) Array.prototype.forEach.call(list.querySelectorAll('[data-rmdoc]'), function (b) {
       b.addEventListener('click', function () { _wizRemoveDoc(+b.getAttribute('data-rmdoc')); });

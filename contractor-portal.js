@@ -590,6 +590,25 @@
     }).catch(function () { completeMsg('Could not send. Please try again.', true); });
   }
 
+  // Drag-and-drop + click-to-choose dropzone wired to a hidden <input type=file>.
+  // Mirrors the admin control plane's uploader. drop -> onFiles(FileList);
+  // click -> opens the file picker (whose own change handler runs the upload).
+  // Per-element guard so re-renders of the detail wire each fresh dropzone once.
+  function _wireDropzone(dzId, inputId, onFiles) {
+    var dz = el(dzId), inp = el(inputId);
+    if (!dz || !inp || dz.dataset.dzWired) return;
+    dz.dataset.dzWired = '1';
+    function hot(on) { dz.classList.toggle('hot', !!on); }
+    dz.addEventListener('click', function () { inp.click(); });
+    ['dragenter', 'dragover'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); hot(true); }); });
+    ['dragleave', 'dragend'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); hot(false); }); });
+    dz.addEventListener('drop', function (e) {
+      e.preventDefault(); e.stopPropagation(); hot(false);
+      var files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length && typeof onFiles === 'function') onFiles(files);
+    });
+  }
+
   function showWorkOrder(idx) {
     var w = workOrders[idx];
     if (!w) return;
@@ -682,8 +701,9 @@
       + '<div id="cp_sub_status"></div>'
       + (isClosed ? '<div class="cp-note">✓ This job is marked complete. You can still send your <strong>final invoice</strong>, photos, or a note below.</div>' : '')
       + '<h3 class="cp-h3">Submit to the housing office</h3>'
-      + '<div class="cp-upload-row">'
-      +   '<button type="button" class="cp-upbtn" data-cp-upload="photo">&#128206; Add photos / PDFs</button>'
+      + '<div class="cp-dropzone" id="cp_dz_photo">'
+      +   '<div class="cp-dz-ic">&#128228;</div>'
+      +   '<div class="cp-dz-txt">Drag &amp; drop photos or PDFs here, or <b>tap to choose</b></div>'
       + '</div>'
       // Invoices are visible only to the account owner + teammates the owner has
       // granted (set on the staff Contractor card + the owner's portal toggles).
@@ -707,6 +727,7 @@
       + '<input type="file" id="cp_up_invoice" accept="image/*,application/pdf" class="hidden"/>'
       + '<div class="cp-msg" id="cp_up_msg"></div>';
     hide('cp_app'); show('cp_detail');
+    _wireDropzone('cp_dz_photo', 'cp_up_photo', function (files) { uploadFiles('photo', files); });
     loadSubmissionStatus(w);
     try { window.scrollTo(0, 0); } catch (e) { /* non-fatal */ }
   }
