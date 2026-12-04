@@ -1804,6 +1804,14 @@
       +   '<div style="font-size:12px;color:var(--muted);margin-top:10px;">Email Intake: <b id="chk_prog_intake">' + _chkProgress('intake') + '</b> (details on the Email Intake tab) &middot; Contractor Portal &amp; SMS: <b id="chk_prog_portal">' + _chkProgress('portal') + '</b> (details on the SMS &amp; Portal tab)</div>'
       + '</div>';
 
+    // Recurring billing (incl. the Dynamic pricing toggle that prices from the
+    // nation's reported home count) now lives on the Subscription Details tab.
+    var pBilling =
+        '<div class="card"><h3>Recurring billing</h3>'
+      +   '<p class="sub" style="margin:2px 0 8px;">Automated subscription invoicing. On each due date the scheduler generates an invoice from this schedule, advances the next date, and (when Auto-send is on) emails the nation. Generated invoices land in the Invoices tab and count toward Outstanding. Set up the daily scheduler once &mdash; see <code>docs/RECURRING-INVOICING.md</code>.</p>'
+      +   '<div id="cn-billing"><div class="empty">Loading schedule...</div></div>'
+      + '</div>';
+
     var _sub  = (n.subscription && typeof n.subscription === 'object') ? n.subscription : {};
     var _subH = Number(_sub.homes) > 0 ? Number(_sub.homes) : null;
     var _subSummary = _subH != null
@@ -1836,6 +1844,7 @@
       + '</div>';
     var pOverview =
         pSubCard
+      + pBilling
       + '<div class="card"><h3>Access</h3>'
       +   '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'
       +     '<a class="btn sm ghost" href="' + nUrl + '" target="_blank" rel="noopener">Open ' + esc(n.subdomain) + '.fnhub.app &rarr;</a>'
@@ -2045,12 +2054,6 @@
       +   '<div id="cn-time"><div class="empty">Loading time log...</div></div>'
       + '</div>';
 
-    var pBilling =
-        '<div class="card"><h3>Recurring billing</h3>'
-      +   '<p class="sub" style="margin:2px 0 8px;">Automated subscription invoicing. On each due date the scheduler generates an invoice from this schedule, advances the next date, and (when Auto-send is on) emails the nation. Generated invoices land in the Invoices tab and count toward Outstanding. Set up the daily scheduler once &mdash; see <code>docs/RECURRING-INVOICING.md</code>.</p>'
-      +   '<div id="cn-billing"><div class="empty">Loading schedule...</div></div>'
-      + '</div>';
-
     var pInvoices =
         '<div class="card"><h3>Invoices<button class="btn sm ghost" type="button" data-act="inv-export" data-sub="' + esc(n.subdomain) + '" title="Export all invoices to CSV">&#8681; Export CSV</button></h3>'
       +   '<p class="sub" style="margin:2px 0 8px;">Subscription, setup and add-on billing for this nation. Click an invoice number to open its PDF.</p>'
@@ -2149,12 +2152,10 @@
       +       '<button class="fin-subtab active" type="button" data-act="fin-tab" data-fintab="invoices">Invoices</button>'
       +       '<button class="fin-subtab" type="button" data-act="fin-tab" data-fintab="projects">Projects</button>'
       +       '<button class="fin-subtab" type="button" data-act="fin-tab" data-fintab="time">Time &amp; activities</button>'
-      +       '<button class="fin-subtab" type="button" data-act="fin-tab" data-fintab="billing">Recurring billing</button>'
       +     '</div>'
       +     '<div class="fin-subpanel active" data-finpanel="invoices">' + pInvoices + '</div>'
       +     '<div class="fin-subpanel" data-finpanel="projects">' + pProjects + '</div>'
-      +     '<div class="fin-subpanel" data-finpanel="time">' + pTime + '</div>'
-      +     '<div class="fin-subpanel" data-finpanel="billing">' + pBilling + '</div>', true)
+      +     '<div class="fin-subpanel" data-finpanel="time">' + pTime + '</div>', true)
       +   panel('notes', pNotes) + panel('documents', pDocuments)
       + '</div>'
       + '<div class="nic-footer">'
