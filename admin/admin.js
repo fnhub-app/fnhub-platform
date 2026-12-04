@@ -1865,8 +1865,15 @@
       +   '<label>Logo</label>'
       +   '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">'
       +     '<div id="cn-logo-preview" style="width:56px;height:56px;border-radius:10px;border:1px solid var(--hair);background-color:var(--bg);background-position:center;background-size:contain;background-repeat:no-repeat;flex:0 0 auto;"></div>'
-      +     '<div style="flex:1;min-width:180px;"><input id="cn-logo-file" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp"/>'
-      +       '<div class="sub" style="font-size:11px;margin-top:2px;">Square PNG/JPG/SVG. Applied to the nation\'s header, login, favicon and PDFs. Keep it small (a few hundred KB max).</div></div>'
+      +     '<div style="flex:1;min-width:200px;">'
+      +       '<div id="cn-logo-drop" style="border:2px dashed var(--hair);border-radius:10px;padding:16px;text-align:center;cursor:pointer;background:var(--bg);transition:border-color .15s, background .15s;">'
+      +         '<div style="font-size:22px;line-height:1;margin-bottom:6px;pointer-events:none;">&#128247;</div>'
+      +         '<div style="font-size:13px;color:var(--muted);pointer-events:none;">Drag &amp; drop an image here, or <b style="color:var(--ink);">click to choose</b></div>'
+      +         '<input id="cn-logo-file" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" style="display:none;"/>'
+      +         '<div id="cn-logo-name" style="font-size:12px;font-weight:600;color:var(--ok);margin-top:8px;min-height:16px;"></div>'
+      +       '</div>'
+      +       '<div class="sub" style="font-size:11px;margin-top:4px;">Square PNG/JPG/SVG. Applied to the nation\'s header, login, favicon and PDFs. Keep it small (a few hundred KB max).</div>'
+      +     '</div>'
       +     '<button class="btn sm ghost" type="button" data-act="logo-clear">Remove</button>'
       +   '</div>'
       +   '<input id="cn-logo" type="hidden" value="' + esc(n.logo || '') + '"/>'
@@ -4472,15 +4479,27 @@
     var input = document.getElementById('cn-logo-file');
     var hidden = document.getElementById('cn-logo');
     var preview = document.getElementById('cn-logo-preview');
+    var dz = document.getElementById('cn-logo-drop');
+    var nameEl = document.getElementById('cn-logo-name');
     if (!preview) return;
     function paint(){ var v = (hidden && hidden.value) || ''; preview.style.backgroundImage = v ? 'url("' + v.replace(/"/g, '\\"') + '")' : ''; }
     paint();
-    if (input) input.addEventListener('change', function(){
-      var f = input.files && input.files[0]; if (!f) return;
+    function handle(f){
+      if (!f) return;
+      if (nameEl) nameEl.textContent = f.name;
       var reader = new FileReader();
       reader.onload = function(){ if (hidden) hidden.value = String(reader.result || ''); paint(); };
       reader.readAsDataURL(f);
-    });
+    }
+    if (input) input.addEventListener('change', function(){ handle(input.files && input.files[0]); });
+    // Drag-and-drop + click-to-choose, matching the Documents uploader.
+    if (dz){
+      function hot(on){ dz.style.borderColor = on ? 'var(--accent)' : 'var(--hair)'; dz.style.background = on ? 'var(--accent-light)' : 'var(--bg)'; }
+      dz.addEventListener('click', function(){ if (input) input.click(); });
+      ['dragenter','dragover'].forEach(function(ev){ dz.addEventListener(ev, function(e){ e.preventDefault(); e.stopPropagation(); hot(true); }); });
+      ['dragleave','dragend'].forEach(function(ev){ dz.addEventListener(ev, function(e){ e.preventDefault(); e.stopPropagation(); hot(false); }); });
+      dz.addEventListener('drop', function(e){ e.preventDefault(); e.stopPropagation(); hot(false); var files = e.dataTransfer && e.dataTransfer.files; if (files && files.length) handle(files[0]); });
+    }
   }
 
   // Drag-and-drop + click-to-browse for the Documents uploader. Drag events
@@ -6133,7 +6152,7 @@
       case 'bill-run':      window.runNationBilling(el.getAttribute('data-sub') || ''); break;
       case 'bill-dyn-toggle': window._billDynToggle(el.getAttribute('data-sub') || ''); break;
       case 'bill-draft':    window.previewDraftBillingInvoice(el.getAttribute('data-sub') || ''); break;
-      case 'logo-clear':    { var _lh = document.getElementById('cn-logo'); var _lp = document.getElementById('cn-logo-preview'); var _lf = document.getElementById('cn-logo-file'); if (_lh) _lh.value = ''; if (_lp) _lp.style.backgroundImage = ''; if (_lf) _lf.value = ''; break; }
+      case 'logo-clear':    { var _lh = document.getElementById('cn-logo'); var _lp = document.getElementById('cn-logo-preview'); var _lf = document.getElementById('cn-logo-file'); var _ln = document.getElementById('cn-logo-name'); if (_lh) _lh.value = ''; if (_lp) _lp.style.backgroundImage = ''; if (_lf) _lf.value = ''; if (_ln) _ln.textContent = ''; break; }
       case 'inv-interest':  window.invAddInterest(el.getAttribute('data-id') || '', el.getAttribute('data-sub') || ''); break;
       case 'ps-refresh':    window.renderPlatformSupport(); break;
       case 'ps-view':       window.psView(id); break;
