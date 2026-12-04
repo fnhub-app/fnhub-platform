@@ -1804,8 +1804,38 @@
       +   '<div style="font-size:12px;color:var(--muted);margin-top:10px;">Email Intake: <b id="chk_prog_intake">' + _chkProgress('intake') + '</b> (details on the Email Intake tab) &middot; Contractor Portal &amp; SMS: <b id="chk_prog_portal">' + _chkProgress('portal') + '</b> (details on the SMS &amp; Portal tab)</div>'
       + '</div>';
 
+    var _sub  = (n.subscription && typeof n.subscription === 'object') ? n.subscription : {};
+    var _subH = Number(_sub.homes) > 0 ? Number(_sub.homes) : null;
+    var _subSummary = _subH != null
+      ? ('Annual ' + feeFmt(flatSubAnnual(_subH)) + ' &middot; Monthly ' + feeFmt(flatSubMonthly(_subH)) + ' &middot; Setup ' + feeFmt(flatSetup(_subH)))
+      : 'Enter the home count to compute the subscription, monthly and setup amounts.';
+    var _selCad = function(v){ return _sub.cadence === v ? ' selected' : ''; };
+    var _selEm  = function(v){ return _sub.emailMethod === v ? ' selected' : ''; };
+    var pSubCard =
+        '<div class="card"><h3>Subscription terms</h3>'
+      +   '<p class="sub" style="margin:2px 0 10px;font-size:11px;">These auto-fill the generated <b>Software Subscription Agreement</b> (Schedule A). Save them, then generate the PDF on the <b>Agreement</b> tab. The mailing address is on the Agreement tab.</p>'
+      +   '<div style="' + g2 + '">'
+      +     '<div><label>Homes managed</label><input id="cn-sub-homes-fld" type="number" min="0" step="1" value="' + (_subH != null ? _subH : '') + '" placeholder="e.g. 300"/></div>'
+      +     '<div><label>Billing cadence</label><select id="cn-sub-cadence"><option value=""' + (_sub.cadence ? '' : ' selected') + '>&mdash;</option><option value="annual"' + _selCad('annual') + '>Annual</option><option value="monthly"' + _selCad('monthly') + '>Monthly</option></select></div>'
+      +   '</div>'
+      +   '<div style="' + g2 + '">'
+      +     '<div><label>Email delivery method</label><select id="cn-sub-email"><option value=""' + (_sub.emailMethod ? '' : ' selected') + '>&mdash;</option><option value="m365"' + _selEm('m365') + '>Nation\'s own Microsoft 365</option><option value="provider"' + _selEm('provider') + '>Provider-managed (Resend/SendGrid)</option></select></div>'
+      +     '<div><label>Initial term (years)</label><input id="cn-sub-term" type="number" min="1" step="1" value="' + (Number(_sub.termYears) > 0 ? Number(_sub.termYears) : 1) + '"/></div>'
+      +   '</div>'
+      +   '<div style="display:flex;gap:18px;flex-wrap:wrap;margin:8px 0 2px;">'
+      +     '<label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;"><input type="checkbox" id="cn-sub-ai" style="width:auto;"' + (_sub.ai ? ' checked' : '') + '/> AI Staff Assistant add-on</label>'
+      +     '<label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;"><input type="checkbox" id="cn-sub-sms" style="width:auto;"' + (_sub.sms ? ' checked' : '') + '/> Text-message (SMS) add-on</label>'
+      +   '</div>'
+      +   '<div style="' + g2 + '">'
+      +     '<div><label>Primary contact for notices &mdash; name</label><input id="cn-sub-contact-name" value="' + esc(_sub.contactName || '') + '"/></div>'
+      +     '<div><label>Primary contact &mdash; email</label><input id="cn-sub-contact-email" value="' + esc(_sub.contactEmail || '') + '"/></div>'
+      +   '</div>'
+      +   '<p class="sub" style="margin:8px 0 0;font-size:12px;"><b>' + _subSummary + '</b></p>'
+      +   '<div class="msg" id="cn-sub-msg"></div>'
+      +   '<div style="margin-top:10px;"><button class="btn" type="button" data-act="save-subscription" data-id="' + esc(n.id) + '">Save subscription details</button></div>'
+      + '</div>';
     var pOverview =
-        pSetupCard
+        pSubCard
       + '<div class="card"><h3>Access</h3>'
       +   '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'
       +     '<a class="btn sm ghost" href="' + nUrl + '" target="_blank" rel="noopener">Open ' + esc(n.subdomain) + '.fnhub.app &rarr;</a>'
@@ -2109,11 +2139,11 @@
       +   '<div class="nic-strip-tile"><div class="l">Outstanding</div><div class="v" id="cn-sum-inv" style="color:var(--muted);">&mdash;</div></div>'
       + '</div>'
       + '<div class="nic-tabs">'
-      +   tab('overview', 'Overview', true) + tab('supabase', 'Config') + tab('email', 'Email Config') + tab('emailintake', 'Email Intake') + tab('sms', 'SMS & Portal') + tab('agreement', 'Agreement')
-      +   tab('finance', 'Finance') + tab('notes', 'Notes') + tab('documents', 'Documents')
+      +   tab('finance', 'Finance', true) + tab('overview', 'Subscription Details') + tab('setup', 'Setup') + tab('supabase', 'Config') + tab('email', 'Email Config') + tab('emailintake', 'Email Intake') + tab('sms', 'SMS & Portal') + tab('agreement', 'Agreement')
+      +   tab('notes', 'Notes') + tab('documents', 'Documents')
       + '</div>'
       + '<div class="nic-body">'
-      +   panel('overview', pOverview, true) + panel('supabase', pSupabase) + panel('email', pEmail) + panel('emailintake', pEmailIntake)
+      +   panel('overview', pOverview) + panel('setup', pSetupCard) + panel('supabase', pSupabase) + panel('email', pEmail) + panel('emailintake', pEmailIntake)
       +   panel('sms', pSms) + panel('agreement', pAgreement) + panel('finance', pFinanceKpis
       +     '<div class="fin-subtabs">'
       +       '<button class="fin-subtab active" type="button" data-act="fin-tab" data-fintab="invoices">Invoices</button>'
@@ -2124,7 +2154,7 @@
       +     '<div class="fin-subpanel active" data-finpanel="invoices">' + pInvoices + '</div>'
       +     '<div class="fin-subpanel" data-finpanel="projects">' + pProjects + '</div>'
       +     '<div class="fin-subpanel" data-finpanel="time">' + pTime + '</div>'
-      +     '<div class="fin-subpanel" data-finpanel="billing">' + pBilling + '</div>')
+      +     '<div class="fin-subpanel" data-finpanel="billing">' + pBilling + '</div>', true)
       +   panel('notes', pNotes) + panel('documents', pDocuments)
       + '</div>'
       + '<div class="nic-footer">'
@@ -3864,7 +3894,7 @@
     var W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
     var mL = 18, mR = 18, mT = 31, mB = 20, cW = W - mL - mR, y = mT;
     var INK = [24, 24, 22], BODY = [40, 40, 38], MUTED = [118, 118, 110], ACCENT = [248, 228, 26];
-    var SZ = 9.5, LH = 4.6, BOX = '\u0001';
+    var SZ = 9.5, LH = 4.6, BOX = '\u0001', CBOX = '\u0002';
     function font(style, size, col){ doc.setFont('helvetica', style || 'normal'); doc.setFontSize(size || SZ); var cc = col || BODY; doc.setTextColor(cc[0], cc[1], cc[2]); }
     function header(){
       if (o.draft){ // faint diagonal watermark, drawn first so text sits on top
@@ -3892,11 +3922,11 @@
     function wrap(segs, width, size){
       var lines = [{ toks: [], w: 0 }];
       segs.forEach(function(sg){
-        String(sg.t).replace(/\[ \]/g, BOX).split(/(\s+)/).forEach(function(p){
+        String(sg.t).replace(/\[ \]/g, BOX).replace(/\[x\]/g, CBOX).split(/(\s+)/).forEach(function(p){
           if (!p) return;
           var sp = /^\s+$/.test(p);
           doc.setFont('helvetica', sg.b ? 'bold' : 'normal'); doc.setFontSize(size);
-          var w = p === BOX ? 3.6 : tw(sp ? ' ' : p);
+          var w = (p === BOX || p === CBOX) ? 3.6 : tw(sp ? ' ' : p);
           var cur = lines[lines.length - 1];
           if (sp){ if (cur.toks.length) { cur.toks.push({ sp: true, w: w }); cur.w += w; } return; }
           if (cur.w + w > width && cur.toks.length){
@@ -3920,6 +3950,8 @@
         ln.toks.forEach(function(tk){
           if (tk.sp){ cx += tk.w + extra; return; }
           if (tk.t === BOX){ doc.setDrawColor(90); doc.setLineWidth(0.25); doc.rect(cx + 0.2, by - 2.7, 2.9, 2.9); cx += tk.w; return; }
+          if (tk.t === CBOX){ doc.setDrawColor(90); doc.setLineWidth(0.25); doc.rect(cx + 0.2, by - 2.7, 2.9, 2.9);
+            doc.setLineWidth(0.5); doc.line(cx + 0.9, by - 1.2, cx + 1.6, by - 0.4); doc.line(cx + 1.6, by - 0.4, cx + 3.0, by - 2.6); cx += tk.w; return; }
           font(tk.b ? 'bold' : 'normal', size, col); doc.text(tk.t, cx, by); cx += tk.w;
         });
         y += LH;
@@ -4129,20 +4161,24 @@
     return _provOwner;
   }
 
-  function buildAgreementPdf(nationName, address, owner, logo){
+  function buildAgreementPdf(nationName, address, owner, logo, sub){
     // Provider details come from the Owner record; the fallbacks keep the
     // agreement generating if reseller.sql hasn't been run yet.
     var o = owner || { legal_name: 'Proctor Solutions', operating_as: PROVIDER.name, signatory_name: 'Kevin Proctor', signatory_title: 'Founder', email: PROVIDER.email };
+    // Per-nation subscription terms (Subscription Details tab) auto-fill
+    // Schedule A. Unset terms fall back to the hand-fill blanks/empty boxes.
+    sub = (sub && typeof sub === 'object') ? sub : {};
+    var _h = Number(sub.homes) > 0 ? Number(sub.homes) : null;
     var tpl = AGREEMENT_TPL
       .replace(/\{\{PROVIDER_PARTY\}\}/g, owner ? partyRecital(o) : partyName(o))
       .replace(/\{\{PROVIDER_NOTICE\}\}/g, (o.signatory_name || o.legal_name || '') + ' - ' + (o.email || PROVIDER.email))
       .replace(/\{\{FEE_BANDS\}\}/g, function(){ return [
         '-Subscription is a base platform fee of ' + feeFmt(FLAT_PLAN.base) + ' per year, plus ' + feeFmt(FLAT_PLAN.perHomeMo) + ' per home per month on every home the Nation manages.',
-        "-Nation's current home count: ______ homes.",
-        '-Annual subscription = ' + feeFmt(FLAT_PLAN.base) + ' + (home count x ' + feeFmt(FLAT_PLAN.perHomeMo) + ' x 12 months) = $______ per year.',
-        '-Monthly billing option: that annual subscription / 12, plus 10%, billed monthly.'
+        "-Nation's current home count: " + (_h != null ? _h : '______') + " homes.",
+        '-Annual subscription = ' + feeFmt(FLAT_PLAN.base) + ' + (home count x ' + feeFmt(FLAT_PLAN.perHomeMo) + ' x 12 months) = ' + (_h != null ? feeFmt(flatSubAnnual(_h)) : '$______') + ' per year.',
+        '-Monthly billing option: that annual subscription / 12, plus 10%' + (_h != null ? ', = ' + feeFmt(flatSubMonthly(_h)) + ' per month' : '') + ', billed monthly.'
       ].join('\n'); })
-      .replace(/\{\{FEE_SETUP\}\}/g, function(){ return 'a base fee of ' + feeFmt(FLAT_PLAN.setupBase) + ' plus ' + feeFmt(FLAT_PLAN.setupPerHome) + ' per home (one-time), including onboarding and training -- for the Nation\'s current home count, ' + feeFmt(FLAT_PLAN.setupBase) + ' + (home count x ' + feeFmt(FLAT_PLAN.setupPerHome) + ') = $______'; })
+      .replace(/\{\{FEE_SETUP\}\}/g, function(){ return 'a base fee of ' + feeFmt(FLAT_PLAN.setupBase) + ' plus ' + feeFmt(FLAT_PLAN.setupPerHome) + ' per home (one-time), including onboarding and training -- for the Nation\'s current home count, ' + feeFmt(FLAT_PLAN.setupBase) + ' + (home count x ' + feeFmt(FLAT_PLAN.setupPerHome) + ') = ' + (_h != null ? feeFmt(flatSetup(_h)) : '$______'); })
       .replace(/\{\{FEE_AI\}\}/g, function(){ return feeFmt(feePrice('AI Staff Assistant (per month)')); })
       .replace(/\{\{FEE_AI_OVER\}\}/g, function(){ return feeFmt(feePrice('AI tokens beyond the included 3,000,000 (per additional 1,000,000)')); })
       .replace(/\{\{FEE_SMS\}\}/g, function(){ return feeFmt(feePrice('Text-message notifications (per month, incl. 500 texts)')); })
@@ -4151,6 +4187,29 @@
       .replace(/\{\{NATION\}\}/g, nationName)
       .replace(/\{\{ADDRESS\}\}/g, address || '______________________________')
       .replace(/\{\{DATE\}\}/g, _fmtDateLong());
+    // Pre-tick Schedule A choices from the saved subscription terms. Each box
+    // stays "[ ]" when its term is unset, so an unconfigured nation still prints
+    // the hand-fill contract. "[x]" renders as a checked box (renderMarkerPdf).
+    function _ck(on){ return on ? '[x]' : '[ ]'; }
+    if (sub.cadence === 'annual' || sub.cadence === 'monthly') {
+      tpl = tpl.replace('[ ] Annual (invoiced', _ck(sub.cadence === 'annual') + ' Annual (invoiced')
+               .replace('[ ] Monthly (billed', _ck(sub.cadence === 'monthly') + ' Monthly (billed');
+    }
+    if (typeof sub.ai === 'boolean')  tpl = tpl.replace('[ ] AI Staff Assistant', _ck(sub.ai) + ' AI Staff Assistant');
+    if (typeof sub.sms === 'boolean') tpl = tpl.replace('[ ] Text-message notifications', _ck(sub.sms) + ' Text-message notifications');
+    if (sub.emailMethod === 'm365' || sub.emailMethod === 'provider') {
+      tpl = tpl.replace("[ ] Nation's own Microsoft 365", _ck(sub.emailMethod === 'm365') + " Nation's own Microsoft 365")
+               .replace('[ ] Provider-managed transactional', _ck(sub.emailMethod === 'provider') + ' Provider-managed transactional');
+    }
+    var _ty = Number(sub.termYears) > 0 ? Number(sub.termYears) : null;
+    if (_ty != null) {
+      if (_ty === 1) tpl = tpl.replace('[ ] One (1) year', '[x] One (1) year');
+      else tpl = tpl.replace('[ ] Other: ______________', '[x] Other: ' + _ty + ' years');
+    }
+    if (sub.contactName || sub.contactEmail) {
+      tpl = tpl.replace('name ____________________ email ____________________',
+        'name ' + (sub.contactName || '____________________') + ' email ' + (sub.contactEmail || '____________________'));
+    }
     var prov = partyName(o).replace(/"/g, '');
     return renderMarkerPdf(tpl, {
       headerTitle: 'Software Subscription Agreement', headerSubtitle: nationName,
@@ -4233,6 +4292,41 @@
     }
   };
 
+  // Save the per-nation subscription terms (Subscription Details tab) to
+  // nations.subscription jsonb; buildAgreementPdf reads n.subscription to
+  // auto-fill Schedule A. Mirrors saveNationAgreementAddress.
+  window.saveNationSubscription = async function(id){
+    var n = _nations.filter(function(x){ return String(x.id) === String(id); })[0];
+    if (!n){ setMsg('cn-sub-msg', 'Nation not loaded.'); return; }
+    var val = function(k){ var e = document.getElementById(k); return e ? (e.value || '') : ''; };
+    var chk = function(k){ var e = document.getElementById(k); return !!(e && e.checked); };
+    var homes = parseInt(val('cn-sub-homes-fld'), 10);
+    var term  = parseInt(val('cn-sub-term'), 10);
+    var sub = {
+      homes:        (!isNaN(homes) && homes >= 0) ? homes : null,
+      cadence:      val('cn-sub-cadence') || null,
+      emailMethod:  val('cn-sub-email') || null,
+      termYears:    (!isNaN(term) && term > 0) ? term : null,
+      ai:           chk('cn-sub-ai'),
+      sms:          chk('cn-sub-sms'),
+      contactName:  val('cn-sub-contact-name').trim(),
+      contactEmail: val('cn-sub-contact-email').trim()
+    };
+    setMsg('cn-sub-msg', 'Saving...', 'ok');
+    var r = await api('PATCH', '/nations?id=eq.' + encodeURIComponent(id),
+      { subscription: sub, updated_at: new Date().toISOString() }, 'return=minimal');
+    if (r.ok){
+      n.subscription = sub;
+      await audit('nation_subscription_saved', n.subdomain || String(id), (sub.homes != null ? sub.homes + ' homes' : 'no home count'));
+      setMsg('cn-sub-msg', 'Subscription details saved. They auto-fill the agreement PDF on the Agreement tab.', 'ok');
+    } else {
+      var t = await r.text();
+      setMsg('cn-sub-msg', /subscription|column|schema cache/i.test(t)
+        ? 'Save failed: the nations.subscription column is missing. Run supabase/platform/nation_subscription.sql on the platform project (Fleet Migrations -> platform mode), then try again.'
+        : ('Could not save: ' + t));
+    }
+  };
+
   window.generateNationAgreement = function(id){
     var n = _nations.filter(function(x){ return String(x.id) === String(id); })[0];
     if (!n){ setMsg('cn-agr-msg', 'Nation not loaded.'); return; }
@@ -4251,7 +4345,7 @@
             if (pr.ok) n.office_address = addr;
           } catch (_e){ /* keep generating even if the save fails */ }
         }
-        var doc = buildAgreementPdf(name, addr, await loadOwner(), await loadLogoDataUrl());
+        var doc = buildAgreementPdf(name, addr, await loadOwner(), await loadLogoDataUrl(), n.subscription);
         var safe = name.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '');
         var fname = 'Subscription-Agreement-' + safe + '.pdf';
         var blob = doc.output('blob');
@@ -5991,6 +6085,7 @@
       case 'fleet-dry':     window.runFleetMigration(true); break;
       case 'fleet-apply':   window.runFleetMigration(false); break;
       case 'agr-save-addr': window.saveNationAgreementAddress(id); break;
+      case 'save-subscription': window.saveNationSubscription(id); break;
       case 'gen-agreement': window.generateNationAgreement(id); break;
       case 'gen-consulting-sla': window.generateConsultingSla(id); break;
       case 'doc-view':      window.viewNationDoc(el.getAttribute('data-path') || ''); break;

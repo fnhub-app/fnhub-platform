@@ -1,0 +1,18 @@
+-- ============================================================================
+-- FN Hub CONTROL PLANE -- add nations.subscription.
+-- Runs on the "fnhub-platform" project. Super-admins only. Run in the platform
+-- SQL Editor (or via the admin Fleet Migrations page in platform mode).
+--
+-- Per-nation subscription terms entered on the admin panel's nation card
+-- (Subscription Details tab) and auto-filled into the generated Software
+-- Subscription Agreement (Schedule A): home count, billing cadence, AI / SMS
+-- add-ons, email delivery method, initial term, and the Nation's primary
+-- contact for notices. Admin-only: NOT exposed in the public `nations_public`
+-- view. Idempotent -- safe to run more than once.
+--
+-- Shape (jsonb):
+--   { "homes": 300, "cadence": "annual"|"monthly", "ai": true, "sms": false,
+--     "emailMethod": "m365"|"provider", "termYears": 1,
+--     "contactName": "...", "contactEmail": "..." }
+-- ============================================================================
+alter table public.nations add column if not exists subscription jsonb;
