@@ -910,21 +910,10 @@
       </div>
       <div id="sc_notes_mount"></div>
     </div>
-
-    <!-- Application Documents — rendered by DocLibrary factory.
-         The "Assign Files" flow stays outside the factory because it
-         operates on a cross-app shared folder (applications/APP-/)
-         and lets users link those migrated files to the current app
-         via the app_documents table \u2014 a different data model. -->
-    <div id="sc_docs_section">
-      <div class="sc-docs-hdr">
-        <div class="sc-docs-title">&#128206; Application Documents</div>
-        <div class="sc-docs-actions">
-          <button id="sc_assign_btn" class="sc-docs-btn">Assign Files</button>
-        </div>
-      </div>
-      <div id="sc_docs_mount"></div>
-    </div>
+    <!-- Application Documents were removed from the scoring page: the same files
+         already surface on the applicant's Person Card (TIC) -> Documents tab,
+         which pulls the linked application's app_documents + storage folder. -->
+    <div id="sc_docs_section" style="display:none;"></div>
 
     <!-- ── STICKY ACTION FOOTER ──────────────────────────────────────────
          Single home for every scorecard action: utility buttons (Person
