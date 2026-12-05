@@ -55,7 +55,9 @@
       if (v) v.style.display = 'flex';
       renderLeadershipDashboard();
     }
-    if (typeof setNavActive === 'function') setNavActive('leadership');
+    // Use the current top-nav highlighter (setHeaderNavActive + _currentNavKey);
+    // the legacy setNavActive is gone, so the Council item never lit up.
+    if (typeof setHeaderNavActive === 'function') setHeaderNavActive(typeof _currentNavKey === 'function' ? _currentNavKey() : 'leadership');
   }
 
   // ── Small helpers ────────────────────────────────────────────────────────
@@ -355,6 +357,9 @@
       // Occupancy doughnut
       var occLabels = ['Occupied', 'Vacant', 'Reserved', 'Condemned'];
       var occKeys = ['occupied', 'vacant', 'reserved', 'condemned'];
+      // Include non-standard statuses (under_repair, maintenance, ...) so the
+      // slices sum to the "Total Units" KPI instead of silently under-summing.
+      if (k.byStatus.other > 0) { occLabels.push('Other'); occKeys.push('other'); }
       _mkChart('ld_chart_occupancy', {
         type: 'doughnut',
         data: { labels: occLabels, datasets: [{ data: occKeys.map(function (kk) { return k.byStatus[kk]; }),

@@ -399,6 +399,13 @@
 
     // Tenant email handling
     if(S.emailTenant && S.tenantName){
+      // The email lookup is async — if it hasn't resolved yet, tenantEmailOnFile
+      // is still false and we'd read the (unrendered) input as empty and wrongly
+      // demand a manual email. Ask the user to retry in a moment instead.
+      if(!S.tenantResolved){
+        if(typeof showToast==='function') showToast('Still looking up the tenant email — try again in a moment.', { type:'info' });
+        return;
+      }
       var email = (S.tenantEmailOnFile ? S.tenantEmail : (S.tenantEmail||'')).trim();
       if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
         if(typeof showToast==='function') showToast('Enter a valid tenant email, or untick the email option.', { type:'error' });

@@ -93,14 +93,9 @@ function _calcCoArrearsMonths(){
 }
 
 // ── Phone formatter ──
-// Now a thin wrapper around the shared window.formatPhone — single source
-// of truth for "(705)-000-0000" canonical formatting (parens + dashes).
-function fmtPhone(input){
-  if (!input) return;
-  input.value = (typeof formatPhone === 'function')
-    ? formatPhone(input.value)
-    : input.value;
-}
+// fmtPhone moved to shared.js (window.fmtPhone) so it's defined on every page,
+// including contractors/renos/rfq/finance.html which don't load housing-app.js
+// but render phone fields (via shared-data.js) wired to oninput="fmtPhone(this)".
 
 // ── App ID ──
 function generateAppId(){
@@ -1266,8 +1261,17 @@ function saveApplicationRecord(opts){
     unitCondition:       fsel('unit_condition') || 'no_history',
     tenancyConduct:      fsel('tenancy_conduct') || 'no_history',
     arrearsStatus:       (function() {
-      if (!fb('arrToggle')) return 'none';
-      return (parseInt(fv('arrPlanMonths'))||0) > 0 ? 'repayment' : 'no_repayment';
+      // Worst-case across applicant AND co-applicant, matching triggerV2Score so
+      // the stored status can't diverge from the submit/displayed score (a later
+      // "Rescore All" reads this field — co-applicant arrears used to be dropped,
+      // silently raising the rescored total).
+      var appArr = fb('arrToggle');
+      var coArr  = fb('coArrToggle');
+      if (!appArr && !coArr) return 'none';
+      var appPlan = parseInt(fv('arrPlanMonths'))||0;
+      var coPlan  = parseInt(fv('coArrPlanMonths'))||0;
+      var anyNoPlan = (appArr && appPlan === 0) || (coArr && coPlan === 0);
+      return anyNoPlan ? 'no_repayment' : 'repayment';
     })(),
     hasCoApp:    hasCoApp,
     coApp:       coApp,
@@ -1348,7 +1352,13 @@ function saveApplicationRecord(opts){
     // Preserve a prior completion and never un-set it on a later edit.
     scoringStaffCompleted: isFileUpdate ? true : (function(){
       var _ex = applications.find(function(a){ return a.id === appId; });
-      return !!((_ex && _ex.scoringStaffCompleted) || _isHmOrEdRole());
+      if (_ex && _ex.scoringStaffCompleted) return true;   // preserve; never un-set
+      // Only a FINAL submit by an HM/ED (who has gone through the step 9/10
+      // scoring screens) newly marks scoring complete. A draft auto-save — e.g.
+      // the one goTo fires on every Next — must NOT set it: an HM merely opening
+      // a regular employee's scored draft and clicking Next used to clear the
+      // approval gate without the scoring screens ever being completed.
+      return !(opts && opts.draft) && _isHmOrEdRole();
     })(),
 
     // ── Signatures (applicant + co-applicant + staff) ──

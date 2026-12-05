@@ -205,6 +205,11 @@
       return;
     }
     _ensure();
+    // Clear any drag-applied absolute positioning so the card re-centers via flex
+    // on each open — a prior drag left position:absolute + left/top set, so after
+    // a resize / orientation change the card could reopen partly or fully off-screen.
+    var _swCard = document.querySelector('#supportWidget .sw-card');
+    if (_swCard) { _swCard.style.position = ''; _swCard.style.left = ''; _swCard.style.top = ''; _swCard.style.margin = ''; }
     _setView('chat');
     var err = document.getElementById('support_err'); if (err) err.style.display = 'none';
     var btn = document.getElementById('support_send_btn'); if (btn) { btn.disabled = false; btn.textContent = 'Send to help desk'; }

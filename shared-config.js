@@ -111,10 +111,12 @@ window.NATIONS_DIRECTORY = window.NATIONS_DIRECTORY || {
 };
 // Product domain: fnhub.app (FN Hub) on Cloudflare Pages. Each nation is a
 // subdomain -> clfn.fnhub.app, <nation>.fnhub.app; resolveNation() reads the
-// leftmost label. CLFN's subdomain maps to the same config as _default, so the
-// apex (fnhub.app), www, and any preview host also resolve to CLFN until a
-// neutral landing page replaces the default. Adding a nation = one entry above
-// keyed by its subdomain label.
+// leftmost label. An UNMAPPED host (the apex fnhub.app, www, or a preview host)
+// resolves to the _default entry (display_name "Nation Pathways", nation id
+// "default") -- NOT to CLFN -- even though SUPABASE_URL falls back to CLFN's
+// project, so signing in on an unmapped host authenticates against CLFN's DB
+// under the generic "default" nation id (nation-keyed writes mis-attribute).
+// Adding a nation = one entry above keyed by its subdomain label.
 window.NATIONS_DIRECTORY.clfn = window.NATIONS_DIRECTORY.clfn || window.NATIONS_DIRECTORY._default;
 
 // ── Registry bootstrap (P2) ───────────────────────────────────────────────────
@@ -501,20 +503,24 @@ window.CLFN_CONFIG_LOADED = true;
             if (String(rows[ri].subdomain || '').toLowerCase() !== mySub) continue;
             var fresh = window._mapNationRow(rows[ri]);
             if (!fresh) break;
+            // Only overwrite from a non-empty fresh value: a partial/edited
+            // registry row that omits a field must NOT wipe the live value
+            // mid-session (nulling primary_color dropped the nation's accent to
+            // the CSS default until reload; same for logo/emails).
             ['display_name', 'short', 'primary_color', 'logo', 'email_domain', 'housing_email', 'finance_email', 'intake_email', 'email'].forEach(function(k){
-              window._NATION[k] = fresh[k];
+              if (fresh[k] != null && fresh[k] !== '') window._NATION[k] = fresh[k];
             });
             var NC = window.NATION_CONFIG;
             if (NC) {
               var disp = fresh.display_name || NC.display_name;
               NC.display_name = disp; NC.name = disp;
               NC.short         = fresh.short         || NC.short;
-              NC.primary_color = fresh.primary_color || null;
-              NC.logo          = fresh.logo          || '';
-              NC.email_domain  = fresh.email_domain  || '';
-              NC.housing_email = fresh.housing_email || '';
-              NC.finance_email = fresh.finance_email || '';
-              NC.intake_email  = fresh.intake_email  || '';
+              NC.primary_color = fresh.primary_color || NC.primary_color || null;
+              NC.logo          = fresh.logo          || NC.logo          || '';
+              NC.email_domain  = fresh.email_domain  || NC.email_domain  || '';
+              NC.housing_email = fresh.housing_email || NC.housing_email || '';
+              NC.finance_email = fresh.finance_email || NC.finance_email || '';
+              NC.intake_email  = fresh.intake_email  || NC.intake_email  || '';
               var em = (fresh.email && typeof fresh.email === 'object') ? fresh.email : {};
               NC.email_config = {
                 provider:  em.provider  || 'graph',
@@ -676,9 +682,11 @@ window.ROLE = {
   FINANCE_L1:      'finance_l1',
   SUPER_USER:      'super_user',
   isManagement: function(r) {
+    if (typeof window.CLFN_PERMS !== 'undefined' && window.CLFN_PERMS.normalizeRole) { try { r = window.CLFN_PERMS.normalizeRole(r); } catch(e){} }
     return r === 'ed' || r === 'housing_manager' || r === 'super_user';
   },
   hasAccess: function(r) {
+    if (typeof window.CLFN_PERMS !== 'undefined' && window.CLFN_PERMS.normalizeRole) { try { r = window.CLFN_PERMS.normalizeRole(r); } catch(e){} }
     return r === 'ed' || r === 'housing_manager' || r === 'super_user' ||
            r === 'housing_employee_l2' || r === 'housing_employee_l1' ||
            r === 'field_employee';

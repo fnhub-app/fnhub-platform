@@ -2408,6 +2408,14 @@ function markSowComplete(){
     showToast('Only Housing Manager or Executive Director can mark a request complete.', {type:'info'});
     return;
   }
+  // A cancelled MR is frozen — it must be reopened before it can be completed.
+  // (The Payments tab's "Mark Job Complete" CTA could otherwise flip a cancelled,
+  // 100%-paid request straight to completed, bypassing the cancelled state.)
+  var _mscSow = (typeof getSowByProjectNumber === 'function') ? getSowByProjectNumber(_sowUnitId, window._sowEditingProjectNumber) : null;
+  if(_mscSow && _mscSow.cancelled){
+    showToast('This request is cancelled — reopen it before marking it complete.', {type:'info'});
+    return;
+  }
   var pn = window._sowEditingProjectNumber;
   var _cu = (typeof housingUnits !== 'undefined' ? housingUnits : []).find(function(x){ return x.id === _sowUnitId; });
   var tenantName = (_cu && _cu.assignedName) || '';
@@ -2503,7 +2511,12 @@ function reopenSow(){
     if(!sow){ showToast('Request not found', {type:'error'}); return; }
     // Clear a cancelled state on reopen (un-cancel).
     if(sow.cancelled){ sow.cancelled = false; sow.cancelled_at = null; sow.cancelled_by = null; }
-    if(sow.edName && sow.edDate) sow.approval_status = 'ed_approved';
+    // A System-Approved (RFQ-driven) request carries edName:'System' but an empty
+    // edDate, so the edName && edDate check below would strand it at 'draft' while
+    // system_approved stays true (badge reads "System Approved" over a draft). Keep
+    // it at its ed_approved state, consistent with the flag.
+    if(sow.system_approved) sow.approval_status = 'ed_approved';
+    else if(sow.edName && sow.edDate) sow.approval_status = 'ed_approved';
     else if(sow.hmName && sow.hmDate) sow.approval_status = 'hm_approved';
     else if((sow.tenantSig && sow.tenantSig.image) || (sow.staffSig && sow.staffSig.image)) sow.approval_status = 'signed';
     else sow.approval_status = 'draft';
@@ -3410,7 +3423,7 @@ function saveSOW(opts){
     // Keep the open modal in sync with what was just persisted: status tile,
     // lock state, info strip, and the Save button label all read from the
     // saved record's approval_status.
-    window._sowCurrentSowMeta = {approval_status: data.approval_status, system_approved: data.system_approved, archived: data.archived};
+    window._sowCurrentSowMeta = {approval_status: data.approval_status, system_approved: data.system_approved, archived: data.archived, cancelled: data.cancelled};
     if(typeof _applySowModalLock === 'function') _applySowModalLock(data);
     if(typeof _sowRefreshStrip === 'function') _sowRefreshStrip();
     if(typeof _updateSowSaveButtonState === 'function') _updateSowSaveButtonState();
@@ -3533,12 +3546,22 @@ function _sowInitPayState(saved){
     }
   }
   window._sowPayState = st;
+  // Engagement gate (see _sowCollectPayments): _sowInitPayState auto-seeds a
+  // manual PO = the MR total for any saved MR that has a cost, so without this a
+  // phantom PO + paymentProgress got stamped onto every such MR on save. Engaged
+  // only when the MR already carried a PO, or the PO is a real RFQ-sourced award;
+  // opening the Payments tab (below) also engages it.
+  window._sowPayEngaged = !!(saved && saved.po) || !!(st.po && st.po.source === 'rfq');
 }
 
 // Editing gate: management only (PO draw-downs are an accounting concern), and
-// never on a completed request the viewer can't reopen.
+// never on a completed OR cancelled request the viewer can't reopen (mirrors
+// _applySowModalLock — a cancelled MR is frozen until an ED reopens it).
 function _sowPayEditable(){
   var meta = window._sowCurrentSowMeta || {};
+  if(meta.cancelled){
+    if(typeof canReopenSow === 'function' && !canReopenSow()) return false;
+  }
   if(meta.approval_status === 'completed'){
     if(typeof canReopenSow === 'function' && !canReopenSow()) return false;
   }
@@ -3581,6 +3604,9 @@ function _sowPayStandardSchedule(){
 function _sowRenderPayments(){
   var mount = document.getElementById('sow_payments_body');
   if(!mount) return;
+  // Opening the Payments tab means the user is working on a real payment plan —
+  // persist it from here on (see _sowCollectPayments engagement gate).
+  window._sowPayEngaged = true;
   if(!window._sowPayState) _sowInitPayState(null);
   var st = window._sowPayState;
   var editable = _sowPayEditable();
@@ -3899,6 +3925,11 @@ function _sowRemoveDrawInvoice(id){
 function _sowCollectPayments(data){
   var st = window._sowPayState;
   if(!st) return;
+  // Phantom-PO guard: _sowInitPayState auto-seeds a manual PO = the MR total, so
+  // the hasPo check below would otherwise stamp a data.po + paymentProgress onto
+  // every maintenance request that has a cost but no real payment plan. Only
+  // persist once the user has engaged the Payments tab or the PO is a real award.
+  if(!window._sowPayEngaged) return;
   var hasPo    = st.po && _sowPayNum(st.po.amount) > 0;
   var hasDraws = st.draws && st.draws.length;
   if(!hasPo && !hasDraws) return;   // nothing configured — don't write paymentProgress
@@ -3932,6 +3963,7 @@ function _sowPersistPayments(){
   if(!(_sowUnitId && window._sowEditingProjectNumber)) return;
   var sow = (typeof getSowByProjectNumber === 'function') ? getSowByProjectNumber(_sowUnitId, window._sowEditingProjectNumber) : null;
   if(!sow) return;
+  window._sowPayEngaged = true;   // an explicit paid-toggle / invoice edit = engaged
   _sowCollectPayments(sow);
   if(typeof upsertSowInList === 'function') upsertSowInList(_sowUnitId, sow);
   // Light refresh of any visible SOW table / worklist so the progress cell updates.
@@ -3971,6 +4003,9 @@ window._sowPayMarkComplete  = _sowPayMarkComplete;
 
 function _sowContractEditable(){
   var meta = window._sowCurrentSowMeta || {};
+  if(meta.cancelled){   // cancelled MRs are frozen until an ED reopens them
+    if(typeof canReopenSow === 'function' && !canReopenSow()) return false;
+  }
   if(meta.approval_status === 'completed'){
     if(typeof canReopenSow === 'function' && !canReopenSow()) return false;
   }
@@ -4020,6 +4055,12 @@ function _sowInitContractState(saved){
   if(!st.substantial_completion_date) st.substantial_completion_date = _ov('sow_end_date');
   if(!st.total_completion_date)       st.total_completion_date = _ov('sow_end_date');
   window._sowContractState = st;
+  // Engagement gate (see _sowCollectContract): a contract is only persisted once
+  // the user actually opens the Contracting tab or edits a contract field. On
+  // init it's engaged ONLY if this SOW already carries a saved contract (edit
+  // mode) — a fresh MR starts un-engaged so its auto-seeded number/date/price
+  // don't stamp a phantom contract (and burn a CON number) on every save.
+  window._sowContractEngaged = !!(saved && saved.contract && typeof saved.contract === 'object');
   window._sowContractCt = null;
   // Auto-fill the default (RFQ-style) payment schedule when none exists yet and
   // a contract price is set — staff can then edit or re-run it. Runs after the
@@ -4167,6 +4208,9 @@ function _sowConSubChange(i, sel){
 function _sowRenderContracting(){
   var host = document.getElementById('sow_contracting_body');
   if(!host) return;
+  // Opening the Contracting tab means the user is genuinely working on a
+  // contract — persist it from here on (see _sowCollectContract engagement gate).
+  window._sowContractEngaged = true;
   if(!window._sowContractState) _sowInitContractState(null);
   var st = window._sowContractState;
   if(!st.contract_number && typeof window.nextContractNumber === 'function') st.contract_number = window.nextContractNumber();
@@ -4334,6 +4378,7 @@ function _sowPersistContract(){
   if(!(_sowUnitId && window._sowEditingProjectNumber)) return;
   var sow = (typeof getSowByProjectNumber === 'function') ? getSowByProjectNumber(_sowUnitId, window._sowEditingProjectNumber) : null;
   if(!sow) return;
+  window._sowContractEngaged = true;   // an explicit contract-field edit = engaged
   _sowCollectContract(sow);
   if(typeof upsertSowInList === 'function') upsertSowInList(_sowUnitId, sow);
 }
@@ -4497,6 +4542,12 @@ async function _sowEmailContract(blob, filename, ct, addr, ref){
 // Copy the working contract state onto the SOW record on save.
 function _sowCollectContract(data){
   if(!data) return;
+  // Phantom-contract guard: `_sowInitContractState` auto-seeds a contract number,
+  // date and labour price on every open, which made the guard below always true
+  // and stamped a `data.contract` (burning a CON number) onto EVERY maintenance
+  // request — in-house, draft, never-contracted. Only persist when the user has
+  // actually engaged the Contracting tab (or this SOW already had a contract).
+  if(!window._sowContractEngaged) return;
   var st = window._sowContractState;
   if(st && (st.contract_number || st.contract_date || _sowConRows('milestones').length ||
             ['price_materials','price_labour','price_equipment','price_subcontractors','price_other'].some(function(k){ return _sowConNum(st[k])>0; }))){

@@ -417,7 +417,10 @@ window.loadJsPdf = function loadJsPdf(opts) {
       var s = document.createElement('script');
       s.src = src;
       s.onload  = function(){ s.dataset.jspdfLoaded = '1'; resolve(); };
-      s.onerror = function(){ reject(new Error('script load failed: ' + src)); };
+      // Remove the tag on failure: a <script> that already fired `error` never
+      // re-dispatches it, so a left-behind stale tag made the NEXT loadJsPdf call
+      // attach listeners that never fire and the retry promise hung forever.
+      s.onerror = function(){ try { if (s.parentNode) s.parentNode.removeChild(s); } catch(e){} reject(new Error('script load failed: ' + src)); };
       document.head.appendChild(s);
     });
   }
@@ -491,10 +494,26 @@ window.loadJsPdf = function loadJsPdf(opts) {
 // "(705)-555-0100" without a DB migration.
 // ═══════════════════════════════════════════════════════════════════════
 window.formatPhone = function(str){
-  var v = String(str || '').replace(/\D/g, '').slice(0, 10);
+  var v = String(str || '').replace(/\D/g, '');
+  // Drop a leading NANP country code so typing/pasting "1 705 372 5639" doesn't
+  // shift the 1 into the area code -> "(170)-537-...". Only when 11 digits
+  // starting with 1 (a real 10-digit number starting with 1 isn't valid NANP).
+  if (v.length === 11 && v.charAt(0) === '1') v = v.slice(1);
+  v = v.slice(0, 10);
   if (v.length >= 7) return '(' + v.slice(0, 3) + ')-' + v.slice(3, 6) + '-' + v.slice(6);
   if (v.length >= 4) return '(' + v.slice(0, 3) + ')-' + v.slice(3);
   return v ? '(' + v : '';
+};
+
+// Canonical fmtPhone — the oninput handler every phone <input> uses
+// (oninput="fmtPhone(this)"). Defined here (shared.js loads on every page) so
+// the contractor phone fields rendered by shared-data.js on contractors /
+// renos / rfq / finance.html — which do NOT load housing-app.js — no longer
+// throw "ReferenceError: fmtPhone is not defined" on every keystroke. Thin
+// wrapper around formatPhone; the old housing-app.js copy is removed.
+window.fmtPhone = function(input){
+  if (!input) return;
+  input.value = (typeof formatPhone === 'function') ? formatPhone(input.value) : input.value;
 };
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -2171,10 +2190,15 @@ window.DocLibrary = (function(){
           var name    = sel.getAttribute('data-dl-cat-name');
           var newCat  = sel.value;
           var file    = state.files.find(function(f){ return f.path === path; });
+          var _prevCat = file ? file.category : null;
           if (file) file.category = newCat;
           _updateCategory(opts, path, name, newCat).catch(function(e){
             console.warn('[doclib] category update failed:', e);
             _setError('Could not save category change.');
+            // Revert the optimistic change so the UI doesn't show a category that
+            // was never written (it would otherwise snap back only on next refresh).
+            if (file) file.category = _prevCat;
+            try { sel.value = _prevCat; } catch(_e){}
           });
           if (typeof opts.onChange === 'function') opts.onChange('category', file);
         };
@@ -2519,9 +2543,14 @@ window.DocLibrary = (function(){
   }
 
   // Save file metadata to housing_audit_log (text detail column)
+  // Returns true only when the file_uploaded audit row was actually written.
+  // The DocLibrary lists files from these rows, so a swallowed failure here means
+  // the object is in Storage but invisible forever. Callers that persist offline
+  // (uploadFileResilient / flushOfflineFiles) check this and keep the item queued
+  // for retry instead of dropping it; fire-and-forget callers can ignore it.
   async function sbSaveFileMeta(entityType, entityId, filePath, fileName, fileSize, fileType) {
     try {
-      await fetch(window.SUPABASE_URL + '/rest/v1/housing_audit_log', {
+      var res = await fetch(window.SUPABASE_URL + '/rest/v1/housing_audit_log', {
         method: 'POST',
         headers: Object.assign({}, window.HOUSING_HEADERS, { 'Prefer': 'return=minimal' }),
         body: JSON.stringify({
@@ -2534,7 +2563,9 @@ window.DocLibrary = (function(){
           created_at: new Date().toISOString()
         })
       });
-    } catch(e) { console.warn('File meta save failed:', e); }
+      if (!res.ok) { console.warn('File meta save failed: HTTP ' + res.status); return false; }
+      return true;
+    } catch(e) { console.warn('File meta save failed:', e); return false; }
   }
 
   // ── Offline file queue (Phase O2) ─────────────────────────────────────────
@@ -2581,11 +2612,20 @@ window.DocLibrary = (function(){
   // sbUploadFile + sbSaveFileMeta pair.
   async function uploadFileResilient(path, blob, meta) {
     meta = meta || {};
+    // Resolve size/contentType from the blob UP FRONT so a QUEUED file carries
+    // them — flushOfflineFiles reads m.size / m.contentType, which were undefined
+    // before (offline-synced files showed a blank size + octet-stream type).
+    if (meta.size == null && blob && blob.size != null) meta.size = blob.size;
+    if (!meta.contentType && blob && blob.type) meta.contentType = blob.type;
     async function doIt(){
       await sbUploadFile(path, blob);
-      await sbSaveFileMeta(meta.entityType, meta.entityId, path, meta.filename,
+      var _metaOk = await sbSaveFileMeta(meta.entityType, meta.entityId, path, meta.filename,
         (meta.size != null ? meta.size : (blob && blob.size)),
         meta.contentType || (blob && blob.type) || 'application/octet-stream');
+      // The storage object exists but the audit row (what the DocLibrary lists)
+      // did not write — treat as a failure so the caller queues it for retry
+      // instead of reporting success for a file that will never appear.
+      if (!_metaOk) throw new Error('file meta write failed');
     }
     if ((typeof navigator !== 'undefined' && navigator.onLine === false) || _offFileDegraded()) {
       try { await _offFilePut({ path: path, blob: blob, meta: meta }); } catch(e){ console.warn('[offline-file] queue failed:', e); }
@@ -2610,7 +2650,8 @@ window.DocLibrary = (function(){
         var it = items[i], m = it.meta || {};
         try {
           await sbUploadFile(it.path, it.blob);
-          await sbSaveFileMeta(m.entityType, m.entityId, it.path, m.filename, m.size, m.contentType || 'application/octet-stream');
+          var _metaOk = await sbSaveFileMeta(m.entityType, m.entityId, it.path, m.filename, m.size, m.contentType || 'application/octet-stream');
+          if (!_metaOk) throw new Error('file meta write failed');   // keep the item queued, don't delete + count it
           await _offFileDel(it.id);
           uploaded++;
         } catch(e){ console.warn('[offline-file] flush item kept (will retry):', e); }

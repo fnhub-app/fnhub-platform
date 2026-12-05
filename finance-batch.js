@@ -220,6 +220,7 @@ function runBatchAccounting(dryRun) {
         });
         rows.push({
           tenant: tenantName(t),
+          tenantId: tid,          // canonical id captured now, so Live Post targets THIS person
           unit: t.unit||'',
           type: 'Rent Charge',
           period: month,
@@ -341,10 +342,15 @@ function runBatchAccounting(dryRun) {
   var posted2 = 0;
   var now2 = monthStart; // post on first of month
   pending.forEach(function(r){
-    var t2 = (d.tenants||[]).find(function(t){ return tenantName(t) === r.tenant && t.unit === r.unit; });
-    if (!t2) return;
+    // Prefer the canonical id captured when the row was built, so Live Post can't
+    // post to a merged-away duplicate (or collide two same-name+unit people) the
+    // way an all-tenants name+unit match could. Fall back to a name+unit match
+    // over activeTenants (NOT d.tenants) only for rows built before the id existed.
+    var _tid2 = r.tenantId;
+    if (!_tid2) { var _tt = (activeTenants||[]).find(function(t){ return tenantName(t) === r.tenant && t.unit === r.unit; }); _tid2 = _tt ? _tt.id : null; }
+    if (!_tid2) return;
     if (r.type === 'Rent Charge') {
-      var entry = {id:uid(), tenantId:t2.id, date:now2, type:'invoice',
+      var entry = {id:uid(), tenantId:_tid2, date:now2, type:'invoice',
         desc:'Rent charge — '+month, charge:r.amount, payment:0,
         ledger:'rent', method:'', status:'pending', enteredBy:(window.HOUSING_SESSION&&window.HOUSING_SESSION.name)||'Batch'};
       d.rentLedger.push(entry);

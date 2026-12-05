@@ -673,28 +673,40 @@ window._inspRepairItems = _inspRepairItems;
 // ── SOW prompt ───────────────────────────────────────────────────────────────
 function _inspPromptSOW(insp, repairItems) {
   var msg = repairItems.length + ' item' + (repairItems.length===1?'':'s') + ' marked as failed or needing repair. Create a Maintenance Request for this unit?';
-  if (!confirm(msg)) return;
 
-  if (typeof openSowModal !== 'function') {
-    if(typeof showToast==='function') showToast('Open the unit\'s Maintenance Request to create the repair request.', {type:'info'});
-    return;
-  }
-
-  // Hand the repair items to the SOW modal via the shared seed path (same as the
-  // reno questionnaire): force a fresh SOW and let openSowModal apply the seed
-  // in-flow. Do NOT write window._sowCache directly — that cache holds each
-  // unit's SOW *record data* (`{sows:[...]}`), not `{items}`, so the old code
-  // both used the wrong function name (openSOWModal) and could clobber real data.
-  window._sowForceNew = true;
-  window._sowSeed = {
-    items: repairItems.map(function(it) {
-      var flag = it.rating === 'fail' ? ' (FAILED)' : ' (needs repair)';
-      return { category: _inspSowCategory(it), description: it.item + flag + (it.notes ? ': ' + it.notes : '') };
-    }),
-    notes: 'Generated from inspection' + (insp.id ? ' ' + insp.id : '') + '.'
+  // Proceed after an explicit yes. Use the shared showConfirm dialog, NOT native
+  // confirm() — the installed standalone PWA / some mobile webviews suppress
+  // confirm() (it returns false), which silently killed this handoff while every
+  // other inspection action worked. Fall back to confirm() only where showConfirm
+  // isn't loaded.
+  var _go = function() {
+    if (typeof openSowModal !== 'function') {
+      if(typeof showToast==='function') showToast('Open the unit\'s Maintenance Request to create the repair request.', {type:'info'});
+      return;
+    }
+    // Hand the repair items to the SOW modal via the shared seed path (same as the
+    // reno questionnaire): force a fresh SOW and let openSowModal apply the seed
+    // in-flow. Do NOT write window._sowCache directly — that cache holds each
+    // unit's SOW *record data* (`{sows:[...]}`), not `{items}`, so the old code
+    // both used the wrong function name (openSOWModal) and could clobber real data.
+    window._sowForceNew = true;
+    window._sowSeed = {
+      items: repairItems.map(function(it) {
+        var flag = it.rating === 'fail' ? ' (FAILED)' : ' (needs repair)';
+        return { category: _inspSowCategory(it), description: it.item + flag + (it.notes ? ': ' + it.notes : '') };
+      }),
+      notes: 'Generated from inspection' + (insp.id ? ' ' + insp.id : '') + '.'
+    };
+    openSowModal(insp.unit_id);
+    if(typeof showToast==='function') showToast('Repair items pre-loaded into the Maintenance Request.', {type:'info'});
   };
-  openSowModal(insp.unit_id);
-  if(typeof showToast==='function') showToast('Repair items pre-loaded into the Maintenance Request.', {type:'info'});
+
+  if (typeof showConfirm === 'function') {
+    showConfirm({ title: 'Create Maintenance Request?', message: msg, confirmText: 'Create Request' })
+      .then(function(ok){ if (ok) _go(); });
+  } else if (confirm(msg)) {
+    _go();
+  }
 }
 
 // Map an inspection checklist row to the closest SOW_CATEGORIES entry
@@ -728,15 +740,25 @@ function _inspSowCategory(it) {
 // ── Delete ───────────────────────────────────────────────────────────────────
 function _inspConfirmDelete() {
   if (!window._inspEditId) return;
-  if (!confirm('Delete this inspection record? This cannot be undone.')) return;
-  _inspDelete(window._inspEditId).then(function() {
-    window._inspections = (window._inspections||[]).filter(function(i){ return i.id !== window._inspEditId; });
-    closeInspectionModal();
-    renderInspectionsList();
-    if(typeof showToast==='function') showToast('Inspection deleted.', {type:'info'});
-  }).catch(function(e) {
-    if(typeof showToast==='function') showToast('Delete failed: ' + e.message, {type:'error'});
-  });
+  // showConfirm, not native confirm() (suppressed in the installed PWA). Falls
+  // back to confirm() where showConfirm isn't loaded so a delete still guards.
+  var _go = function() {
+    _inspDelete(window._inspEditId).then(function() {
+      window._inspections = (window._inspections||[]).filter(function(i){ return i.id !== window._inspEditId; });
+      closeInspectionModal();
+      renderInspectionsList();
+      if(typeof showToast==='function') showToast('Inspection deleted.', {type:'info'});
+    }).catch(function(e) {
+      if(typeof showToast==='function') showToast('Delete failed: ' + e.message, {type:'error'});
+    });
+  };
+  var _msg = 'Delete this inspection record? This cannot be undone.';
+  if (typeof showConfirm === 'function') {
+    showConfirm({ title: 'Delete inspection?', message: _msg, confirmText: 'Delete', danger: true })
+      .then(function(ok){ if (ok) _go(); });
+  } else if (confirm(_msg)) {
+    _go();
+  }
 }
 
 // ── PDF export ───────────────────────────────────────────────────────────────

@@ -1030,6 +1030,27 @@ function saveUnitEdit(){
     var linkedApp2 = apps2.find(function(a){return a.id===u.assignedTo;});
     var role2 = window.currentRole||'housing_employee_l1';
     if(linkedApp2) {
+      // Oversize-bedroom hard gate — a unit 2+ sizes larger than the applicant
+      // needs always requires ED overrideMatch approval, independent of the
+      // approval/arrears gate. Mirrors confirmAssignment()'s gate so assigning
+      // from the Edit-Unit card can't bypass it. Rolls back the in-place
+      // mutation on failure, same as the approval gate below.
+      var _canOverrideBeds2 = (typeof APPROVAL_AUTHORITY !== 'undefined') && APPROVAL_AUTHORITY.can('overrideMatch', role2);
+      var _notSecondary2 = (typeof _isSecondaryEligibleUnit !== 'function') || !_isSecondaryEligibleUnit(u);
+      if(_notSecondary2 && !_canOverrideBeds2){
+        var _needsBeds2 = Math.max(1, 1 + (linkedApp2.coApp?1:0) + ((linkedApp2.habitants||[]).length));
+        var _oversized2 = (typeof _isOversizedUnit === 'function')
+          ? _isOversizedUnit(u, _needsBeds2)
+          : (u.bedrooms != null && u.bedrooms >= _needsBeds2 + 2);
+        if(_oversized2){
+          showToast('This unit is 2+ bedrooms larger than the applicant needs — Executive Director approval required', {type:'error'});
+          u.assignedTo   = prevAssignedTo;
+          u.assignedName = prevAssignedName;
+          u.assignedDate = prevAssignedDate;
+          u.status       = prevStatusVal;
+          return;
+        }
+      }
       // Shared approval rule (appAssignabilityStatus) — same check the Match
       // queue, confirmAssignment and the Add-Tenant modal use, so the four
       // never drift. Any approved-flavour status is fine regardless of role;
@@ -3014,6 +3035,23 @@ function saveAddTenant(){
   } else if(linkedApp && typeof appAssignabilityStatus === 'function'){
     var _as = appAssignabilityStatus(linkedApp, units[idx], { forAssignment: true });
     if(!_as.ok){ showErr('⚠ ' + _as.reason); return; }
+  }
+
+  // Oversize-bedroom hard gate — a unit 2+ sizes larger than the applicant needs
+  // always requires ED overrideMatch approval (mirrors confirmAssignment), so the
+  // Add-Tenant modal can't bypass it. Only meaningful with a linked application
+  // (household size comes from it).
+  if(linkedApp){
+    var _roleAT = window.currentRole || 'housing_employee_l1';
+    var _canOverrideBedsAT = (typeof APPROVAL_AUTHORITY !== 'undefined') && APPROVAL_AUTHORITY.can('overrideMatch', _roleAT);
+    var _notSecondaryAT = (typeof _isSecondaryEligibleUnit !== 'function') || !_isSecondaryEligibleUnit(units[idx]);
+    if(_notSecondaryAT && !_canOverrideBedsAT){
+      var _needsBedsAT = Math.max(1, 1 + (linkedApp.coApp?1:0) + ((linkedApp.habitants||[]).length));
+      var _oversizedAT = (typeof _isOversizedUnit === 'function')
+        ? _isOversizedUnit(units[idx], _needsBedsAT)
+        : (units[idx].bedrooms != null && units[idx].bedrooms >= _needsBedsAT + 2);
+      if(_oversizedAT){ showErr('This unit is 2+ bedrooms larger than the applicant needs — Executive Director approval required'); return; }
+    }
   }
 
   units[idx].assignedName=tenantName;

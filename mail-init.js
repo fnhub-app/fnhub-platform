@@ -285,6 +285,14 @@ async function openMailTriage(id) {
 window.openMailTriage = openMailTriage;
 
 function _mailPickSuggestion(unitId, label) {
+  // A server-suggested unit that's ARCHIVED isn't in the picker index (built from
+  // active units only), so selecting it dead-ends at "pick a unit or applicant"
+  // with no explanation when staff hit File. Say so plainly instead.
+  var _idx = window._mailPickIndex || {};
+  if (unitId && !_idx[String(unitId)]) {
+    if (typeof showToast === 'function') showToast('That suggested unit is archived or unavailable — pick an active unit or applicant below.', { type: 'error' });
+    return;
+  }
   if (window._mailUnitSS) {
     window._mailUnitSS._selectedId = unitId;
     window._mailUnitSS._selectedLabel = label;
@@ -380,6 +388,14 @@ async function assignEmailIntake() {
 
   var note = (document.getElementById('mail_assign_note') || {}).value || '';
   var actor = (window.HOUSING_SESSION && window.HOUSING_SESSION.email) || window.currentRole || 'staff';
+
+  // Don't mark the email "assigned" (and drop it from the queue) if the file
+  // service isn't loaded — the row would be filed with zero documents reaching
+  // the unit. Abort and let staff retry after a reload instead.
+  if (typeof sbSaveFileMeta !== 'function') {
+    if (typeof showToast === 'function') showToast('File service not loaded — reload the page before filing this email.', { type: 'error' });
+    return;
+  }
 
   if (typeof showToast === 'function') showToast('Filing…', { type: 'info' });
 

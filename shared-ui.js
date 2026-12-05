@@ -108,8 +108,11 @@ function _msgboxEnsure() {
 // toast_timeout_seconds, hydrated into _appSettings). Default 10s; 0 = rows
 // stay until dismissed by hand (the original behaviour).
 function _toastTimeoutMs() {
+  // Default 0 = PERSISTENT (no auto-clear): the message box is a dismissible panel,
+  // not a transient toast, so validation/error rows don't vanish unread. A nation
+  // can still opt into auto-clear by setting toast_timeout_seconds > 0.
   var v = window._appSettings ? window._appSettings.toast_timeout_seconds : undefined;
-  v = (v === undefined || v === null || v === '') ? 10 : Number(v);
+  v = (v === undefined || v === null || v === '') ? 0 : Number(v);
   if (isNaN(v) || v <= 0) return 0;
   return Math.min(v, 600) * 1000;
 }
@@ -1121,9 +1124,10 @@ function edGuard(featureName, callback) {
     // re-armed on an INSIDE click while open — after the first selection or
     // any outside click it was consumed and never re-added, so from the second
     // open onward the dropdown stayed glued open until Escape.
-    document.addEventListener('click', function(e){
+    var _onDocClick = function(e){
       if (isOpen && !wrap.contains(/** @type {Node} */(e.target)) && !drop.contains(/** @type {Node} */(e.target))) close();
-    });
+    };
+    document.addEventListener('click', _onDocClick);
 
     caret.addEventListener('mousedown', function(e){
       e.preventDefault();
@@ -1138,6 +1142,10 @@ function edGuard(featureName, callback) {
         input.value = selectedLabel;
       },
       destroy: function(){
+        // Remove the document-level outside-click listener too, or every combobox
+        // rebuild (TIC / inspection / phone pickers reopen often) leaks one that
+        // fires wrap.contains() on a detached node for the rest of the session.
+        try { document.removeEventListener('click', _onDocClick); } catch(e){}
         if (drop.parentNode) drop.parentNode.removeChild(drop);
         wrap.innerHTML = '';
       }

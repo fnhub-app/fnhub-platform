@@ -340,7 +340,19 @@ function saveArrangement() {
   var _arrModal = document.getElementById('modalNewArrangement');
   var _arrEditId = (_arrModal && _arrModal.dataset && _arrModal.dataset.savedEntryId) || '';
   var _arrPrev = _arrEditId ? d.arrangements.find(function(a){ return a.id===_arrEditId; }) : null;
-  var ref = refInput || (_arrPrev ? _arrPrev.ref : ('ARR-'+new Date().getFullYear()+'-'+String(d.arrangements.length+1).padStart(3,'0')));
+  // Scan existing refs for the year and increment the max, instead of
+  // length+1 — length-based numbering repeats ARR-YYYY-001 across reloads (and
+  // regenerated the same number for every new arrangement in a fresh session).
+  var _arrRef = (function(){
+    var prefix = 'ARR-' + new Date().getFullYear() + '-';
+    var max = 0;
+    (d.arrangements || []).forEach(function(a){
+      var r = String(a.ref || '');
+      if (r.indexOf(prefix) === 0) { var n = parseInt(r.slice(prefix.length), 10); if (isFinite(n) && n > max) max = n; }
+    });
+    return prefix + String(max + 1).padStart(3, '0');
+  })();
+  var ref = refInput || (_arrPrev ? _arrPrev.ref : _arrRef);
 
   var entry = {
     id: _arrEditId || uid(), tenantId:tid, ref:ref,
@@ -642,6 +654,35 @@ function approveLoan(loanId) {
   toast('Loan approved.' +
     (retroInterest > 0 ? '\n\nAccrued interest of ' + fmt(retroInterest) + ' for ' + daysToApproval + ' days has been posted.' : '') +
     (firstPaymentOverdue ? '\n\nNote: First payment date has passed \u2014 please follow up with tenant.' : ''));
+}
+
+// Approve a payment arrangement (ED). Arrangements are created 'pending-ed' and
+// surface in the dashboard worklist like loans; this transitions them to the
+// 'approved' (active) state every arrangement consumer filters on. No interest
+// math (unlike a loan) \u2014 an arrangement is a repayment schedule, not a debt.
+function approveArrangement(arrId) {
+  var d = getData();
+  var a = (d.arrangements || []).find(function(x){ return x.id === arrId; });
+  if (!a) return;
+  var t = getTenant(a.tenantId);
+  if (!confirm('Approve this payment arrangement for ' + (t ? tenantName(t) : 'tenant') + '?\n\n' +
+               'Total owing: ' + fmt(a.totalOwing||0) + '\nPayment: ' + fmt(a.monthlyPayment||0) +
+               '\n\nThis cannot be undone.')) return;
+  var prev = a.status;
+  a.status      = 'approved';
+  a.approvedBy  = CURRENT_USER;
+  a.approvedAt  = new Date().toISOString();
+  writeAuditEntry({
+    action: 'approve_arrangement', entity_type: 'arrangement', entity_id: arrId,
+    summary: 'Arrangement approved: ' + (t ? tenantName(t) : a.tenantId) + ' \u2014 ' + fmt(a.totalOwing||0),
+    detail: { before: {status: prev}, after: {status: 'approved'} }
+  });
+  saveData(d);
+  renderDashboard();
+  if (typeof _stmtTid !== 'undefined' && _stmtTid) renderStatementEntries();
+  var _tp = document.getElementById('page-tenants');
+  if (_tp && _tp.classList.contains('on')) renderTenantProfile(a.tenantId);
+  toast('Arrangement approved.');
 }
 
 // \u2500\u2500 REVERSALS \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500

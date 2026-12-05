@@ -1092,7 +1092,7 @@
       + '&marker=' + lat.toFixed(7) + '%2C' + lng.toFixed(7);
     iframeEl.style.display  = 'block';
     if(noCrdEl) noCrdEl.style.display  = 'none';
-    if(coordEl) coordEl.textContent    = lat.toFixed(5) + '° N  /  ' + Math.abs(lng).toFixed(5) + '° W';
+    if(coordEl) coordEl.textContent    = Math.abs(lat).toFixed(5) + '° ' + (lat >= 0 ? 'N' : 'S') + '  /  ' + Math.abs(lng).toFixed(5) + '° ' + (lng >= 0 ? 'E' : 'W');
     if(linkEl){
       linkEl.href           = 'https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lng + '&zoom=17';
       linkEl.style.display  = 'inline-block';
@@ -3713,6 +3713,7 @@
           setTimeout(function(){ _ticOpenLeaseModal(_autoLease); }, 300);
         }
       }).catch(function(err){
+        window._ticAutoLease = null;   // consume the flag even on load failure, or it auto-opens the agreement for the next tenant opened cleanly
         _ticEl('tic_loading').style.display = 'none';
         if(typeof showToast === 'function') showToast('Some tenant data could not be loaded.', { type:'error' });
         _ticRenderOverview();
@@ -3726,6 +3727,7 @@
         _ticRenderTenancyHistory();
       });
     }).catch(function(){
+      window._ticAutoLease = null;   // see above — don't leave the auto-open flag set after a failed load
       _ticEl('tic_loading').style.display = 'none';
       _ticEl('tic_panel_overview').innerHTML = '<div class="tic-error-inline">Unable to load tenant.</div>';
     });
@@ -3955,7 +3957,13 @@
       missing.push('Tenant initials (' + initDone + ' of ' + clauses.length + ' captured)');
     }
     if (!sig('ls_sig_tenant')) missing.push('Primary tenant signature');
-    if (fv('ls_co_name') && document.getElementById('ls_sig_cotenant') && !sig('ls_sig_cotenant')) {
+    // Flag a missing co-tenant signature whenever a co-tenant NAME is present,
+    // not only when the sig pad element happens to exist. The pad is built only
+    // for a co-tenant known at modal open, so a co-tenant typed in afterward
+    // silently skipped this requirement (and the PDF still printed an unsigned
+    // co-tenant block). It's a soft gate, so this just warns + offers "generate
+    // anyway" (close + reopen rebuilds the pad to sign in-app).
+    if (fv('ls_co_name') && !sig('ls_sig_cotenant')) {
       missing.push('Co-tenant signature');
     }
     if (!sig('ls_sig_staff')) missing.push('Housing staff / landlord signature');
@@ -4609,7 +4617,47 @@
     } catch(e) { console.warn('[tic] download failed:', e); }
   }
 
+  // Email the signed agreement PDF to the nation Finance mailbox (Settings ->
+  // Nation `finance_email`, resolved by notifyAgreementToFinance). The last leg
+  // of the application workflow: completed contract -> tenant file -> Finance.
+  // Fire-and-forget; silently no-ops when the notification layer isn't loaded.
+  function _ticBlobToBase64(blob){
+    return new Promise(function(resolve){
+      try {
+        var r = new FileReader();
+        r.onload = function(){ var s = String(r.result||''); var i = s.indexOf(','); resolve(i >= 0 ? s.slice(i+1) : ''); };
+        r.onerror = function(){ resolve(''); };
+        r.readAsDataURL(blob);
+      } catch(e){ resolve(''); }
+    });
+  }
+  async function _ticEmailAgreementToFinance(blob, filename, tokens){
+    if (typeof window.notifyAgreementToFinance !== 'function') return;
+    // Only send Finance an EXECUTED agreement. Staff can generate an unsigned or
+    // partially-signed copy (the soft-signature "generate anyway" path) to collect
+    // wet signatures on paper; emailing that to Finance as "the executed contract
+    // on record" would have them file/bill off an unsigned document. Skip the
+    // Finance copy until it's fully signed — re-generating once signed re-sends it.
+    try { if (typeof _ticLeaseMissingSigs === 'function' && _ticLeaseMissingSigs().length) { console.log('[lease] finance email skipped — agreement not fully signed'); return; } } catch(e){}
+    try {
+      var unit = _ticState.unit || {};
+      var addr = ((unit.num||'') + ' ' + (unit.street||'')).trim() || (tokens && (tokens.residenceStreet || '')) || (unit.id || '');
+      var b64  = await _ticBlobToBase64(blob);
+      await window.notifyAgreementToFinance({
+        tenantName:  (tokens && tokens.tenantName) || '—',
+        unitAddress: addr || '—',
+        unitId:      unit.id || '',
+        docTitle:    _LEASE_TITLES[_ticLeaseDocKey] || 'Occupancy Agreement'
+      }, b64 ? { name: filename, contentBytes: b64 } : null);
+    } catch(e){ console.warn('[lease] finance email failed:', e); }
+  }
+
+  var _ticGenLeaseBusy = false;   // in-flight guard (module scope): a double-tap on
+                                  // Generate PDF would file the PDF and email Finance twice.
   async function _ticGenerateLeasePdf() {
+    if (_ticGenLeaseBusy) { if (typeof showToast === 'function') showToast('Still generating the agreement — one moment.', {type:'info'}); return; }
+    _ticGenLeaseBusy = true;
+    try {
     // Hard gate — don't generate with a core term (fixed-term end date)
     // literally missing from the document.
     var _missingHard = _ticLeaseMissingHard();
@@ -4791,6 +4839,7 @@
         // previews the PDF and suspends this page's JS, so any upload AFTER the
         // download never ran -- the agreement generated but was never filed.
         var _res = await _ticFilePdf(blob, filename);
+        await _ticEmailAgreementToFinance(blob, filename, tokens);
         _ticDownloadBlob(blob, filename);
         var mo = document.getElementById('tic_lease_modal');
         if (mo) mo.remove();
@@ -4961,6 +5010,7 @@
 
       // SAVE FIRST, then download (iPad Safari suspends JS on the download).
       _res = await _ticFilePdf(blob, filename);
+      await _ticEmailAgreementToFinance(blob, filename, tokens);
       _ticDownloadBlob(blob, filename);
       mo = document.getElementById('tic_lease_modal');
       if (mo) mo.remove();
@@ -4970,6 +5020,7 @@
       console.error('[lease] PDF generation failed:', e);
       if (typeof showToast === 'function') showToast('PDF generation failed — see console', {type:'error'});
     }
+    } finally { _ticGenLeaseBusy = false; }
   }
   // ── Hydro One Consent for Disclosure — pre-generation modal ───────────────
   function _ticOpenHydroOneConsentModal() {
@@ -6842,8 +6893,9 @@
       if(gps && gps.latitude && gps.longitude){
         if(ef){ ef.style.display = 'flex'; }
         if(en) en.style.display = 'none';
-        if(ec) ec.textContent = parseFloat(gps.latitude).toFixed(5) + '° N, '
-                              + Math.abs(parseFloat(gps.longitude)).toFixed(5) + '° W';
+        if(ec){ var _la = parseFloat(gps.latitude), _lo = parseFloat(gps.longitude);
+          ec.textContent = Math.abs(_la).toFixed(5) + '° ' + (_la >= 0 ? 'N' : 'S') + ', '
+                         + Math.abs(_lo).toFixed(5) + '° ' + (_lo >= 0 ? 'E' : 'W'); }
         _slpPlacePin(gps.latitude, gps.longitude);
       } else {
         if(ef) ef.style.display = 'none';

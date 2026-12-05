@@ -63,7 +63,11 @@ serve(async (req) => {
     if (!targetEmail) return json({ error: 'Missing target email' }, 400)
 
     // --- Target must be a known staff member of this nation ---
-    const { data: tgtRows } = await admin.from('staff').select('email').ilike('email', targetEmail).limit(1)
+    // Escape LIKE wildcards so ilike is a case-insensitive EXACT match: an
+    // unescaped "%" would otherwise satisfy this gate for any address (defense in
+    // depth; the factor removal below still requires an exact auth-user match).
+    const likeLit = (s: string) => s.replace(/[\\%_]/g, (m) => '\\' + m)
+    const { data: tgtRows } = await admin.from('staff').select('email').ilike('email', likeLit(targetEmail)).limit(1)
     if (!tgtRows || !tgtRows.length) return json({ error: 'No staff member found for that email' }, 404)
 
     // --- Find the target auth user by email (paginate; staff lists are small) ---

@@ -137,7 +137,11 @@ function renderV2ScoringEditor() {
   var wrap = document.getElementById('scoring_model_table_wrap');
   if (!wrap) return;
 
-  var m = liveV2ScoreModel;
+  // Display the EFFECTIVE model (saved values merged over defaults) so sections
+  // absent from a saved model — e.g. overcrowding / waitlist — show their real
+  // defaults instead of 0. Edits still write to liveV2ScoreModel via
+  // updateV2ScoreOption; _effectiveV2Model fills only the display gaps.
+  var m = (typeof _effectiveV2Model === 'function') ? _effectiveV2Model() : liveV2ScoreModel;
   var t = liveV2Tiers;
 
   function pts(val, cat, key) {
@@ -1089,24 +1093,23 @@ function buildV2FormSelects() {
 
   // urgent_need select
   var unSel = document.getElementById('urgent_need');
-  if(unSel) {
-    var unRows = catRows('urgent_need');
-    if(unRows.length) {
-      var curVal = unSel.value;
-      unSel.innerHTML = unRows.map(function(r, i) {
-        var pts = (r.pts !== undefined ? r.pts : (r.p||0));
-        var val = i === 0 ? 'none' : 'level_'+i;
-        // Map by position: un1=none, un2=level_2, un3=level_3, un4=level_4
-        val = r.id === 'un1' ? 'none' : r.id === 'un2' ? 'overcrowded' : r.id === 'un3' ? 'eviction' : r.id === 'un4' ? 'emergency' : r.id === 'un5' ? 'homeless' : 'none';
-        return '<option value="'+val+'">'+ r.label + (pts > 0 ? ' (+'+pts+' pts)' : ' ('+pts+' pts)') +'</option>';
-      }).join('');
-      // Categories that exist only in the V2 model (no legacy un* row) —
-      // appended so the rebuild doesn't wipe them from the select.
-      var _tsPts = ((window.liveV2ScoreModel || {}).urgent_need || {}).temporary_shelter;
-      if (_tsPts === undefined) _tsPts = (window.DEFAULT_V2_SCORE_MODEL.urgent_need || {}).temporary_shelter || 0;
-      unSel.innerHTML += '<option value="temporary_shelter">Temporary Shelter (+' + _tsPts + ' pts)</option>';
-      if(curVal) unSel.value = curVal;
-    }
+  if(unSel && unSel.options && unSel.options.length) {
+    // ANNOTATE the static (correct-valued) options with the live model's point
+    // values rather than REBUILDING the select from legacy un* rows. The old
+    // rebuild emitted option values ('overcrowded'/'eviction'/'emergency') that
+    // are NOT keys in DEFAULT_V2_SCORE_MODEL.urgent_need, so scoreApplicationLocally
+    // fell back to 'none' (0 pts) for the single highest-weighted factor — and it
+    // dropped 5 of the 8 real options entirely. Reading the existing option values
+    // keeps them matching the model keys; we only refresh the "(+N pts)" labels.
+    var _unModel = ((window.liveV2ScoreModel || window.DEFAULT_V2_SCORE_MODEL || {}).urgent_need) || {};
+    var curVal = unSel.value;
+    Array.prototype.forEach.call(unSel.options, function(opt){
+      if(!(opt.value in _unModel)) return;                 // leave any non-model option untouched
+      var base = opt.textContent.replace(/\s*\([-+]?\d+\s*pts?\)\s*$/, '');  // strip a prior suffix (idempotent)
+      var p = _unModel[opt.value];
+      opt.textContent = base + (p > 0 ? ' (+' + p + ' pts)' : ' (' + p + ' pts)');
+    });
+    if(curVal) unSel.value = curVal;
   }
 
   // health_risk select
@@ -1124,20 +1127,11 @@ function buildV2FormSelects() {
     }
   }
 
-  // income_stability select
-  var isSel = document.getElementById('income_stability');
-  if(isSel) {
-    var isRows = catRows('income_stability');
-    if(isRows.length) {
-      var curIs = isSel.value;
-      isSel.innerHTML = isRows.map(function(r) {
-        var pts = (r.pts !== undefined ? r.pts : (r.p||0));
-        var val = r.id === 'is1' ? 'stable' : 'unstable';
-        return '<option value="'+val+'">'+r.label+' ('+pts+' pts)</option>';
-      }).join('');
-      if(curIs) isSel.value = curIs;
-    }
-  }
+  // income_stability select — intentionally NOT rebuilt. The old rebuild emitted
+  // option values 'stable'/'unstable' (model keys are stable/irregular/none) so
+  // "Irregular" fell back to the 'stable' default (+5 not +2) and "No Income" was
+  // dropped entirely. The static #income_stability options already carry the
+  // correct values and point labels, so we leave them in place.
 
   // Update household composition pt labels
   var hcRows = catRows('household_comp');
@@ -1370,8 +1364,11 @@ function scoreApplicationLocally(app) {
   // occupancy: their own (haveHouse), or — the doubled-up case — a family
   // member's home on reserve that is not their own. A member couch-surfing in
   // a packed relative's house scored ZERO here before, understating real need.
+  var _OC = (M && M.overcrowding) || {};
+  var _ocPer = isFinite(Number(_OC.per_person)) ? Number(_OC.per_person) : 1;   // allow 0 to disable
+  var _ocMax = isFinite(Number(_OC.max)) ? Number(_OC.max) : 10;
   var overcrowdingPts = (app.haveHouse || app.livingSituation === 'family_on_reserve')
-    ? Math.min(10, Math.max(0, parseInt(app.personsOverStandard || '0') || 0))
+    ? Math.min(_ocMax, Math.max(0, parseInt(app.personsOverStandard || '0') || 0) * _ocPer)
     : 0;
   var H = M.household || {};
   var deps = Math.max(0, parseInt(app.dependentsUnder18 || '0') || 0);
@@ -1384,8 +1381,10 @@ function scoreApplicationLocally(app) {
   var accessPts = pts('accessibility', app.accessibilityNeed || 'none', 'none');
   // No cap — an applicant keeps accruing +1 pt for every full year on the
   // waitlist, however long that ends up being.
+  var _WL = (M && M.waitlist) || {};
+  var _wlPer = isFinite(Number(_WL.per_year)) ? Number(_WL.per_year) : 1;   // allow 0 to disable; no cap
   var waitlistPts = 0;
-  if (app.appDate) { var yrs = (Date.now() - new Date(app.appDate).getTime()) / (365.25*24*3600*1000); waitlistPts = Math.max(0, Math.floor(yrs)); }
+  if (app.appDate) { var yrs = (Date.now() - new Date(app.appDate).getTime()) / (365.25*24*3600*1000); waitlistPts = Math.max(0, Math.floor(yrs) * _wlPer); }
   var sectionA = urgentPts + healthPts + overcrowdingPts + householdPts + accessPts + waitlistPts;
   var isNew = (app.noPriorTenancy === true || app.noPriorTenancy === 'true');
   var rentPts    = pts('rent_payment',    isNew ? 'no_history' : (app.rentPaymentHistory || 'no_history'), 'no_history');
@@ -2251,6 +2250,18 @@ window.DEFAULT_V2_SCORE_MODEL = {
   },
   arrears: {
     none: 5, cleared: 3, repayment: 1, no_repayment: -10
+  },
+  // Overcrowding + waitlist were hardcoded in scoreApplicationLocally (1 pt per
+  // person over standard, cap 10; 1 pt per full year on the waitlist, no cap).
+  // The ED editor already renders inputs for them, but with no section here
+  // _effectiveV2Model dropped any saved edits and the editor showed them as 0.
+  // Declaring them (with the historical defaults) makes those weights real and
+  // display correctly; the scorer reads them from the effective model.
+  overcrowding: {
+    per_person: 1, max: 10
+  },
+  waitlist: {
+    per_year: 1
   }
 };
 
