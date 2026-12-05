@@ -93,14 +93,9 @@ function _calcCoArrearsMonths(){
 }
 
 // ── Phone formatter ──
-// Now a thin wrapper around the shared window.formatPhone — single source
-// of truth for "(705)-000-0000" canonical formatting (parens + dashes).
-function fmtPhone(input){
-  if (!input) return;
-  input.value = (typeof formatPhone === 'function')
-    ? formatPhone(input.value)
-    : input.value;
-}
+// fmtPhone moved to shared.js (window.fmtPhone) so it's defined on every page,
+// including contractors/renos/rfq/finance.html which don't load housing-app.js
+// but render phone fields (via shared-data.js) wired to oninput="fmtPhone(this)".
 
 // ── App ID ──
 function generateAppId(){

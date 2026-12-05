@@ -491,10 +491,26 @@ window.loadJsPdf = function loadJsPdf(opts) {
 // "(705)-555-0100" without a DB migration.
 // ═══════════════════════════════════════════════════════════════════════
 window.formatPhone = function(str){
-  var v = String(str || '').replace(/\D/g, '').slice(0, 10);
+  var v = String(str || '').replace(/\D/g, '');
+  // Drop a leading NANP country code so typing/pasting "1 705 372 5639" doesn't
+  // shift the 1 into the area code -> "(170)-537-...". Only when 11 digits
+  // starting with 1 (a real 10-digit number starting with 1 isn't valid NANP).
+  if (v.length === 11 && v.charAt(0) === '1') v = v.slice(1);
+  v = v.slice(0, 10);
   if (v.length >= 7) return '(' + v.slice(0, 3) + ')-' + v.slice(3, 6) + '-' + v.slice(6);
   if (v.length >= 4) return '(' + v.slice(0, 3) + ')-' + v.slice(3);
   return v ? '(' + v : '';
+};
+
+// Canonical fmtPhone — the oninput handler every phone <input> uses
+// (oninput="fmtPhone(this)"). Defined here (shared.js loads on every page) so
+// the contractor phone fields rendered by shared-data.js on contractors /
+// renos / rfq / finance.html — which do NOT load housing-app.js — no longer
+// throw "ReferenceError: fmtPhone is not defined" on every keystroke. Thin
+// wrapper around formatPhone; the old housing-app.js copy is removed.
+window.fmtPhone = function(input){
+  if (!input) return;
+  input.value = (typeof formatPhone === 'function') ? formatPhone(input.value) : input.value;
 };
 
 // ═══════════════════════════════════════════════════════════════════════
