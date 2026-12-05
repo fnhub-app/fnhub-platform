@@ -881,6 +881,33 @@
 #scorecardView .scp-adjval.pos { color: var(--success); background: var(--success-bg); border-color: var(--success-border); }
 #scorecardView .scp-adjval.neg { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
 
+/* Pill-group selection (replaces the assessment dropdowns) */
+#scorecardView select.scp-native { display: none; }
+#scorecardView .scp-pills { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 2px; }
+#scorecardView .scp-pill { font-family: inherit; font-size: 12.5px; font-weight: 600; line-height: 1.2;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border-radius: 20px;
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); text-align: left; }
+#scorecardView .scp-pill:hover { border-color: var(--text); }
+#scorecardView .scp-pill.on { background: var(--yellow); color: var(--on-accent); border-color: var(--yellow); }
+#scorecardView .scp-pill-pt { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 9px;
+  background: var(--yellow-light); color: var(--accent-ink); flex: 0 0 auto; }
+#scorecardView .scp-pill.on .scp-pill-pt { background: rgba(255,255,255,.22); color: var(--on-accent); }
+#sc_assessment_card.scp-ro .scp-pill { pointer-events: none; opacity: .6; }
+
+/* Score breakdown summary (compact, mockup-style) */
+#scorecardView .scp-rubric-title { font-size: 11px; font-weight: 700; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--muted); padding: 2px 2px 10px; }
+#scorecardView .scp-rsec { padding: 11px 2px; border-top: 1px solid var(--border); }
+#scorecardView .scp-rsec:first-child { border-top: none; }
+#scorecardView .scp-rh { display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 7px; }
+#scorecardView .scp-rh .scp-rt { font-size: 14px; color: var(--text); font-variant-numeric: tabular-nums; }
+#scorecardView .scp-rline { display: flex; justify-content: space-between; font-size: 12.5px; padding: 3px 0; }
+#scorecardView .scp-rv { font-weight: 700; font-variant-numeric: tabular-nums; }
+#scorecardView .scp-rv.pos { color: var(--success); }
+#scorecardView .scp-rv.neg { color: var(--danger); }
+#scorecardView .scp-rv.zero { color: var(--muted); }
+
 /* Application Documents section */
 .sc-docs-hdr         { padding: 14px 18px; border-bottom: 1px solid var(--border);
                        display: flex; align-items: center; justify-content: space-between; }
