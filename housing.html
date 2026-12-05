@@ -910,7 +910,14 @@
          approval decisions (#sc_action_buttons, filled by
          renderScorecardActions) on the right. Pinned to the bottom of the
          scrolling view so it stays visible, mirroring the modal footers. -->
-    <div id="sc_action_footer" class="sc-action-footer">
+    <div id="sc_action_footer" class="sc-action-footer cf-applied">
+      <div class="cf-bar">
+        <button type="button" class="btn btn-ghost cf-actions" aria-haspopup="dialog" onclick="if(typeof scOpenActions==='function')scOpenActions();">Actions <span class="cf-chev" aria-hidden="true">&#9662;</span></button>
+      </div>
+      <!-- Real action buttons live here (hidden by .cf-applied .cf-src); the
+           Actions sheet is built from clones of them on open (scOpenActions),
+           so the dynamic approval buttons in #sc_action_buttons are always current. -->
+      <div class="cf-src" id="sc_footer_src">
       <button onclick="if(window._currentScorecardApp&&typeof openTenantCard==='function')openTenantCard(window._currentScorecardApp.id);"
               class="btn btn-ghost" title="Open this person's card (TIC)">
         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -925,8 +932,8 @@
         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
         Open
       </button>
-      <span class="sc-footer-spacer"></span>
       <div id="sc_action_buttons" class="sc-footer-actions"></div>
+      </div><!-- end cf-src -->
     </div>
 
   </div>
