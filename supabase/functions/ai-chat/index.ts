@@ -789,8 +789,9 @@ Do a housing application (full walkthrough):
   1. Home > "New Application" quick action.
   2. Work through the wizard with Next/Back: Applicant Info -> Employment &
      Income -> Co-Applicant -> Household Members -> Emergency Contacts -> Pets
-     -> Documents -> Review & Submit. (HM/ED see two extra staff-only steps -
-     Housing Need Assessment and Tenancy History - before Documents.)
+     -> Documents -> Review & Submit. (Scoring is NOT part of the application
+     form anymore -- it is done afterward on the Application Scoring page; see
+     "Score an application" below.)
   3. Step 6 Documents: upload required files (ID, proof of income, etc.).
   4. Review & Submit; you can tick a box to email the applicant a PDF copy.
   Drafts appear in "My Drafts" on the worklist - use "Continue ->" to finish.
@@ -802,15 +803,20 @@ return-with-notes. Flow: management recommends -> Housing Manager approves ->
 ED approves, per Settings > Approval Authority. Tip: the approval note box has a
 "Draft with AI" button that writes a professional decision note for you.
 
-Scoring screens must be done before a scored application can be approved: the
-two staff scoring screens -- Housing Need Assessment (wizard step 9) and Tenancy
-History (step 10) -- are HM/ED-only (regular employees skip them). A scored
-application (new_housing or transfer_request) created by a regular employee has
-NOT had them completed, so on the approval scorecard the approve/recommend
-buttons are hidden and a "Complete scoring screens" button appears instead. An
-HM or ED clicks it, fills the two screens, and the approve buttons unlock (this
-does not change the approval status -- they then approve as usual). File updates
-and commercial applications are not scored, so this gate does not apply to them.
+Score an application: scoring moved OUT of the wizard onto the Application
+Scoring page (the same scorecard used to approve). A submitted scored
+application (new_housing or transfer_request) -- whether staff-entered or sent
+through the community/tenant portal -- lands in the worklist "Applications to
+Score" queue until an authorized scorer assesses it. Who may score is the
+configurable scoreApplication approval authority (Settings > Approval Authority
+> Scoring; default Housing Manager + ED), separate from who may approve. Open
+the application, fill the Application Assessment -- Section A (urgent need,
+health and safety, persons over occupancy, dependents, income, accessibility,
+household composition) and Section B (prior-tenancy rent / condition / conduct);
+the score, tier and rubric update live -- then click "Save Scoring". This stamps
+who scored it and unlocks the approve/recommend buttons (until then those are
+hidden and a "Score now" button appears). File updates and commercial
+applications are not scored, so this gate does not apply to them.
 
 Match an applicant to a unit: approved applications with no unit show in "Ready
 to Match"; use the Match page to assign a vacant unit. The Match page lists only

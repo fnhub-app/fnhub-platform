@@ -261,9 +261,10 @@
     <h2>Who does what</h2>
     <table><thead><tr><th>Role</th><th>Can do</th></tr></thead><tbody>
     <tr><td>Housing Employee (L1/L2)</td><td>Create and edit applications, submit them.</td></tr>
-    <tr><td>Housing Manager</td><td>The above, plus recommend/approve at the HM stage and complete staff scoring screens.</td></tr>
-    <tr><td>Executive Director</td><td>Final approval, return, decline, override, and complete scoring.</td></tr>
+    <tr><td>Housing Manager</td><td>The above, plus recommend/approve at the HM stage and score applications on the Application Scoring page.</td></tr>
+    <tr><td>Executive Director</td><td>Final approval, return, decline, override, and score applications.</td></tr>
     </tbody></table>
+    <p>Who can score is the configurable <strong>scoreApplication</strong> authority (Settings &rarr; Approval Authority &rarr; Scoring) &mdash; the ED can delegate it beyond the default Housing Manager + ED.</p>
     <h2>The three application types</h2>
     <table><thead><tr><th>Type</th><th>Meaning</th><th>Scored?</th><th>On Match?</th></tr></thead><tbody>
     <tr><td>New Housing</td><td>Seeking a unit.</td><td>Yes</td><td>Yes</td></tr>
@@ -453,6 +454,7 @@
     <h2>The sections</h2>
     <table><thead><tr><th>Section</th><th>Lists</th><th>Action</th></tr></thead><tbody>
     <tr><td>My Drafts</td><td>Draft applications, Maintenance Requests, and RFQs you started.</td><td>Continue or Archive.</td></tr>
+    <tr><td>Applications to Score</td><td>Submitted scored applications (staff- or portal-submitted) that still need their assessment. Shown to roles with the scoreApplication authority.</td><td>Score &rarr; (opens the Application Scoring page).</td></tr>
     <tr><td>Applications</td><td>Submitted apps for management; returned apps for the owner.</td><td>Open the scorecard.</td></tr>
     <tr><td>Renovations Waiting Approval</td><td>Maintenance Requests needing HM or ED sign-off.</td><td>Opens the request to approve in place.</td></tr>
     <tr><td>RFQs Open for Bids</td><td>Issued RFQs awaiting bids.</td><td>Open the RFQ.</td></tr>
@@ -1381,7 +1383,8 @@
     <tr><td>Renovation / SOW approvals</td><td>Who can sign off a Maintenance Request (HM and ED stages).</td></tr>
     <tr><td>Assign Work Order</td><td>Who can assign a maintenance job to in-house crew or a contractor.</td></tr>
     <tr><td>Match / override match</td><td>Who can place an applicant, and who can approve an oversized-unit match.</td></tr>
-    <tr><td>Edit Scoring Model</td><td>Who can change the application scoring point values.</td></tr>
+    <tr><td>Score an application (Scoring group)</td><td>Who can open and complete the Application Assessment on the Application Scoring page &mdash; and who sees the "Applications to Score" worklist queue. Default Housing Manager + ED; separate from who can approve.</td></tr>
+    <tr><td>Edit Scoring Model</td><td>Who can change the application scoring point values (the model itself, not the scoring of an individual application).</td></tr>
     <tr><td>Edit Match Priority</td><td>Who can change the placement-order model on Match (separate from scoring).</td></tr>
     <tr><td>Approve Inspection</td><td>Who can sign off a unit inspection report.</td></tr>
     <tr><td>Manage Projects / Allocate Costs</td><td>Who can create/edit capital projects, and who can allocate project costs to units.</td></tr>
@@ -1534,6 +1537,7 @@
 
   var SET_SCORING = `
     <p>This tab controls two separate things: the <strong>Application Scoring Model</strong> (how much need/urgency each applicant earns, which ranks the waitlist) and <strong>Match Priority</strong> (who gets placed into a vacant unit first). Scoring measures need; match priority decides placement order.</p>
+    <p>This tab sets <em>the model</em> (the point values) and is ED-only. It is <strong>separate</strong> from who may actually <em>score an individual application</em> &mdash; that is the <strong>scoreApplication</strong> authority in Settings &rarr; Approval Authority &rarr; Scoring (default Housing Manager + ED), and the scoring itself is done on the Application Scoring page (the scorecard), not here.</p>
     <div class="ht-fig"><div class="ht-flow">
     <div class="ht-fstep"><div class="ht-fttl">Application Scoring</div><div class="ht-fsub">How urgent is the need? &mdash; ranks the waitlist.</div></div>
     <div class="ht-fstep"><div class="ht-fttl">Match Priority</div><div class="ht-fsub">Who do we house first? &mdash; sets placement order.</div></div>
