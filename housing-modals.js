@@ -1708,54 +1708,83 @@ function printScorecard(){
                  : s >= _t.high     ? '#e8eef5'
                  : s >= _t.medium   ? 'var(--warn-amber-bg)'
                  :                    '#fef2f2';
-  // V2 breakdown has a nested structure: sectionA.{urgent,health,...}, sectionB.{rent,condition,...}, arrears, edAdjustment.
-  // Flatten it into a flat list of rows with friendly labels.
   var sA = bd.sectionA || {};
   var sB = bd.sectionB || {};
-  var V2ROWS = [
-    {section:'A', label:'Urgent Need / Displacement',    val:sA.urgent},
-    {section:'A', label:'Health & Safety Risk',          val:sA.health},
-    {section:'A', label:'Overcrowding',                  val:sA.overcrowding},
-    {section:'A', label:'Household Composition',         val:sA.household},
-    {section:'A', label:'Accessibility Need',            val:sA.accessibility},
-    {section:'A', label:'Waitlist Duration',             val:sA.waitlist},
-    {section:'B', label:'Rent Payment History',          val:sB.rent},
-    {section:'B', label:'Unit Condition History',        val:sB.condition},
-    {section:'B', label:'Tenancy Conduct',               val:sB.conduct},
-    {section:'B', label:'Income Stability',              val:sB.income},
-    {section:'C', label:'Arrears Deduction',             val:bd.arrears}
-  ];
-  var currentSection = '';
-  var tableRows = V2ROWS.map(function(row){
-    var v = (row.val === undefined || row.val === null) ? 0 : row.val;
-    var col = v>0?'var(--success)':v<0?'var(--danger)':'var(--muted)';
-    var sectionHdr = '';
-    if(row.section !== currentSection) {
-      currentSection = row.section;
-      var sectLabel = row.section === 'A' ? 'Section A — Housing Need'
-                   : row.section === 'B' ? 'Section B — Tenant Responsibility'
-                   :                       'Section C — Arrears';
-      sectionHdr = '<tr><td colspan="2" style="padding:10px 12px 4px;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);background:var(--bg);border-top:1px solid var(--border);">'+sectLabel+'</td></tr>';
-    }
-    return sectionHdr + '<tr style="border-bottom:1px solid var(--border);"><td style="padding:8px 12px;font-weight:600;font-size:11px;">'+row.label+'</td><td style="padding:8px 12px;text-align:right;font-size:14px;font-weight:700;color:'+col+';">'+(v>0?'+':'')+v+'</td></tr>';
-  }).join('');
-  var edAdj=bd.edAdjustment||0;
-  if(edAdj)tableRows+='<tr style="border-top:2px solid var(--yellow);"><td style="padding:8px 12px;font-weight:700;">ED Adjustment</td><td style="padding:8px 12px;text-align:right;font-size:14px;font-weight:700;color:'+(edAdj>0?'var(--success)':'var(--danger)')+'">'+(edAdj>0?'+':'')+edAdj+'</td></tr>';
+  var esc = (typeof escapeHtml === 'function') ? escapeHtml : function(x){ return String(x==null?'':x); };
+  // Human labels for the selected assessment values (mirror the on-screen pills).
+  var _L = {
+    urgentNeed:{none:'No urgent need',separation:'Separation / divorce',eviction_risk:'Eviction risk',homeless_eviction:'Homelessness / imminent eviction',temporary_shelter:'Temporary shelter',homeless:'Homeless / no fixed address',domestic_violence:'Domestic violence / IPV',fire_disaster:'Fire, flood or disaster'},
+    healthRisk:{none:'None',minor:'Minor',moderate:'Moderate',severe:'Severe / imminent'},
+    incomeStability:{stable:'Stable income',irregular:'Irregular / unstable',none:'No income'},
+    accessibilityNeed:{none:'None',moderate:'Moderate',high:'High'},
+    rentPaymentHistory:{no_history:'No prior tenancy (neutral)',excellent:'Excellent',mostly:'Mostly on time',occasional:'Occasionally late',frequent:'Frequently late'},
+    unitCondition:{no_history:'No prior tenancy (neutral)',excellent:'Excellent',good:'Good',fair:'Fair',damage:'Damage noted'},
+    tenancyConduct:{no_history:'No prior tenancy (neutral)',clean:'No complaints (2 yrs)',minor:'Minor, resolved',unresolved:'Ongoing unresolved'},
+    arrears:{none:'No arrears',cleared:'Cleared',repayment:'On repayment plan',no_repayment:'Arrears, no plan'}
+  };
+  function _lbl(map, v){ return (_L[map] && _L[map][v]) || (v || '—'); }
+  var noPrior = (app.noPriorTenancy !== undefined) ? !!app.noPriorTenancy : true;
+  var comp = [];
+  if(app.loneParent) comp.push('Lone parent');
+  if(app.elderInHousehold) comp.push('Elder in household');
+  if(app.householdDisability) comp.push('Member with disability');
+  // Assessment summary (WHAT was selected) — label/value rows.
+  function _arow(label, value){ return '<div style="display:flex;justify-content:space-between;gap:16px;padding:5px 0;border-bottom:1px solid var(--border);font-size:11px;"><span style="color:var(--muted);">'+esc(label)+'</span><span style="font-weight:600;text-align:right;">'+esc(value)+'</span></div>'; }
+  var assessA = _arow('Urgent need / displacement', _lbl('urgentNeed', app.urgentNeed))
+    + _arow('Health & safety risk', _lbl('healthRisk', app.healthRisk))
+    + _arow('Persons over occupancy standard', (app.personsOverStandard != null ? app.personsOverStandard : 0))
+    + _arow('Dependents under 18', (app.dependentsUnder18 != null && app.dependentsUnder18 !== '' ? app.dependentsUnder18 : '—'))
+    + _arow('Income stability', _lbl('incomeStability', app.incomeStability))
+    + _arow('Accessibility need', _lbl('accessibilityNeed', app.accessibilityNeed))
+    + _arow('Household composition', comp.length ? comp.join(', ') : 'None');
+  var assessB = _arow('Prior tenancy on record', noPrior ? 'No — first-time applicant' : 'Yes — has prior tenancy')
+    + (noPrior ? '' : (_arow('Rent payment history', _lbl('rentPaymentHistory', app.rentPaymentHistory))
+        + _arow('Unit condition / no damage', _lbl('unitCondition', app.unitCondition))
+        + _arow('Tenancy conduct', _lbl('tenancyConduct', app.tenancyConduct))));
+  var arrLbl = _lbl('arrears', app.arrearsStatus || app.arrears_status || 'none');
+  // Compact score breakdown (matches the on-screen "Score breakdown").
+  function _brow(label, v){ v = v || 0; var c = v>0?'var(--success)':v<0?'var(--danger)':'var(--muted)'; return '<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:11px;"><span>'+esc(label)+'</span><span style="font-weight:700;color:'+c+';">'+(v>0?'+':'')+v+'</span></div>'; }
+  function _bsec(title, total, rows){ return '<div style="padding:9px 0;border-top:1px solid var(--border);"><div style="display:flex;justify-content:space-between;align-items:baseline;font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin-bottom:5px;"><span>'+title+'</span><span style="color:var(--text);font-size:13px;">'+total+'</span></div>'+rows+'</div>'; }
+  var adj = (bd.arrears||0) + (bd.edAdjustment||0);
+  var breakdownHtml = _bsec('Section A &middot; Need', (sA.total||0), _brow('Urgent need', sA.urgent)+_brow('Health & safety', sA.health)+_brow('Over-occupancy', sA.overcrowding)+_brow('Household', sA.household)+_brow('Accessibility', sA.accessibility)+_brow('Waitlist tenure', sA.waitlist))
+    + _bsec('Section B &middot; Tenancy', (sB.total||0), _brow('Rent payment', sB.rent)+_brow('Unit condition', sB.condition)+_brow('Conduct', sB.conduct)+_brow('Income stability', sB.income))
+    + _bsec('Adjustments', (adj>0?'+':'')+adj, _brow('Arrears standing', bd.arrears)+_brow('Director adjustment', bd.edAdjustment));
+  var scoredStamp = app.scoringStaffCompleted
+    ? ('Scored by '+esc(app.scoringCompletedBy||'—')+(app.scoringCompletedAt?' on '+new Date(app.scoringCompletedAt).toLocaleDateString('en-CA'):''))
+    : 'Not yet scored';
+  var barPct = Math.min(100, Math.max(0, Math.round((s / Math.max(100, (_t.critical||80)*1.25)) * 100)));
+  var sectLbl = 'font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);';
+  var cardSty = 'border:1px solid var(--border);border-radius:8px;padding:12px 15px;margin-bottom:14px;';
   var doc='<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>Score Report — '+name+'</title>'
     +'<style>'+_printThemeStyles()+'*{box-sizing:border-box;margin:0;padding:0;}@page{size:letter;margin:16mm 14mm;}body{font-family:Arial,sans-serif;font-size:11px;color:var(--text);background:var(--surface);}.footer{position:fixed;bottom:8mm;left:0;right:0;padding:0 14mm;display:flex;justify-content:space-between;font-size:9px;color:var(--muted);border-top:1px solid var(--border);padding-top:5px;}</style>'
     +'</head><body>'
     +'<div style="display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid var(--yellow);padding-bottom:12px;margin-bottom:16px;">'
-    +'<div class="flex-g10">'+(logoSrc?'<img src="'+logoSrc+'" style="width:40px;height:40px;object-fit:contain;" alt="'+(window.NATION_CONFIG&&NATION_CONFIG.short||'')+'"/>':'')+'<div><div class="js-txt-lg">'+(window.NATION_CONFIG&&NATION_CONFIG.short||'')+' Housing — Score Report</div><div style="font-size:10px;color:var(--muted);">'+(window.NATION_CONFIG&&(NATION_CONFIG.display_name||NATION_CONFIG.name)||'')+'</div></div></div>'
+    +'<div class="flex-g10">'+(logoSrc?'<img src="'+logoSrc+'" style="width:40px;height:40px;object-fit:contain;" alt="'+(window.NATION_CONFIG&&NATION_CONFIG.short||'')+'"/>':'')+'<div><div class="js-txt-lg">'+(window.NATION_CONFIG&&NATION_CONFIG.short||'')+' Housing — Application Score Report</div><div style="font-size:10px;color:var(--muted);">'+(window.NATION_CONFIG&&(NATION_CONFIG.display_name||NATION_CONFIG.name)||'')+'</div></div></div>'
     +'<div style="text-align:right;font-size:10px;color:var(--muted);line-height:1.7;"><strong style="font-size:12px;color:var(--text);">'+name+'</strong><br/>'+app.id+'<br/>Generated: '+today+'</div></div>'
-    +'<div style="display:flex;align-items:center;gap:24px;background:var(--dark);border-radius:8px;padding:16px 20px;margin-bottom:16px;">'
-    +'<div><div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:4px;">Total Score</div><div style="font-size:40px;font-weight:700;color:var(--yellow);line-height:1;">'+s+'</div></div>'
-    +'<div style="width:1px;height:40px;background:var(--dark-border);"></div>'
-    +'<div><div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:6px;">Priority Tier</div><div style="font-size:13px;font-weight:700;padding:6px 14px;border-radius:6px;background:'+tierBg2+';color:'+tierColor2+';">'+(app.tier||'—')+'</div></div>'
-    +'<div style="flex:1;"><div style="font-size:9px;color:var(--muted);margin-bottom:4px;">Score Bar</div><div style="height:6px;background:var(--dark-border);border-radius:3px;overflow:hidden;"><div style="height:100%;width:'+Math.min(100,Math.max(0,Math.round((s/Math.max(100,(_t.critical||80)*1.25))*100)))+'%;background:'+tierColor2+';border-radius:3px;"></div></div></div></div>'
-    +'<table style="width:100%;border-collapse:collapse;border:1px solid var(--border);margin-bottom:16px;">'
-    +'<thead><tr style="background:var(--dark);border-bottom:2px solid var(--yellow);"><th style="padding:8px 12px;text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);font-weight:700;">Category</th><th style="padding:8px 12px;text-align:right;font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);font-weight:700;width:60px;">Score</th></tr></thead>'
-    +'<tbody>'+tableRows+'</tbody>'
-    +'<tfoot><tr style="background:var(--bg);border-top:2px solid var(--dark);"><td style="padding:10px 12px;font-weight:700;">Total</td><td style="padding:10px 12px;text-align:right;font-size:18px;font-weight:700;">'+(s>0?'+':'')+s+'</td></tr></tfoot></table>'
+    // Light score hero (matches the on-screen page).
+    +'<div style="display:flex;align-items:center;gap:22px;border:1px solid var(--border);border-left:4px solid var(--yellow);border-radius:8px;padding:14px 18px;margin-bottom:14px;">'
+    +'<div><div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);">Priority score</div><div style="font-size:40px;font-weight:800;color:var(--yellow);line-height:1;">'+s+'</div></div>'
+    +'<div><div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:5px;">Priority tier</div><div style="display:inline-block;font-size:13px;font-weight:700;padding:5px 14px;border-radius:20px;background:'+tierBg2+';color:'+tierColor2+';">'+(app.tier||'—')+'</div></div>'
+    +'<div style="flex:1;"><div style="height:7px;background:var(--border);border-radius:4px;overflow:hidden;"><div style="height:100%;width:'+barPct+'%;background:'+tierColor2+';border-radius:4px;"></div></div><div style="display:flex;justify-content:space-between;font-size:8px;color:var(--muted);margin-top:4px;font-weight:600;"><span>Low</span><span>Medium</span><span>High</span><span>Critical</span></div></div>'
+    +'</div>'
+    // Applicant context.
+    +'<div style="'+cardSty+'display:flex;flex-wrap:wrap;gap:6px 28px;">'
+    +'<div style="font-size:11px;"><span style="color:var(--muted);">Reserve status: </span><strong>'+esc(app.reserve||'—')+'</strong></div>'
+    +'<div style="font-size:11px;"><span style="color:var(--muted);">App type: </span><strong>'+(app.appType==='transfer_request'?'Transfer':'New Housing')+'</strong></div>'
+    +'<div style="font-size:11px;"><span style="color:var(--muted);">Status: </span><strong>'+esc((app.status||'').replace(/_/g,' '))+'</strong></div>'
+    +'<div style="font-size:11px;"><span style="color:var(--muted);">Arrears standing: </span><strong>'+esc(arrLbl)+'</strong></div>'
+    +'</div>'
+    // Assessment (what was selected).
+    +'<div style="'+cardSty+'">'
+    +'<div style="'+sectLbl+'margin-bottom:6px;">Assessment — Housing Need</div>'+assessA
+    +'<div style="'+sectLbl+'margin:12px 0 6px;">Assessment — Tenancy History</div>'+assessB
+    +'</div>'
+    // Score breakdown.
+    +'<div style="'+cardSty+'">'
+    +'<div style="'+sectLbl+'">Score breakdown</div>'+breakdownHtml
+    +'<div style="display:flex;justify-content:space-between;border-top:2px solid var(--text);padding-top:8px;margin-top:6px;font-weight:700;"><span>Total priority score</span><span style="font-size:16px;">'+s+'</span></div>'
+    +'</div>'
+    +'<div style="font-size:10px;color:var(--muted);margin-bottom:14px;">'+esc(scoredStamp)+'</div>'
     +'<div class="footer"><span>'+escapeHtml(buildNationFooterStrip())+'</span><span>Generated '+today+'</span></div>'
   showPrintPanel(doc, 'Score Report');
 }
