@@ -1352,7 +1352,13 @@ function saveApplicationRecord(opts){
     // Preserve a prior completion and never un-set it on a later edit.
     scoringStaffCompleted: isFileUpdate ? true : (function(){
       var _ex = applications.find(function(a){ return a.id === appId; });
-      return !!((_ex && _ex.scoringStaffCompleted) || _isHmOrEdRole());
+      if (_ex && _ex.scoringStaffCompleted) return true;   // preserve; never un-set
+      // Only a FINAL submit by an HM/ED (who has gone through the step 9/10
+      // scoring screens) newly marks scoring complete. A draft auto-save — e.g.
+      // the one goTo fires on every Next — must NOT set it: an HM merely opening
+      // a regular employee's scored draft and clicking Next used to clear the
+      // approval gate without the scoring screens ever being completed.
+      return !(opts && opts.draft) && _isHmOrEdRole();
     })(),
 
     // ── Signatures (applicant + co-applicant + staff) ──
