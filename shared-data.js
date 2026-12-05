@@ -2994,7 +2994,11 @@ function _cwoDetailFromSow(sow, unit){
     // True once the contractor has asked housing to sign the job off (and it
     // hasn't been approved/rejected yet) — the portal shows "awaiting sign-off"
     // and hides the Mark-complete button.
-    completionRequested: !!(sow.completionRequest && !sow.completionRequest.resolved)
+    completionRequested: !!(sow.completionRequest && !sow.completionRequest.resolved),
+    // Contractor's acceptance of the work order (contractor-upload kind=accept):
+    // {accepted, by, byKey, contractorId, at}. The portal shows the accept box or
+    // the accepted state from this; the staff SOW tab shows the same record.
+    acceptance:          (sow.acceptance && typeof sow.acceptance === 'object') ? sow.acceptance : null
   };
 }
 window._cwoDetailFromSow = _cwoDetailFromSow;
@@ -8244,21 +8248,9 @@ function populateSow(data){
   set('sow_end_date',data.endDate); set('sow_notes',data.notes);
   set('sow_hm_name',data.hmName); set('sow_hm_date',data.hmDate);
   set('sow_ed_name',data.edName); set('sow_ed_date',data.edDate);
-  // Restore signatures
-  if(data.tenantSig) {
-    set('sow_sig_tenant_name', data.tenantSig.name);
-    set('sow_sig_tenant_date', data.tenantSig.date);
-    // Use _restoreSignature (not _restoreSigCanvas) so TYPED and WET signatures
-    // restore too — and the pad lands on the right tab, so re-saving from the
-    // review step doesn't overwrite the stored signature with '' (getSigDataURL
-    // reads the visible panel).
-    setTimeout(function(){ _restoreSignature('sow_sig_canvas_tenant', data.tenantSig.image); }, 150);
-  }
-  if(data.staffSig) {
-    set('sow_sig_staff_name', data.staffSig.name);
-    set('sow_sig_staff_date', data.staffSig.date);
-    setTimeout(function(){ _restoreSignature('sow_sig_canvas_staff', data.staffSig.image); }, 150);
-  }
+  // Signature pads were replaced by the read-only Contractor Acceptance panel;
+  // the SOW modal renders it from data.acceptance on open (_sowRenderAcceptance).
+  // Legacy data.tenantSig/staffSig are preserved on the record but no longer shown.
   // Restore attached files — render via housing-modals.js helper
   window._sowFiles = (data.files || []).slice();
   if (typeof renderSowFiles === 'function') renderSowFiles();
@@ -10918,19 +10910,13 @@ function resetRenoScoreModel() {
 }
 function resetSow(){
   ['sow_address','sow_tenant_name','sow_prepared_by','sow_po_number','sow_contractor','sow_total_cost',
-   'sow_notes','sow_hm_name','sow_ed_name','sow_request_source','sow_source_contact',
-   'sow_sig_tenant_name','sow_sig_staff_name'].forEach(function(id){
+   'sow_notes','sow_hm_name','sow_ed_name','sow_request_source','sow_source_contact'].forEach(function(id){
     var el=document.getElementById(id); if(el) el.value='';
   });
-  ['sow_condition','sow_start_date','sow_end_date','sow_hm_date','sow_ed_date',
-   'sow_sig_tenant_date','sow_sig_staff_date'].forEach(function(id){
+  ['sow_condition','sow_start_date','sow_end_date','sow_hm_date','sow_ed_date'].forEach(function(id){
     var el=document.getElementById(id); if(el) el.value='';
   });
-  // Clear signature canvases
-  if(typeof clearSig === 'function') {
-    clearSig('sow_sig_canvas_tenant');
-    clearSig('sow_sig_canvas_staff');
-  }
+  // Signature pads were removed (contractor acceptance is captured in the portal).
   ['sow_mold','sow_asbestos','sow_electrical','sow_structural','sow_plumbing','sow_fire',
    'sow_rent_arrears','sow_tenant_damage','sow_negligence','sow_vandalism','sow_police_report'].forEach(function(id){
     var el=document.getElementById(id); if(el) el.checked=false;

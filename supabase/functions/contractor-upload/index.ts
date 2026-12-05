@@ -29,7 +29,7 @@ const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const STORAGE_BUCKET       = Deno.env.get("STORAGE_BUCKET") || "housing-files";
 const MAX_B64_LEN          = 14000000;              // ~10 MB raw
 const MAX_NOTE_LEN         = 4000;
-const ALLOWED_KINDS        = ["photo", "invoice", "note", "progress", "wsib", "insurance", "add_person", "completion", "set_invoice_access", "owner_add_person", "owner_remove_person"];
+const ALLOWED_KINDS        = ["photo", "invoice", "note", "progress", "wsib", "insurance", "add_person", "completion", "accept", "set_invoice_access", "owner_add_person", "owner_remove_person"];
 // Compliance proofs file to the CONTRACTOR record (not a unit), under the same
 // contractors/<id>/<bucket>/ path the Contractor card reads back.
 const COMPLIANCE_KINDS     = ["wsib", "insurance"];
@@ -300,6 +300,9 @@ serve(async (req: Request) => {
     // No file, no extra fields -- the contractor signalling the job is done.
     // (Handled below; it must NOT fall into the file-validation branch, which
     // would wrongly reject it for having no image/PDF.)
+  } else if (kind === "accept") {
+    // No file -- the contractor accepting the work order and agreeing to terms.
+    // Handled below; must not fall into the file-validation branch.
   } else {
     if (!isAllowedType(contentType)) return jsonResponse({ error: "Only images and PDFs are allowed" }, 415);
     // Strip a data: URI prefix if the client left one on.
@@ -637,6 +640,55 @@ serve(async (req: Request) => {
     // Flag it on the staff worklist (no approval needed for notes).
     await recordSubmission({ kind: "note", status: "new", text: noteText });
     return jsonResponse({ ok: true, kind: "note" });
+  }
+
+  // Accept: no file, no approval. Record the contractor's acceptance of this work
+  // order (and agreement to its terms) onto the SOW record (sow.acceptance) so the
+  // staff Maintenance Request modal shows it, and mirror it onto the projection so
+  // the portal shows "Accepted" on reload. Audited server-side as
+  // 'contractor_accepted' (the staff signature pads were removed).
+  if (kind === "accept") {
+    const nowIso = new Date().toISOString();
+    // Resolve a human name for the record: the caller's own person entry on the
+    // contractor, else the contractor's business name, else the phone/email.
+    let byName = user.phone || user.email || contractorId;
+    try {
+      const { data: cRows } = await admin.from("housing_contractors").select("name, data").eq("id", contractorId).limit(1);
+      const cRow = cRows && (cRows[0] as Record<string, unknown> | undefined);
+      const cData = (cRow && cRow.data && typeof cRow.data === "object") ? cRow.data as Record<string, unknown> : {};
+      const ppl = Array.isArray(cData.people) ? cData.people as Array<Record<string, unknown>> : [];
+      const apk = phoneKey(user.phone), aek = emailKey(user.email);
+      const me = ppl.find((p) => p && ((apk && phoneKey(p.phone) === apk) || (aek && emailKey(p.email) === aek)));
+      if (me && me.name) byName = String(me.name);
+      else if (cRow && cRow.name) byName = String(cRow.name);
+    } catch (_e) { /* keep the phone/email fallback */ }
+    const acceptance = { accepted: true, by: byName, byKey: (phoneKey(user.phone) || emailKey(user.email) || ""), contractorId: contractorId, at: nowIso };
+    try {
+      const { data: sowRows } = await admin.from("housing_sow").select("data").eq("unit_id", unitId).limit(1);
+      const sowRow = sowRows && (sowRows[0] as Record<string, unknown> | undefined);
+      const data = sowRow && (sowRow.data as Record<string, unknown> | undefined);
+      const sows = data && Array.isArray(data.sows) ? data.sows as Array<Record<string, unknown>> : null;
+      const sow = sows ? sows.find((s) => s && String(s.project_number) === projectNumber) : null;
+      if (!data || !sow) return jsonResponse({ error: "Work order not found" }, 404);
+      sow.acceptance = acceptance;
+      await admin.from("housing_sow").update({ data: data, updated_at: nowIso }).eq("unit_id", unitId);
+    } catch (_e) {
+      return jsonResponse({ error: "Could not record acceptance" }, 500);
+    }
+    // Mirror onto the projection so the portal shows "Accepted" on reload.
+    try {
+      const woData = (wo.data && typeof wo.data === "object") ? wo.data as Record<string, unknown> : {};
+      woData.acceptance = acceptance;
+      await admin.from("contractor_work_orders").update({ data: woData, updated_at: nowIso }).eq("id", wo.id);
+    } catch (_e) { /* non-fatal */ }
+    try {
+      await admin.from("housing_audit_log").insert({
+        entity_type: "tenant", entity_id: unitId, action: "contractor_accepted",
+        detail: JSON.stringify({ by: byName, project_number: projectNumber, source: "contractor_portal", actor_name: user.phone || contractorId }),
+        actor: user.phone || user.id, created_at: nowIso,
+      });
+    } catch (_e) { /* non-fatal */ }
+    return jsonResponse({ ok: true, kind: "accept", acceptance: acceptance });
   }
 
   // Progress: no file, no approval. Write the contractor-reported % to the SOW's

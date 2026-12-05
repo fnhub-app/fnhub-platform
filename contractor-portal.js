@@ -590,6 +590,39 @@
     }).catch(function () { completeMsg('Could not send. Please try again.', true); });
   }
 
+  // Accept the work order + agree to terms (contractor-upload kind=accept). No
+  // file; records acceptance onto the SOW and mirrors it to the projection.
+  function _fmtAcceptDate(iso) {
+    try { return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); }
+    catch (e) { return String(iso || '').slice(0, 10); }
+  }
+  function acceptMsg(m, isErr) {
+    var e = el('cp_accept_msg'); if (!e) return;
+    e.textContent = m || ''; e.className = isErr ? 'cp-msg cp-err' : 'cp-msg';
+  }
+  function acceptWorkOrder() {
+    if (!currentWO || !session || !session.access_token) return;
+    var chk = el('cp_accept_chk');
+    if (!chk || !chk.checked) { acceptMsg('Tick the box to accept this work order and agree to the terms.', true); return; }
+    acceptMsg('Sending…');
+    fetch(SB + '/functions/v1/contractor-upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': ANON, 'Authorization': 'Bearer ' + session.access_token },
+      body: JSON.stringify({ unitId: currentWO.sow_unit_id, projectNumber: currentWO.sow_project_number, kind: 'accept' })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; });
+    }).then(function (res) {
+      if (res.ok && res.d && res.d.ok) {
+        if (!currentWO.data) currentWO.data = {};
+        currentWO.data.acceptance = (res.d && res.d.acceptance) || { accepted: true, at: new Date().toISOString() };
+        var i = workOrders.indexOf(currentWO);
+        if (i >= 0) showWorkOrder(i);   // re-render: now shows the accepted state
+      } else {
+        acceptMsg((res.d && res.d.error) || 'Could not record acceptance. Please try again.', true);
+      }
+    }).catch(function () { acceptMsg('Could not record acceptance. Please try again.', true); });
+  }
+
   // Drag-and-drop + click-to-choose dropzone wired to a hidden <input type=file>.
   // Mirrors the admin control plane's uploader. drop -> onFiles(FileList);
   // click -> opens the file picker (whose own change handler runs the upload).
@@ -663,6 +696,21 @@
                + '<span class="cp-doc-dl">Download</span></div>';
         }).join('')
       : '<div class="cp-empty">No documents shared.</div>');
+    // Work-order acceptance: the contractor accepts the job and agrees to the
+    // terms before working. Recorded by contractor-upload (kind=accept) onto the
+    // SOW; the staff app shows the result. Read-only once accepted.
+    var _acc = (d.acceptance && typeof d.acceptance === 'object') ? d.acceptance : null;
+    var _accepted = !!(_acc && _acc.accepted);
+    var acceptHtml = '<h3 class="cp-h3">Work order acceptance</h3>'
+      + (_accepted
+          ? '<div class="cp-note">&#10003; You accepted this work order and agreed to the terms'
+            + (_acc.at ? ' on <strong>' + esc(_fmtAcceptDate(_acc.at)) + '</strong>' : '') + '.</div>'
+          : ('<label class="cp-note" style="display:flex;gap:9px;align-items:flex-start;cursor:pointer;">'
+            +   '<input type="checkbox" id="cp_accept_chk" style="width:18px;height:18px;margin-top:1px;flex:0 0 18px;"/>'
+            +   '<span>I accept this work order and agree to the terms of work &mdash; scope, pricing, schedule, and the WSIB &amp; insurance requirements.</span>'
+            + '</label>'
+            + '<div class="cp-upload-row"><button type="button" class="cp-upbtn" data-cp-accept="1">Accept work order</button></div>'
+            + '<div class="cp-msg" id="cp_accept_msg"></div>'));
     el('cp_detail').innerHTML =
       '<button type="button" class="cp-back" data-cp-back>&larr; Back to work orders</button>'
       + '<h1>' + esc(w.address || w.sow_unit_id || '') + '</h1>'
@@ -679,6 +727,7 @@
       + field('Contact phone', d.contactPhone)
       + scopeHtml
       + docsHtml
+      + acceptHtml
       + '<div class="cp-msg" id="cp_detail_msg"></div>'
       + '<h3 class="cp-h3">Progress</h3>'
       + (isClosed
@@ -1029,6 +1078,7 @@
         if (inp) inp.click();
         return;
       }
+      if (e.target.closest('[data-cp-accept]'))   { acceptWorkOrder(); return; }
       if (e.target.closest('[data-cp-note]'))     { sendNote(); return; }
       if (e.target.closest('[data-cp-progress]')) { updateProgress(); return; }
       if (e.target.closest('[data-cp-complete]')) { markComplete(); return; }

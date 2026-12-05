@@ -2129,14 +2129,6 @@ async function _generateSowPdfBase64(mode) {
     }
     return String(v);
   }
-  function getSig(canvasId) {
-    if (typeof getSigDataURL === 'function') {
-      try { return getSigDataURL(canvasId); } catch (e) { return ''; }
-    }
-    var c = document.getElementById(canvasId);
-    try { return c ? c.toDataURL('image/png') : ''; } catch (e) { return ''; }
-  }
-
   var today    = new Date().toLocaleDateString('en-CA');
   var projNum  = (window._sowEditingProjectNumber) || '—';
   var unitAddr = fld('sow_address') || '—';
@@ -2242,48 +2234,10 @@ async function _generateSowPdfBase64(mode) {
     gap();
   }
 
-  // Signatures — omitted when Settings -> Contracts hides signature sections.
-  if (!_docSigsHidden()) {
-  sectionHeader('Signatures');
-  var tenantSig    = getSig('sow_sig_canvas_tenant');
-  var staffSig     = getSig('sow_sig_canvas_staff');
-  var tenantName   = fld('sow_sig_tenant_name') || fld('sow_tenant_name') || '—';
-  var tenantDate   = fld('sow_sig_tenant_date') || '—';
-  var staffName    = fld('sow_sig_staff_name')  || fld('sow_prepared_by') || '—';
-  var staffDate    = fld('sow_sig_staff_date')  || today;
-
-  var sigBlockH = 26;
-  var sigGap    = 6;
-  var sigW      = (contentW - sigGap) / 2;
-  needSpace(sigBlockH + 6);
-
-  function drawSig(x, title, name, date, imgUrl) {
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(9);
-    pdf.setTextColor(60);
-    pdf.text(title, x, ctx.y + 4);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(8);
-    pdf.setTextColor(110);
-    pdf.text((name || '—') + '  ·  ' + (date || '—'), x, ctx.y + 9);
-    pdf.setDrawColor(200);
-    pdf.setLineWidth(0.2);
-    pdf.rect(x, ctx.y + 11, sigW, sigBlockH - 11);
-    if (imgUrl) {
-      try { pdf.addImage(imgUrl, 'PNG', x + 1, ctx.y + 12, sigW - 2, sigBlockH - 13); }
-      catch (e) { /* ignore unreadable canvas */ }
-    } else {
-      pdf.setFontSize(7);
-      pdf.setTextColor(180);
-      pdf.text('(unsigned)', x + sigW / 2, ctx.y + sigBlockH - 3, { align: 'center' });
-    }
-    pdf.setDrawColor(0);
-    pdf.setTextColor(0);
-  }
-  drawSig(marginL,                'Tenant Signature',        tenantName, tenantDate, tenantSig);
-  drawSig(marginL + sigW + sigGap,'Housing Staff Signature', staffName,  staffDate,  staffSig);
-  ctx.y += sigBlockH + 4;
-  }
+  // Tenant/staff signature pads were removed — the tenant copy of a Maintenance
+  // Request is informational (the tenant does not acknowledge it), and the
+  // contractor accepts the work order in the Contractor Portal. No signature
+  // section is printed here.
 
   return mode === 'print' ? ctx.openDoc('Maintenance-Request.pdf') : ctx.finish();
 }
@@ -3018,34 +2972,40 @@ async function _generateWorkOrderPdfBase64(mode) {
     gap();
   }
 
-  // Signature blocks — omitted when Settings -> Contracts hides signatures.
+  // Acceptance — the contractor accepts this work order in the Contractor Portal
+  // (the old staff/tenant signature pads were removed). This prints the recorded
+  // portal acceptance when present, or a notice plus a single paper-signature
+  // fallback line otherwise. The Housing "Authorized Signatory" box was dropped
+  // with the staff block. Omitted when Settings -> Contracts hides signatures.
   if (!_docSigsHidden()) {
-  sectionHeader('Authorization');
-  var sigBlockH = 26;
-  var sigGap    = 6;
-  var sigW      = (contentW - sigGap) / 2;
-  needSpace(sigBlockH + 6);
-  function sigBox(x, role) {
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(9);
-    pdf.setTextColor(60);
-    pdf.text(role, x, ctx.y + 4);
-    pdf.setDrawColor(160);
-    pdf.setLineWidth(0.3);
-    // Signature line
-    pdf.line(x, ctx.y + 16, x + sigW, ctx.y + 16);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(7);
-    pdf.setTextColor(120);
-    pdf.text('Signature', x, ctx.y + 20);
-    pdf.text('Date: ____________', x + sigW, ctx.y + 20, { align: 'right' });
-    pdf.text('Print name: ____________________________', x, ctx.y + 25);
-    pdf.setDrawColor(0);
-    pdf.setTextColor(0);
+  sectionHeader('Acceptance');
+  var _woSow = (typeof getSowByProjectNumber === 'function' && window._sowUnitId && window._sowEditingProjectNumber)
+    ? getSowByProjectNumber(window._sowUnitId, window._sowEditingProjectNumber) : null;
+  var _woAcc = (_woSow && _woSow.acceptance && typeof _woSow.acceptance === 'object' && _woSow.acceptance.accepted)
+    ? _woSow.acceptance : null;
+  if (_woAcc) {
+    var _accWhen = '';
+    if (_woAcc.at) { try { _accWhen = new Date(_woAcc.at).toLocaleDateString('en-CA'); } catch (e) { _accWhen = String(_woAcc.at).slice(0, 10); } }
+    paragraph('Accepted by ' + (_woAcc.by || 'the contractor') + (_accWhen ? ' on ' + _accWhen : '')
+      + ' via the ' + short + ' Contractor Portal. The contractor confirmed acceptance of this work order and '
+      + 'agreement to the terms of work set out above.');
+  } else {
+    paragraph('The assigned contractor accepts this work order and agrees to the terms of work above in the ' + short
+      + ' Contractor Portal. If accepting on paper instead, the contractor may sign below.');
+    gap();
+    var _woSigW = (contentW - 6) / 2;
+    needSpace(26);
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(60);
+    pdf.text('Contractor Representative', marginL, ctx.y + 4);
+    pdf.setDrawColor(160); pdf.setLineWidth(0.3);
+    pdf.line(marginL, ctx.y + 16, marginL + _woSigW, ctx.y + 16);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7); pdf.setTextColor(120);
+    pdf.text('Signature', marginL, ctx.y + 20);
+    pdf.text('Date: ____________', marginL + _woSigW, ctx.y + 20, { align: 'right' });
+    pdf.text('Print name: ____________________________', marginL, ctx.y + 25);
+    pdf.setDrawColor(0); pdf.setTextColor(0);
+    ctx.y += 30;
   }
-  sigBox(marginL,                'Contractor Representative');
-  sigBox(marginL + sigW + sigGap,short + ' Housing — Authorized Signatory');
-  ctx.y += sigBlockH + 4;
   }
 
   return mode === 'print' ? ctx.openDoc('Work-Order.pdf') : ctx.finish();

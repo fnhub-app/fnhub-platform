@@ -234,7 +234,7 @@ function _buildSowModalHTML() {
         '<button type="button" class="tic-tab"            data-modal-tab="safety"    onclick="setSowTab(\'safety\')"    role="tab">Health &amp; Safety</button>' +
         '<button type="button" class="tic-tab"            data-modal-tab="acct"      onclick="setSowTab(\'acct\')"      role="tab">Accountability</button>' +
         '<button type="button" class="tic-tab"            data-modal-tab="notes"     onclick="setSowTab(\'notes\')"     role="tab">Notes &amp; Terms</button>' +
-        '<button type="button" class="tic-tab"            data-modal-tab="sigs"      onclick="setSowTab(\'sigs\')"      role="tab">Signatures</button>' +
+        '<button type="button" class="tic-tab"            data-modal-tab="sigs"      onclick="setSowTab(\'sigs\')"      role="tab">Acceptance</button>' +
       '</div>' +
 
       // ── Body / tab panels ────────────────────────────────────────────────
@@ -427,60 +427,14 @@ function _buildSowModalHTML() {
           '</div>' +
         '</div>' +
 
-        // ── SIGNATURES ───────────────────────────────────────────────────
+        // ── CONTRACTOR ACCEPTANCE (read-only) ────────────────────────────
+        // The contractor accepts the work order and agrees to the terms in the
+        // Contractor Portal (contractor-upload kind=accept). This tab shows the
+        // result; there are no staff/tenant signature pads here anymore.
         '<div class="tic-panel" data-modal-panel="sigs">' +
           '<div class="tic-section">' +
-            '<div class="tic-section-h">Signatures &amp; Acknowledgement<span class="lbl-required">Required</span></div>' +
-            '<div id="sow_sig_body" class="sow-sig-body">' +
-              // Tenant signature
-              '<div class="box-bg-card">' +
-                '<div class="flex-row-mb">' +
-                  '<div class="sow-sig-badge sow-sig-badge-tenant">T</div>' +
-                  '<div><div class="fw-bold-sm">Tenant</div><div class="txt-xs-muted">I acknowledge the maintenance request and grant access to the unit</div></div>' +
-                '</div>' +
-                '<div class="grid-c2-tight-mb">' +
-                  '<div class="f"><label>Printed Name</label><input type="text" id="sow_sig_tenant_name" placeholder="Tenant full name"/></div>' +
-                  '<div class="f"><label>Date</label><input type="date" id="sow_sig_tenant_date"/></div>' +
-                '</div>' +
-                '<div class="sig-canvas-wrap">' +
-                  '<div class="tab-bar">' +
-                    '<button type="button" onclick="setSigMethod(\'sow_sig_canvas_tenant\',\'canvas\')" id="sow_sig_canvas_tenant_tab_canvas" class="ct-sig-tab active">✏️ Draw</button>' +
-                    '<button type="button" onclick="setSigMethod(\'sow_sig_canvas_tenant\',\'type\')"   id="sow_sig_canvas_tenant_tab_type"   class="ct-sig-tab">⌨️ Type</button>' +
-                    '<button type="button" onclick="setSigMethod(\'sow_sig_canvas_tenant\',\'wet\')"    id="sow_sig_canvas_tenant_tab_wet"    class="ct-sig-tab">🖊 Wet / E-Sign</button>' +
-                  '</div>' +
-                  '<div id="sow_sig_canvas_tenant_panel_canvas" class="bg-paper">' +
-                    '<canvas id="sow_sig_canvas_tenant" width="620" height="90" class="sig-canvas"></canvas>' +
-                    '<div class="sig-footer-row"><span class="txt-xs-muted">Sign with finger or mouse</span><button type="button" onclick="clearSig(\'sow_sig_canvas_tenant\')" class="sig-clear-btn">Clear</button></div>' +
-                  '</div>' +
-                  '<div id="sow_sig_canvas_tenant_panel_type" class="sec-hidden"><input type="text" id="sow_sig_canvas_tenant_typed" placeholder="Type full legal name" class="sig-typed-input"/><div class="txt-fineprint">Typing your name constitutes a legal electronic signature</div></div>' +
-                  '<div id="sow_sig_canvas_tenant_panel_wet" class="sec-hidden"><div class="txt-help">Print this form for a wet signature, or send via DocuSign / Adobe Sign and attach the signed copy.</div><input type="text" id="sow_sig_canvas_tenant_wet_ref" placeholder="Reference # or e-sign envelope ID (optional)" class="sig-wet-input"/></div>' +
-                '</div>' +
-              '</div>' +
-              // Staff signature
-              '<div class="box-bg-card">' +
-                '<div class="flex-row-mb">' +
-                  '<div class="sow-sig-badge sow-sig-badge-staff">S</div>' +
-                  '<div><div class="fw-bold-sm">Housing Staff</div><div class="txt-xs-muted">Employee completing this maintenance request</div></div>' +
-                '</div>' +
-                '<div class="grid-c2-tight-mb">' +
-                  '<div class="f"><label>Printed Name</label><input type="text" id="sow_sig_staff_name" placeholder="Staff full name"/></div>' +
-                  '<div class="f"><label>Date</label><input type="date" id="sow_sig_staff_date"/></div>' +
-                '</div>' +
-                '<div class="sig-canvas-wrap">' +
-                  '<div class="tab-bar">' +
-                    '<button type="button" onclick="setSigMethod(\'sow_sig_canvas_staff\',\'canvas\')" id="sow_sig_canvas_staff_tab_canvas" class="ct-sig-tab active">✏️ Draw</button>' +
-                    '<button type="button" onclick="setSigMethod(\'sow_sig_canvas_staff\',\'type\')"   id="sow_sig_canvas_staff_tab_type"   class="ct-sig-tab">⌨️ Type</button>' +
-                    '<button type="button" onclick="setSigMethod(\'sow_sig_canvas_staff\',\'wet\')"    id="sow_sig_canvas_staff_tab_wet"    class="ct-sig-tab">🖊 Wet / E-Sign</button>' +
-                  '</div>' +
-                  '<div id="sow_sig_canvas_staff_panel_canvas" class="bg-paper">' +
-                    '<canvas id="sow_sig_canvas_staff" width="620" height="90" class="sig-canvas"></canvas>' +
-                    '<div class="sig-footer-row"><span class="txt-xs-muted">Sign with finger or mouse</span><button type="button" onclick="clearSig(\'sow_sig_canvas_staff\')" class="sig-clear-btn">Clear</button></div>' +
-                  '</div>' +
-                  '<div id="sow_sig_canvas_staff_panel_type" class="sec-hidden"><input type="text" id="sow_sig_canvas_staff_typed" placeholder="Type full legal name" class="sig-typed-input"/><div class="txt-fineprint">Typing your name constitutes a legal electronic signature</div></div>' +
-                  '<div id="sow_sig_canvas_staff_panel_wet" class="sec-hidden"><div class="txt-help">Print this form for a wet signature, or send via DocuSign / Adobe Sign and attach the signed copy.</div><input type="text" id="sow_sig_canvas_staff_wet_ref" placeholder="Reference # or e-sign envelope ID (optional)" class="sig-wet-input"/></div>' +
-                '</div>' +
-              '</div>' +
-            '</div>' +
+            '<div class="tic-section-h">Contractor Acceptance</div>' +
+            '<div id="sow_acceptance_body" class="sow-sig-body"></div>' +
           '</div>' +
         '</div>' +
 
@@ -889,6 +843,7 @@ function openSowModal(unitId, projectNumber) {
   // submit mode and saved straight to 'submitted' with no review or confirm.
   window._sowVisitedTabs = new Set();
   _sowUnitId  = unitId || null;
+  window._sowUnitId = _sowUnitId;  // mirrored so the Work Order PDF (notifications.js) can resolve the saved record's acceptance
   _sowItemIdx = 0;
 
   // Resolve which SOW to open:
@@ -1011,13 +966,9 @@ function openSowModal(unitId, projectNumber) {
   var modal = document.getElementById('sowModal');
   if(modal){ modal.style.removeProperty('display'); modal.style.setProperty('display','flex','important'); }
 
-  // Init signature pads
-  setTimeout(function(){
-    {
-      _initSigPad('sow_sig_canvas_tenant');
-      _initSigPad('sow_sig_canvas_staff');
-    }
-  }, 100);
+  // Render the read-only contractor-acceptance panel (replaces the old signature
+  // pads). The contractor accepts in the portal; this shows the result.
+  try { _sowRenderAcceptance(saved); } catch(e){}
 
   // Hide budget badge
   setTimeout(function(){
@@ -1105,6 +1056,42 @@ function _sowRenderContractorNotes(saved){
   sec.style.display = '';
 }
 window._sowRenderContractorNotes = _sowRenderContractorNotes;
+
+// Read-only contractor-acceptance panel (the Acceptance tab). Reads sow.acceptance
+// (set by contractor-upload kind=accept when the contractor accepts in the portal)
+// and shows the accepted state, an awaiting-acceptance note for a contractor job,
+// or a "not a contractor job" note otherwise. Replaces the old signature pads.
+function _sowFmtAcceptDate(iso){
+  try { return new Date(iso).toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' }); }
+  catch(e){ return String(iso || '').slice(0,10); }
+}
+function _sowRenderAcceptance(sow){
+  var mount = document.getElementById('sow_acceptance_body');
+  if(!mount) return;
+  sow = sow || {};
+  var esc = (typeof escapeHtml === 'function') ? escapeHtml : function(s){ return String(s == null ? '' : s); };
+  var acc = (sow.acceptance && typeof sow.acceptance === 'object') ? sow.acceptance : null;
+  var isContractor = (sow.assignedTeam === 'contractor') && !!sow.contractorId;
+  var html;
+  if(acc && acc.accepted){
+    var when = acc.at ? _sowFmtAcceptDate(acc.at) : '';
+    html = '<div class="box-bg-card"><div class="flex-row-mb">'
+         + '<div class="sow-sig-badge sow-sig-badge-staff">&#10003;</div>'
+         + '<div><div class="fw-bold-sm">Accepted by ' + esc(acc.by || 'the contractor') + '</div>'
+         + '<div class="txt-xs-muted">Accepted this work order and agreed to the terms'
+         + (when ? ' on ' + esc(when) : '') + ' &mdash; via the Contractor Portal.</div></div>'
+         + '</div></div>';
+  } else if(isContractor){
+    html = '<div class="box-bg-card"><div class="txt-xs-muted">Awaiting contractor acceptance. '
+         + 'The assigned contractor accepts this work order and agrees to the terms when they open it in the '
+         + 'Contractor Portal; the result shows here.</div></div>';
+  } else {
+    html = '<div class="box-bg-card"><div class="txt-xs-muted">This request isn&rsquo;t assigned to a contractor, '
+         + 'so there is no portal acceptance to record. Assign it to a contractor to request their acceptance.</div></div>';
+  }
+  mount.innerHTML = html;
+}
+window._sowRenderAcceptance = _sowRenderAcceptance;
 
 // Read-only "Messages Sent" log for THIS request — pulled live from the audit
 // trail (keyed entity_type 'sow' + project number). Hidden until the request is
@@ -3201,16 +3188,9 @@ function saveSOW(opts){
     startDate:get('sow_start_date'), endDate:get('sow_end_date'), notes:get('sow_notes'),
     hmName:get('sow_hm_name'), hmDate:get('sow_hm_date'),
     edName:get('sow_ed_name'), edDate:get('sow_ed_date'),
-    tenantSig: {
-      name:  get('sow_sig_tenant_name'),
-      date:  get('sow_sig_tenant_date'),
-      image: (typeof getSigDataURL === 'function') ? getSigDataURL('sow_sig_canvas_tenant') : ''
-    },
-    staffSig: {
-      name:  get('sow_sig_staff_name'),
-      date:  get('sow_sig_staff_date'),
-      image: (typeof getSigDataURL === 'function') ? getSigDataURL('sow_sig_canvas_staff') : ''
-    },
+    // tenantSig / staffSig are no longer captured here (the signature pads were
+    // replaced by the read-only Contractor Acceptance panel). Existing values on
+    // old records are preserved above from `existing`.
     mold:chk('sow_mold'), asbestos:chk('sow_asbestos'), electrical:chk('sow_electrical'),
     structural:chk('sow_structural'), plumbing:chk('sow_plumbing'), fire:chk('sow_fire'),
     rentArrears:chk('sow_rent_arrears'), tenantDamage:chk('sow_tenant_damage'),
@@ -3237,6 +3217,15 @@ function saveSOW(opts){
     data.created_at = (existing && existing.created_at) || data.date || new Date().toISOString().slice(0,10);
     // Preserve progress block so editing SOW doesn't wipe progress.
     if(existing && existing.progress) data.progress = existing.progress;
+    // Preserve the contractor's acceptance (set from the portal, not this form)
+    // and any legacy tenant/staff signatures on old records — `data` is rebuilt
+    // from the form, which no longer captures these, so without this a staff save
+    // would wipe them.
+    if(existing){
+      if(existing.acceptance) data.acceptance = existing.acceptance;
+      if(existing.tenantSig)  data.tenantSig  = existing.tenantSig;
+      if(existing.staffSig)   data.staffSig   = existing.staffSig;
+    }
     // Preserve a cancelled state across edits — only cancelSow / reopenSow flip
     // it. Without this, saving a cancelled request (ED, who can edit it) would
     // silently un-cancel it since `data` is rebuilt from the form.
@@ -3360,21 +3349,9 @@ function saveSOW(opts){
   // the dedupe conditions unchanged.
   _sowFireEmails(data, existingForStatus, isNew, sendTenantCopy, _saveMode);
 
-  // Tenant/staff signature captured — transitions only (same rule as the
-  // approval rows below: populateSow restores signatures on open, so an
-  // unconditional log re-recorded them on every subsequent save).
-  var _hadTenantSig = !!(existingForStatus && existingForStatus.tenantSig && (existingForStatus.tenantSig.name || existingForStatus.tenantSig.image));
-  var _hadStaffSig  = !!(existingForStatus && existingForStatus.staffSig  && (existingForStatus.staffSig.name  || existingForStatus.staffSig.image));
-  if(data.tenantSig && (data.tenantSig.name || data.tenantSig.image) && !_hadTenantSig) {
-    auditEntry('SOW:'+(_sowUnitId||'?'), 'sow_tenant_signed',
-      'Tenant signature recorded — ' + (data.tenantSig.name || 'name not provided') +
-      (data.tenantSig.date ? ' on ' + data.tenantSig.date : ''), role);
-  }
-  if(data.staffSig && (data.staffSig.name || data.staffSig.image) && !_hadStaffSig) {
-    auditEntry('SOW:'+(_sowUnitId||'?'), 'sow_staff_signed',
-      'Staff signature recorded — ' + (data.staffSig.name || 'name not provided') +
-      (data.staffSig.date ? ' on ' + data.staffSig.date : ''), role);
-  }
+  // (Tenant/staff signature audit rows were removed with the signature pads —
+  // contractor acceptance is captured in the portal and audited server-side by
+  // contractor-upload as 'contractor_accepted'.)
   // HM/ED approval recorded — TRANSITIONS only. populateSow restores the
   // approval names into the (hidden) fields on every open, so logging whenever
   // the field is non-empty re-wrote "approval recorded" rows on every edit and
