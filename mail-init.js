@@ -285,6 +285,14 @@ async function openMailTriage(id) {
 window.openMailTriage = openMailTriage;
 
 function _mailPickSuggestion(unitId, label) {
+  // A server-suggested unit that's ARCHIVED isn't in the picker index (built from
+  // active units only), so selecting it dead-ends at "pick a unit or applicant"
+  // with no explanation when staff hit File. Say so plainly instead.
+  var _idx = window._mailPickIndex || {};
+  if (unitId && !_idx[String(unitId)]) {
+    if (typeof showToast === 'function') showToast('That suggested unit is archived or unavailable — pick an active unit or applicant below.', { type: 'error' });
+    return;
+  }
   if (window._mailUnitSS) {
     window._mailUnitSS._selectedId = unitId;
     window._mailUnitSS._selectedLabel = label;

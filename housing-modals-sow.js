@@ -2511,7 +2511,12 @@ function reopenSow(){
     if(!sow){ showToast('Request not found', {type:'error'}); return; }
     // Clear a cancelled state on reopen (un-cancel).
     if(sow.cancelled){ sow.cancelled = false; sow.cancelled_at = null; sow.cancelled_by = null; }
-    if(sow.edName && sow.edDate) sow.approval_status = 'ed_approved';
+    // A System-Approved (RFQ-driven) request carries edName:'System' but an empty
+    // edDate, so the edName && edDate check below would strand it at 'draft' while
+    // system_approved stays true (badge reads "System Approved" over a draft). Keep
+    // it at its ed_approved state, consistent with the flag.
+    if(sow.system_approved) sow.approval_status = 'ed_approved';
+    else if(sow.edName && sow.edDate) sow.approval_status = 'ed_approved';
     else if(sow.hmName && sow.hmDate) sow.approval_status = 'hm_approved';
     else if((sow.tenantSig && sow.tenantSig.image) || (sow.staffSig && sow.staffSig.image)) sow.approval_status = 'signed';
     else sow.approval_status = 'draft';

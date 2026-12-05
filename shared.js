@@ -417,7 +417,10 @@ window.loadJsPdf = function loadJsPdf(opts) {
       var s = document.createElement('script');
       s.src = src;
       s.onload  = function(){ s.dataset.jspdfLoaded = '1'; resolve(); };
-      s.onerror = function(){ reject(new Error('script load failed: ' + src)); };
+      // Remove the tag on failure: a <script> that already fired `error` never
+      // re-dispatches it, so a left-behind stale tag made the NEXT loadJsPdf call
+      // attach listeners that never fire and the retry promise hung forever.
+      s.onerror = function(){ try { if (s.parentNode) s.parentNode.removeChild(s); } catch(e){} reject(new Error('script load failed: ' + src)); };
       document.head.appendChild(s);
     });
   }
@@ -2187,10 +2190,15 @@ window.DocLibrary = (function(){
           var name    = sel.getAttribute('data-dl-cat-name');
           var newCat  = sel.value;
           var file    = state.files.find(function(f){ return f.path === path; });
+          var _prevCat = file ? file.category : null;
           if (file) file.category = newCat;
           _updateCategory(opts, path, name, newCat).catch(function(e){
             console.warn('[doclib] category update failed:', e);
             _setError('Could not save category change.');
+            // Revert the optimistic change so the UI doesn't show a category that
+            // was never written (it would otherwise snap back only on next refresh).
+            if (file) file.category = _prevCat;
+            try { sel.value = _prevCat; } catch(_e){}
           });
           if (typeof opts.onChange === 'function') opts.onChange('category', file);
         };
@@ -2604,6 +2612,11 @@ window.DocLibrary = (function(){
   // sbUploadFile + sbSaveFileMeta pair.
   async function uploadFileResilient(path, blob, meta) {
     meta = meta || {};
+    // Resolve size/contentType from the blob UP FRONT so a QUEUED file carries
+    // them — flushOfflineFiles reads m.size / m.contentType, which were undefined
+    // before (offline-synced files showed a blank size + octet-stream type).
+    if (meta.size == null && blob && blob.size != null) meta.size = blob.size;
+    if (!meta.contentType && blob && blob.type) meta.contentType = blob.type;
     async function doIt(){
       await sbUploadFile(path, blob);
       var _metaOk = await sbSaveFileMeta(meta.entityType, meta.entityId, path, meta.filename,

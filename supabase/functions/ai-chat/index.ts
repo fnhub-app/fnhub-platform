@@ -266,7 +266,7 @@ const QUERY_TOOL = {
           type: 'object',
           properties: {
             column: { type: 'string' },
-            op:     { type: 'string', description: 'One of eq, neq, gt, gte, lt, lte, like, ilike, in, is, not. Default eq.' },
+            op:     { type: 'string', description: 'One of eq, neq, gt, gte, lt, lte, like, ilike, in, is. Default eq. For in, pass value as (a,b,c).' },
             value:  { type: 'string' },
           },
           required: ['column', 'value'],

@@ -767,7 +767,13 @@ function _migrateLegacyAppDraftQueue(){
 // stamped with a different ownerEmail are skipped (shared-iPad safety) and
 // stay in the queue for that owner's next sign-in. Successes drop out of the
 // queue; failures stay for next time.
+var _syncQueueInFlight = false;
 function syncSaveQueue(){
+  // In-flight guard: the `online` event, the degraded-mode probe and boot can all
+  // call this at nearly the same time; a concurrent drain re-sends entries already
+  // being retried (harmless now that every queued type upserts idempotently, but
+  // redundant network). One drain at a time.
+  if(_syncQueueInFlight) return Promise.resolve({ tried:0, synced:0, skipped:0, busy:true });
   var entries = saveQueueGetAll();
   if(!entries.length) return Promise.resolve({ tried:0, synced:0, skipped:0 });
   var me = _currentOwnerEmail();
@@ -785,6 +791,7 @@ function syncSaveQueue(){
   if(!mine.length) return Promise.resolve({ tried:0, synced:0, skipped: skipped });
   console.log('[save-queue] retrying ' + mine.length + ' unsynced entry(ies)…');
   var synced = 0;
+  _syncQueueInFlight = true;
   return Promise.all(mine.map(function(entry){
     var adapter = _SAVE_RETRY[entry.entityType];
     if(typeof adapter !== 'function'){
@@ -800,11 +807,12 @@ function syncSaveQueue(){
       console.warn('[save-queue] retry failed for ' + entry.entityType + ':' + entry.id + ':', msg);
     });
   })).then(function(){
+    _syncQueueInFlight = false;
     if(synced > 0 && typeof showToast === 'function'){
       showToast(synced + ' item' + (synced === 1 ? '' : 's') + ' synced from local backup.', {type:'info'});
     }
     return { tried: mine.length, synced: synced, skipped: skipped };
-  });
+  }, function(e){ _syncQueueInFlight = false; throw e; });
 }
 
 // Backwards-compatible alias. Boot path still calls syncDraftQueue().
