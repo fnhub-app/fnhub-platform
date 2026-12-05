@@ -7911,6 +7911,20 @@ function initCtAction(action, needsNotes, prefix) {
   if(nw) nw.style.display='block';
   if(nr) nr.textContent = needsNotes?'*':'';
   if(cb) cb.textContent = actionLabels[action]||action;
+  // The action pills DON'T approve directly — they reveal this Notes + Confirm
+  // sub-panel, and the real decision is the second "Confirm ..." tap. On mobile
+  // the CIC scrolls as one tall column, so the revealed Confirm button lands
+  // below the fold and staff think the Approve button "did nothing". Bring the
+  // confirm step into view and focus it so the second step is obvious.
+  try {
+    var _notesEl   = document.getElementById(prefix + '_notes');
+    var _focusEl   = (needsNotes && _notesEl) ? _notesEl : cb;
+    var _scrollTo  = nw || cb;
+    if (_scrollTo && typeof _scrollTo.scrollIntoView === 'function') {
+      _scrollTo.scrollIntoView({ behavior:'smooth', block:'center' });
+    }
+    setTimeout(function(){ try { if(_focusEl && _focusEl.focus) _focusEl.focus({preventScroll:true}); } catch(_e){} }, 120);
+  } catch(_e){ /* scroll/focus is a nicety, never block the action */ }
 }
 function loadBudgetData(){
   return (window._appSettings && window._appSettings['budget_pools']) || null;
