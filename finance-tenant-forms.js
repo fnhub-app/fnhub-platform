@@ -340,7 +340,19 @@ function saveArrangement() {
   var _arrModal = document.getElementById('modalNewArrangement');
   var _arrEditId = (_arrModal && _arrModal.dataset && _arrModal.dataset.savedEntryId) || '';
   var _arrPrev = _arrEditId ? d.arrangements.find(function(a){ return a.id===_arrEditId; }) : null;
-  var ref = refInput || (_arrPrev ? _arrPrev.ref : ('ARR-'+new Date().getFullYear()+'-'+String(d.arrangements.length+1).padStart(3,'0')));
+  // Scan existing refs for the year and increment the max, instead of
+  // length+1 — length-based numbering repeats ARR-YYYY-001 across reloads (and
+  // regenerated the same number for every new arrangement in a fresh session).
+  var _arrRef = (function(){
+    var prefix = 'ARR-' + new Date().getFullYear() + '-';
+    var max = 0;
+    (d.arrangements || []).forEach(function(a){
+      var r = String(a.ref || '');
+      if (r.indexOf(prefix) === 0) { var n = parseInt(r.slice(prefix.length), 10); if (isFinite(n) && n > max) max = n; }
+    });
+    return prefix + String(max + 1).padStart(3, '0');
+  })();
+  var ref = refInput || (_arrPrev ? _arrPrev.ref : _arrRef);
 
   var entry = {
     id: _arrEditId || uid(), tenantId:tid, ref:ref,

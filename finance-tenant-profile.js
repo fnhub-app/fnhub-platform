@@ -832,6 +832,15 @@ function reverseEntry(entryId, ledgerType) {
 }
 
 function openAdjustment(entryId, ledgerType) {
+  // Adjustments only work on the rent ledger (they map to adjustment_debit /
+  // adjustment_credit). On an arrangement/loan the posted row is rent-ledger-
+  // shaped (no arrangement_id/loan_id, amount 0), so it violates those tables'
+  // NOT NULL FK + amount>0 CHECK and silently fails to save. Fail fast instead
+  // of losing the entry; record a payment or void the entry on those ledgers.
+  if (ledgerType === 'arrangement' || ledgerType === 'loan') {
+    toast('Adjustments post only to the rent ledger. On a loan or arrangement, record a payment or void the entry instead.');
+    return;
+  }
   var cached = _entryCache[entryId];
   if (!cached) { toast('Entry not found.'); return; }
   var e = cached.entry;

@@ -389,6 +389,14 @@ async function assignEmailIntake() {
   var note = (document.getElementById('mail_assign_note') || {}).value || '';
   var actor = (window.HOUSING_SESSION && window.HOUSING_SESSION.email) || window.currentRole || 'staff';
 
+  // Don't mark the email "assigned" (and drop it from the queue) if the file
+  // service isn't loaded — the row would be filed with zero documents reaching
+  // the unit. Abort and let staff retry after a reload instead.
+  if (typeof sbSaveFileMeta !== 'function') {
+    if (typeof showToast === 'function') showToast('File service not loaded — reload the page before filing this email.', { type: 'error' });
+    return;
+  }
+
   if (typeof showToast === 'function') showToast('Filing…', { type: 'info' });
 
   var filed = [];
