@@ -1089,24 +1089,23 @@ function buildV2FormSelects() {
 
   // urgent_need select
   var unSel = document.getElementById('urgent_need');
-  if(unSel) {
-    var unRows = catRows('urgent_need');
-    if(unRows.length) {
-      var curVal = unSel.value;
-      unSel.innerHTML = unRows.map(function(r, i) {
-        var pts = (r.pts !== undefined ? r.pts : (r.p||0));
-        var val = i === 0 ? 'none' : 'level_'+i;
-        // Map by position: un1=none, un2=level_2, un3=level_3, un4=level_4
-        val = r.id === 'un1' ? 'none' : r.id === 'un2' ? 'overcrowded' : r.id === 'un3' ? 'eviction' : r.id === 'un4' ? 'emergency' : r.id === 'un5' ? 'homeless' : 'none';
-        return '<option value="'+val+'">'+ r.label + (pts > 0 ? ' (+'+pts+' pts)' : ' ('+pts+' pts)') +'</option>';
-      }).join('');
-      // Categories that exist only in the V2 model (no legacy un* row) —
-      // appended so the rebuild doesn't wipe them from the select.
-      var _tsPts = ((window.liveV2ScoreModel || {}).urgent_need || {}).temporary_shelter;
-      if (_tsPts === undefined) _tsPts = (window.DEFAULT_V2_SCORE_MODEL.urgent_need || {}).temporary_shelter || 0;
-      unSel.innerHTML += '<option value="temporary_shelter">Temporary Shelter (+' + _tsPts + ' pts)</option>';
-      if(curVal) unSel.value = curVal;
-    }
+  if(unSel && unSel.options && unSel.options.length) {
+    // ANNOTATE the static (correct-valued) options with the live model's point
+    // values rather than REBUILDING the select from legacy un* rows. The old
+    // rebuild emitted option values ('overcrowded'/'eviction'/'emergency') that
+    // are NOT keys in DEFAULT_V2_SCORE_MODEL.urgent_need, so scoreApplicationLocally
+    // fell back to 'none' (0 pts) for the single highest-weighted factor — and it
+    // dropped 5 of the 8 real options entirely. Reading the existing option values
+    // keeps them matching the model keys; we only refresh the "(+N pts)" labels.
+    var _unModel = ((window.liveV2ScoreModel || window.DEFAULT_V2_SCORE_MODEL || {}).urgent_need) || {};
+    var curVal = unSel.value;
+    Array.prototype.forEach.call(unSel.options, function(opt){
+      if(!(opt.value in _unModel)) return;                 // leave any non-model option untouched
+      var base = opt.textContent.replace(/\s*\([-+]?\d+\s*pts?\)\s*$/, '');  // strip a prior suffix (idempotent)
+      var p = _unModel[opt.value];
+      opt.textContent = base + (p > 0 ? ' (+' + p + ' pts)' : ' (' + p + ' pts)');
+    });
+    if(curVal) unSel.value = curVal;
   }
 
   // health_risk select
