@@ -2036,11 +2036,15 @@ window.sbLoadBcrRegistry = sbLoadBcrRegistry;
 
 // Case-insensitive name lookup → active BCR record, or null.
 function bcrLookup(name) {
-  var n = (name || '').trim().toLowerCase();
+  // Resolve through the canonical normNameKey (collapses internal whitespace too),
+  // so a registry "John  Smith" (double space / stray tab from a paste) still
+  // matches "John Smith" — otherwise the banished/harbouring gate silently misses.
+  var _nk = (typeof window.normNameKey === 'function') ? window.normNameKey : function(s){ return String(s||'').trim().toLowerCase(); };
+  var n = _nk(name);
   if (!n) return null;
   var list = window._bcrRegistry || [];
   for (var i = 0; i < list.length; i++) {
-    if (((list[i].full_name) || '').trim().toLowerCase() === n) return list[i];
+    if (_nk(list[i].full_name) === n) return list[i];
   }
   return null;
 }
@@ -2867,7 +2871,7 @@ function getAllSowsForContractor(contractorId) {
     if (!raw) return;
     var sows = Array.isArray(raw.sows) ? raw.sows : [raw];
     sows.forEach(function(sow){
-      if (sow && sow.contractorId === contractorId) {
+      if (sow && String(sow.contractorId) === String(contractorId)) {   // coerce — ids are strings but stay consistent with portal code
         out.push({ unitId: unitId, sow: sow });
       }
     });
@@ -13271,7 +13275,11 @@ function _sowMeetsRfqThreshold(sow) {
   var threshold = ((window._appSettings && window._appSettings.rfq_threshold) || 10000);
   // Accept .cost too so the renos.html approval table (which carries r.cost)
   // shares this single threshold rule instead of an inline copy.
-  var amt = parseFloat((sow && (sow.amount || sow.totalCost || sow.total_cost || sow.cost)) || 0) || 0;
+  // Strip non-numerics (e.g. a formatted "$12,000.00") before parsing, matching
+  // sowRequiresEdApproval — a bare parseFloat on a formatted totalCost yields NaN->0
+  // and the two threshold checks would then disagree for the same request.
+  var _raw = (sow && (sow.amount || sow.totalCost || sow.total_cost || sow.cost)) || 0;
+  var amt = parseFloat(String(_raw).replace(/[^0-9.-]/g, '')) || 0;
   return amt >= threshold;
 }
 window._sowMeetsRfqThreshold = _sowMeetsRfqThreshold;
@@ -13744,7 +13752,12 @@ async function awardRfq(rfqId, contractorId, amount, notes, opts) {
     // composed from the editable `rfq_regret` template via notifyRfqRegret,
     // which serializes the sends. Inline fallback as above.
     var _bids = (rfq.data && rfq.data.bids) || {};
-    var _loserIds = Object.keys(_bids).filter(function(bid){ return bid !== contractorId; });
+    // Only contractors who actually entered a PRICED quote get a regret notice —
+    // ticking a bid row's "received" date/note (with no amount) created a _bids
+    // entry but isn't a real bid, so they shouldn't be told their quote lost.
+    var _loserIds = Object.keys(_bids).filter(function(bid){
+      return bid !== contractorId && _bids[bid] && (parseFloat(String(_bids[bid].amount).replace(/[^0-9.-]/g,'')) || 0) > 0;
+    });
     if (!opts.skipNotify && _loserIds.length) {
       var _losers = _loserIds.map(function(id){ return (window._contractors || []).find(function(c){ return c && c.id === id; }); }).filter(Boolean);
       if (typeof notifyRfqRegret === 'function') {

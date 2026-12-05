@@ -1092,7 +1092,7 @@
       + '&marker=' + lat.toFixed(7) + '%2C' + lng.toFixed(7);
     iframeEl.style.display  = 'block';
     if(noCrdEl) noCrdEl.style.display  = 'none';
-    if(coordEl) coordEl.textContent    = lat.toFixed(5) + '° N  /  ' + Math.abs(lng).toFixed(5) + '° W';
+    if(coordEl) coordEl.textContent    = Math.abs(lat).toFixed(5) + '° ' + (lat >= 0 ? 'N' : 'S') + '  /  ' + Math.abs(lng).toFixed(5) + '° ' + (lng >= 0 ? 'E' : 'W');
     if(linkEl){
       linkEl.href           = 'https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lng + '&zoom=17';
       linkEl.style.display  = 'inline-block';
@@ -3713,6 +3713,7 @@
           setTimeout(function(){ _ticOpenLeaseModal(_autoLease); }, 300);
         }
       }).catch(function(err){
+        window._ticAutoLease = null;   // consume the flag even on load failure, or it auto-opens the agreement for the next tenant opened cleanly
         _ticEl('tic_loading').style.display = 'none';
         if(typeof showToast === 'function') showToast('Some tenant data could not be loaded.', { type:'error' });
         _ticRenderOverview();
@@ -3726,6 +3727,7 @@
         _ticRenderTenancyHistory();
       });
     }).catch(function(){
+      window._ticAutoLease = null;   // see above — don't leave the auto-open flag set after a failed load
       _ticEl('tic_loading').style.display = 'none';
       _ticEl('tic_panel_overview').innerHTML = '<div class="tic-error-inline">Unable to load tenant.</div>';
     });
@@ -6885,8 +6887,9 @@
       if(gps && gps.latitude && gps.longitude){
         if(ef){ ef.style.display = 'flex'; }
         if(en) en.style.display = 'none';
-        if(ec) ec.textContent = parseFloat(gps.latitude).toFixed(5) + '° N, '
-                              + Math.abs(parseFloat(gps.longitude)).toFixed(5) + '° W';
+        if(ec){ var _la = parseFloat(gps.latitude), _lo = parseFloat(gps.longitude);
+          ec.textContent = Math.abs(_la).toFixed(5) + '° ' + (_la >= 0 ? 'N' : 'S') + ', '
+                         + Math.abs(_lo).toFixed(5) + '° ' + (_lo >= 0 ? 'E' : 'W'); }
         _slpPlacePin(gps.latitude, gps.longitude);
       } else {
         if(ef) ef.style.display = 'none';

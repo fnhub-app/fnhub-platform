@@ -276,7 +276,7 @@ function aiSendMessage() {
     Object.keys(sowCache).forEach(function(uid) {
       var wrap = sowCache[uid];
       if (!wrap || typeof wrap !== 'object') return;
-      var arr = Array.isArray(wrap.sows) ? wrap.sows : (Array.isArray(wrap) ? wrap : [wrap]);
+      var arr = Array.isArray(wrap.sows) ? wrap.sows : (Array.isArray(wrap) ? wrap : []);  // [] not [wrap] — a wrapper lacking .sows must not be pushed as a bogus SOW (matches council-dashboard)
       arr.forEach(function(s) {
         if (!s || typeof s !== 'object') return;
         var items = Array.isArray(s.items) ? s.items
