@@ -13122,9 +13122,9 @@ function showScorecard(app){
     else edSec.style.display='none';
   }
   _scv.scrollTop=0;
-  // Internal Notes — show the file's notes + HM/ED sign-off notes right here,
-  // so an approver never has to open the editor or Tenant Card to read them.
-  if(typeof scRenderNotes === 'function') scRenderNotes(app);
+  // Internal Notes were removed from the scoring page — the application's staff
+  // notes are shown and added on the Person Card (TIC) Notes tab (scRenderNotes/
+  // scAddNote are retained but no longer wired here).
   // Application Documents (and the Assign Files flow) were removed from the
   // scoring page — the same files surface on the Person Card (TIC) Documents
   // tab, which loads the linked application's app_documents + storage folder.
