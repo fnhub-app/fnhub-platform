@@ -175,7 +175,20 @@ function _applyTokenPayload(data) {
 }
 window._applyTokenPayload = _applyTokenPayload;
 
-async function refreshHousingToken() {
+// Dedupe concurrent refreshes. The scheduled timer, the visibilitychange handler
+// and the 401 interceptor can each fire a refresh at nearly the same moment;
+// GoTrue rotates refresh tokens, so a second concurrent POST reuses a now-consumed
+// token, fails, and would wrongly drive a session-expired logout even though the
+// first refresh just minted a valid token. Share one in-flight promise.
+var _refreshInFlight = null;
+function refreshHousingToken() {
+  if (_refreshInFlight) return _refreshInFlight;
+  _refreshInFlight = _doRefreshHousingToken();
+  var _clear = function(){ _refreshInFlight = null; };
+  _refreshInFlight.then(_clear, _clear);
+  return _refreshInFlight;
+}
+async function _doRefreshHousingToken() {
   _hydrateTokenMeta();
   var rt = HOUSING_SESSION.refreshToken;
   if (!rt || typeof SUPABASE_URL === 'undefined') return false;
@@ -268,8 +281,14 @@ async function resolveHousingRole() {
          'clfn_housing_role','clfn_housing_name','clfn_housing_email_session']
           .forEach(function(k){ try { sessionStorage.removeItem(k); } catch (e) {} });
       } catch (e) {}
+      // Clear the persisted "remember this device" copy BEFORE navigating, and
+      // land on index.html?loggedout=1 — otherwise _rehydrateSessionFromPersist
+      // repopulates the token on the login screen and resurrects the session of
+      // a just-deactivated account (and can bounce-loop). Mirrors the synchronous
+      // teardown in _idleLogout / _handleSessionExpired.
+      try { if (typeof _clearPersistedSession === 'function') _clearPersistedSession(); } catch (e) {}
       try { if (typeof doLogout === 'function') doLogout(); } catch (e) {}
-      try { window.location.href = 'index.html'; } catch (e) {}
+      try { window.location.href = 'index.html?loggedout=1'; } catch (e) {}
       return;
     }
     if (rows && rows.length) {

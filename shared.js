@@ -2535,9 +2535,14 @@ window.DocLibrary = (function(){
   }
 
   // Save file metadata to housing_audit_log (text detail column)
+  // Returns true only when the file_uploaded audit row was actually written.
+  // The DocLibrary lists files from these rows, so a swallowed failure here means
+  // the object is in Storage but invisible forever. Callers that persist offline
+  // (uploadFileResilient / flushOfflineFiles) check this and keep the item queued
+  // for retry instead of dropping it; fire-and-forget callers can ignore it.
   async function sbSaveFileMeta(entityType, entityId, filePath, fileName, fileSize, fileType) {
     try {
-      await fetch(window.SUPABASE_URL + '/rest/v1/housing_audit_log', {
+      var res = await fetch(window.SUPABASE_URL + '/rest/v1/housing_audit_log', {
         method: 'POST',
         headers: Object.assign({}, window.HOUSING_HEADERS, { 'Prefer': 'return=minimal' }),
         body: JSON.stringify({
@@ -2550,7 +2555,9 @@ window.DocLibrary = (function(){
           created_at: new Date().toISOString()
         })
       });
-    } catch(e) { console.warn('File meta save failed:', e); }
+      if (!res.ok) { console.warn('File meta save failed: HTTP ' + res.status); return false; }
+      return true;
+    } catch(e) { console.warn('File meta save failed:', e); return false; }
   }
 
   // ── Offline file queue (Phase O2) ─────────────────────────────────────────
@@ -2599,9 +2606,13 @@ window.DocLibrary = (function(){
     meta = meta || {};
     async function doIt(){
       await sbUploadFile(path, blob);
-      await sbSaveFileMeta(meta.entityType, meta.entityId, path, meta.filename,
+      var _metaOk = await sbSaveFileMeta(meta.entityType, meta.entityId, path, meta.filename,
         (meta.size != null ? meta.size : (blob && blob.size)),
         meta.contentType || (blob && blob.type) || 'application/octet-stream');
+      // The storage object exists but the audit row (what the DocLibrary lists)
+      // did not write — treat as a failure so the caller queues it for retry
+      // instead of reporting success for a file that will never appear.
+      if (!_metaOk) throw new Error('file meta write failed');
     }
     if ((typeof navigator !== 'undefined' && navigator.onLine === false) || _offFileDegraded()) {
       try { await _offFilePut({ path: path, blob: blob, meta: meta }); } catch(e){ console.warn('[offline-file] queue failed:', e); }
@@ -2626,7 +2637,8 @@ window.DocLibrary = (function(){
         var it = items[i], m = it.meta || {};
         try {
           await sbUploadFile(it.path, it.blob);
-          await sbSaveFileMeta(m.entityType, m.entityId, it.path, m.filename, m.size, m.contentType || 'application/octet-stream');
+          var _metaOk = await sbSaveFileMeta(m.entityType, m.entityId, it.path, m.filename, m.size, m.contentType || 'application/octet-stream');
+          if (!_metaOk) throw new Error('file meta write failed');   // keep the item queued, don't delete + count it
           await _offFileDel(it.id);
           uploaded++;
         } catch(e){ console.warn('[offline-file] flush item kept (will retry):', e); }
