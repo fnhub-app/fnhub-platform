@@ -434,6 +434,8 @@ declare var renderRenoApprovalsView: any;
 declare var renderRubricTable: any;
 declare var renderRubricTableV2: any;
 declare var renderScorecardActions: any;
+declare var scoreApplicationLocally: any;
+declare var tierColorDark: any;
 declare var renderSowFiles: any;
 declare var renderTenantsView: any;
 declare var renderV2ScoringEditor: any;

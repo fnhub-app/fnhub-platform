@@ -114,6 +114,12 @@ var APPROVAL_AUTHORITY = (function() {
     // ── Score model ───────────────────────────────────────────────────────
     // Who can edit the scoring model criteria and weights
     editScoreModel:           ['ed'],
+    // Who can OPEN and COMPLETE the application scoring assessment (the Section A
+    // need + Section B tenancy inputs on the Application Scoring page / scorecard,
+    // and the "Applications to Score" worklist queue). Deliberately separate from
+    // who can APPROVE an application (reviewApplication / finalApproveApp), so
+    // scoring can be delegated to staff who hold no approval authority.
+    scoreApplication:         ['housing_manager', 'ed'],
     // Who can apply a manual score adjustment on an application
     applyScoreAdjustment:     ['ed'],
     // Who can edit the Match Priority weights (Housing Placement Order) —
@@ -460,6 +466,7 @@ var APPROVAL_AUTHORITY = (function() {
       declineContractor:        'Decline contractor',
       unlockEmailAttachments:   'Unlock adding files to contractor emails',
       editScoreModel:           'Edit scoring model',
+      scoreApplication:         'Score an application (complete the assessment)',
       applyScoreAdjustment:     'Apply manual score adjustment',
       editMatchPriority:        'Edit housing placement order (Match Priority)',
       accessSettings:           'Access settings page',
@@ -496,7 +503,7 @@ var APPROVAL_AUTHORITY = (function() {
       'Arrears & Policy':     ['editPolicyRules','manageArrears','approveArrangement','authorizeEviction'],
       'Maintenance Request & Renovation': ['sowEdThreshold','approveSowUnderThreshold','approveSowOverThreshold','lockSow','assignWorkOrder','editRenoProgress'],
       'Contractors':          ['recommendContractor','approveContractor','declineContractor','unlockEmailAttachments'],
-      'Scoring':              ['editScoreModel','applyScoreAdjustment','editMatchPriority'],
+      'Scoring':              ['scoreApplication','editScoreModel','applyScoreAdjustment','editMatchPriority'],
       'Inventory':            ['archiveUnit', 'setUnitLocation', 'managePhases'],
       'Inspections':          ['approveInspection'],
       'Tenants':              ['manageBcr','mergeTenants','archiveTenantFiles'],
