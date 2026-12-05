@@ -534,7 +534,9 @@ function renderScorecardActions(app) {
     secBtn.className = 'btn btn-primary';
     secBtn.style.fontSize = '13px';
     secBtn.textContent = '🏢 Assign Secondary Unit';
-    secBtn.onclick = function() { openAssignModal(app.id); };
+    // Inline onclick (not a .onclick property) so a clone in the footer Actions
+    // sheet (scOpenActions) still fires the handler.
+    secBtn.setAttribute('onclick', "if(typeof openAssignModal==='function')openAssignModal('" + String(app.id).replace(/'/g, "\\'") + "')");
     btns.appendChild(secBtn);
   }
 

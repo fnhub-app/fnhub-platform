@@ -13049,6 +13049,39 @@ function scSaveScoring(){
 }
 window.scSaveScoring = scSaveScoring;
 
+// Scorecard footer "Actions" sheet — groups the footer buttons like the TIC
+// (shared cardFooter/openCardSheet pattern). The real buttons live hidden in
+// #sc_footer_src; on open we build the sheet from CLONES (so the dynamic
+// approval buttons in #sc_action_buttons are always current, and nothing is
+// moved out of the footer). Clones carry inline onclick attributes, so their
+// handlers fire on click.
+function scOpenActions(){
+  if (typeof openCardSheet !== 'function') return;
+  var hidden = document.getElementById('sc_footer_src');
+  if (!hidden) return;
+  var tmp = document.createElement('div');
+  tmp.className = 'cf-src';
+  // Utility buttons (direct children) -> "More"
+  Array.prototype.forEach.call(hidden.children, function(ch){
+    if (ch.tagName === 'BUTTON') { var c = ch.cloneNode(true); c.setAttribute('data-cf-group', 'More'); tmp.appendChild(c); }
+  });
+  // Decision buttons (role-gated, filled by renderScorecardActions) -> "Approvals".
+  // Tag clones so openCardSheet colours them (approve green / decline red) — the
+  // source buttons use btn-green/btn-ghost, which it doesn't key off directly.
+  var ab = document.getElementById('sc_action_buttons');
+  if (ab) Array.prototype.forEach.call(ab.children, function(b){
+    if (b.tagName !== 'BUTTON') return;
+    var c = b.cloneNode(true);
+    if (!c.getAttribute('data-cf-group')) c.setAttribute('data-cf-group', 'Approvals');
+    var t = (c.textContent || '').toLowerCase();
+    if (c.classList.contains('btn-green') || /approve|recommend/.test(t)) c.classList.add('btn-ok');
+    else if (/decline/.test(t)) c.classList.add('btn-danger');
+    tmp.appendChild(c);
+  });
+  openCardSheet(tmp);
+}
+window.scOpenActions = scOpenActions;
+
 function showScorecard(app){
   if(!app)return;
   // Commercial (business/department) applications are NOT scored/waitlisted and
