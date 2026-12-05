@@ -318,6 +318,44 @@ function _tenantFromRow(r){
   };
 }
 
+// --- Finance status vocabulary vs DB CHECK constraints ----------------------
+// The in-memory app uses its own status words that the whole approval UI /
+// dashboard worklist / pills key on: 'pending-ed' (awaiting ED approval) and
+// 'approved' (an active loan/arrangement). The deployed CHECK constraints use a
+// DIFFERENT, narrower set, so writing the app words verbatim 400s and the row
+// never persists. These helpers translate app-status -> DB on write and DB ->
+// app on read, so records persist WITHOUT having to change the many app-status
+// consumers. Loans and arrangements differ: finance_loans allows
+// 'pending_approval'/'approved'; finance_arrangements has neither (its usable
+// state is 'active', its pending state 'draft').
+function _loanStatusToDb(s){
+  switch(s){
+    case 'pending-ed': case 'pending':            return 'pending_approval';
+    case 'declined':   case 'rejected':           return 'cancelled';
+    case 'approved':   case 'draft':   case 'active':
+    case 'closed':     case 'defaulted': case 'cancelled':
+    case 'pending_approval':                      return s;
+    default:                                      return 'draft';
+  }
+}
+function _loanStatusFromDb(s){
+  return (s === 'pending_approval') ? 'pending-ed' : (s || 'draft');
+}
+function _arrStatusToDb(s){
+  switch(s){
+    case 'approved':  case 'active':              return 'active';
+    case 'pending-ed': case 'pending': case 'draft': return 'draft';
+    case 'declined':  case 'rejected': case 'cancelled': return 'cancelled';
+    case 'completed': case 'broken':              return s;
+    default:                                      return 'active';
+  }
+}
+function _arrStatusFromDb(s){
+  if (s === 'active') return 'approved';
+  if (s === 'draft')  return 'pending-ed';
+  return (s || 'approved');
+}
+
 function _loanToRow(l){
   return {
     id: l.id, nation_id: _NATION(),
@@ -328,7 +366,7 @@ function _loanToRow(l){
     term_months: Number(l.term||0),
     start_date: l.start || null,
     purpose: l.notes || null,
-    status: l.status || 'draft',
+    status: _loanStatusToDb(l.status),
     approved_by: l.approvedBy || null,
     approved_at: l.approvedAt || null,
     archived: !!l.archived,
@@ -347,7 +385,7 @@ function _loanFromRow(r){
     freq: 'monthly',
     start: r.start_date || '',
     notes: r.notes || r.purpose || '',
-    status: r.status,
+    status: _loanStatusFromDb(r.status),
     payment: 0, totalInterest: 0, totalRepay: 0,  // client-computed
     ref: r.loan_number || '',
     archived: !!r.archived,
@@ -390,7 +428,7 @@ function _arrangementToRow(a){
     frequency: 'monthly',
     start_date: a.startDate || null,
     end_date: a.endDate || null,
-    status: a.status || 'active',
+    status: _arrStatusToDb(a.status),
     reason: a.notes || null,
     approved_by: a.approvedBy || null,
     approved_at: a.approvedAt || null,
@@ -407,7 +445,7 @@ function _arrangementFromRow(r){
     monthlyPayment: Number(r.payment_amount||0),
     startDate: r.start_date || '', endDate: r.end_date || '',
     ref: '', notes: r.reason || '',
-    status: r.status, archived: !!r.archived,
+    status: _arrStatusFromDb(r.status), archived: !!r.archived,
     approvedBy: r.approved_by, approvedAt: r.approved_at,
     createdBy: r.created_by
   };

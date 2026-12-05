@@ -115,7 +115,10 @@ function renderFinanceWorklist() {
         icon: '📋', label: 'Payment Arrangement',
         sub: tName + ' · $' + (a.totalOwing||a.amount||0).toFixed(2),
         memo: a.notes || '', date: a.startDate || a.date || '',
-        action: '<button class="btn btn-xs btn-ghost" onclick="showPage(\'arrangements\')">View</button>'
+        action: isED
+          ? '<button class="btn btn-xs btn-primary" onclick="approveArrangement(\''+a.id+'\')">Approve</button>'
+            + '<button class="btn btn-xs btn-ghost" onclick="showPage(\'arrangements\')">View</button>'
+          : '<button class="btn btn-xs btn-ghost" onclick="showPage(\'arrangements\')">View</button>'
       });
     });
     // Pending reversals
