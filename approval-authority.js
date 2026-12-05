@@ -31,8 +31,10 @@ var APPROVAL_AUTHORITY = (function() {
   var DEFAULTS = {
 
     // ── Housing Application workflow ──────────────────────────────────────
-    // Who can review a submitted application (first level)
-    reviewApplication:        ['housing_manager'],
+    // Who can review a submitted application (first level). ED is included so the
+    // 'mgr_approved' recommend stage is reachable on a nation with no active
+    // Housing Manager (super_user inherits via the 'ed'-in-list rule in can()).
+    reviewApplication:        ['housing_manager', 'ed'],
     // Who can give final approval for housing
     finalApproveApp:          ['ed'],
     // Who can decline an application
@@ -43,9 +45,11 @@ var APPROVAL_AUTHORITY = (function() {
     deleteApplication:        ['ed'],
 
     // ── File Update workflow ──────────────────────────────────────────────
-    // File updates only need HM approval — no ED sign-off required
-    reviewFileUpdate:         ['housing_manager'],
-    approveFileUpdate:        ['housing_manager'],
+    // File updates only need HM approval — no ED sign-off required. ED is
+    // included so file-update review/approval works with no active HM (and the
+    // scorecard's ED file-update path and this authority no longer disagree).
+    reviewFileUpdate:         ['housing_manager', 'ed'],
+    approveFileUpdate:        ['housing_manager', 'ed'],
 
     // ── Unit Assignment ───────────────────────────────────────────────────
     // Who can assign a unit to an applicant
@@ -242,6 +246,11 @@ var APPROVAL_AUTHORITY = (function() {
      */
     can: function(action, role) {
       if (!action || !role) return false;
+      // Normalize legacy role strings (hm / manager / employee / staff) so a
+      // caller that passes a raw/stashed role isn't silently denied at the gate.
+      if (typeof window.CLFN_PERMS !== 'undefined' && window.CLFN_PERMS.normalizeRole) {
+        try { role = window.CLFN_PERMS.normalizeRole(role); } catch(e){}
+      }
       var allowed = _live[action];
       if (!Array.isArray(allowed)) return false;
       if (allowed.indexOf(role) !== -1) return true;

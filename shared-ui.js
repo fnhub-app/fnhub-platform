@@ -108,8 +108,11 @@ function _msgboxEnsure() {
 // toast_timeout_seconds, hydrated into _appSettings). Default 10s; 0 = rows
 // stay until dismissed by hand (the original behaviour).
 function _toastTimeoutMs() {
+  // Default 0 = PERSISTENT (no auto-clear): the message box is a dismissible panel,
+  // not a transient toast, so validation/error rows don't vanish unread. A nation
+  // can still opt into auto-clear by setting toast_timeout_seconds > 0.
   var v = window._appSettings ? window._appSettings.toast_timeout_seconds : undefined;
-  v = (v === undefined || v === null || v === '') ? 10 : Number(v);
+  v = (v === undefined || v === null || v === '') ? 0 : Number(v);
   if (isNaN(v) || v <= 0) return 0;
   return Math.min(v, 600) * 1000;
 }

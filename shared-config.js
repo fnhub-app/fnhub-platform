@@ -682,9 +682,11 @@ window.ROLE = {
   FINANCE_L1:      'finance_l1',
   SUPER_USER:      'super_user',
   isManagement: function(r) {
+    if (typeof window.CLFN_PERMS !== 'undefined' && window.CLFN_PERMS.normalizeRole) { try { r = window.CLFN_PERMS.normalizeRole(r); } catch(e){} }
     return r === 'ed' || r === 'housing_manager' || r === 'super_user';
   },
   hasAccess: function(r) {
+    if (typeof window.CLFN_PERMS !== 'undefined' && window.CLFN_PERMS.normalizeRole) { try { r = window.CLFN_PERMS.normalizeRole(r); } catch(e){} }
     return r === 'ed' || r === 'housing_manager' || r === 'super_user' ||
            r === 'housing_employee_l2' || r === 'housing_employee_l1' ||
            r === 'field_employee';
