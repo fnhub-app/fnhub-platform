@@ -13122,6 +13122,8 @@ function scPopulateAssessment(app){
   if (stamp) stamp.textContent = app.scoringStaffCompleted
     ? ('Scored' + (app.scoringCompletedBy ? ' by ' + app.scoringCompletedBy : '') + (app.scoringCompletedAt ? ' · ' + new Date(app.scoringCompletedAt).toLocaleDateString('en-CA') : ''))
     : 'Not yet scored';
+  // Render pill controls from the (now value-holding, hidden) selects.
+  if (typeof scBuildPills === 'function') scBuildPills();
 }
 function scOnPriorChange(){
   var sel = document.getElementById('sca_prior');
@@ -13129,6 +13131,67 @@ function scOnPriorChange(){
   if (sel && box) box.style.display = (sel.value === 'false') ? '' : 'none';
 }
 window.scOnPriorChange = scOnPriorChange;
+// Build pill-group controls from each assessment <select>. The select stays in
+// the DOM (hidden) as the value holder — so all the read/populate logic that
+// keys off `.value` is unchanged — and the pills mirror + drive it. One
+// delegated click handler on the card updates the select + re-scores.
+function _scPillEsc(s){ return (typeof escapeHtml === 'function') ? escapeHtml(s) : String(s == null ? '' : s); }
+function _scClosest(node, cls){ while (node && node.nodeType === 1){ if (node.classList && node.classList.contains(cls)) return node; node = node.parentNode; } return null; }
+function scBuildPills(){
+  var card = document.getElementById('sc_assessment_card');
+  if (!card) return;
+  Array.prototype.forEach.call(card.querySelectorAll('select'), function(sel){
+    var nxt = sel.nextElementSibling;
+    if (nxt && nxt.classList && nxt.classList.contains('scp-pills')) nxt.parentNode.removeChild(nxt);
+    sel.classList.add('scp-native');
+    var wrap = document.createElement('div');
+    wrap.className = 'scp-pills';
+    Array.prototype.forEach.call(sel.options, function(opt){
+      var m = String(opt.text).match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+      var label = m ? m[1] : opt.text;
+      var pt = m ? m[2] : '';
+      wrap.innerHTML += '<button type="button" class="scp-pill' + (opt.value === sel.value ? ' on' : '') + '" data-v="' + _scPillEsc(opt.value) + '">'
+        + _scPillEsc(label) + (pt ? '<span class="scp-pill-pt">' + _scPillEsc(pt) + '</span>' : '') + '</button>';
+    });
+    sel.parentNode.insertBefore(wrap, sel.nextSibling);
+  });
+  if (!card.dataset.scpWired) {
+    card.dataset.scpWired = '1';
+    card.addEventListener('click', function(e){
+      var pill = _scClosest(e.target, 'scp-pill');
+      if (!pill) return;
+      var wrap = pill.parentNode;
+      var sel = wrap.previousElementSibling;
+      if (!sel || sel.tagName !== 'SELECT' || sel.disabled) return;
+      sel.value = pill.getAttribute('data-v');
+      Array.prototype.forEach.call(wrap.children, function(c){ if (c.classList) c.classList.toggle('on', c === pill); });
+      if (sel.id === 'sca_prior' && typeof scOnPriorChange === 'function') scOnPriorChange();
+      if (typeof scRecomputeScore === 'function') scRecomputeScore();
+    });
+  }
+}
+window.scBuildPills = scBuildPills;
+// Compact score-breakdown summary (replaces the heavy rubric table): Section A
+// Need / Section B Tenancy / Adjustments, each a labelled total with signed,
+// colour-coded line items. Reads the scoreApplicationLocally breakdown shape.
+function scRenderRubric(bd){
+  var mount = document.getElementById('sc_rubric_rows');
+  if (!mount || !bd) return;
+  var A = bd.sectionA || {}, B = bd.sectionB || {};
+  function sgn(n){ n = n || 0; return (n > 0 ? '+' : '') + n; }
+  function line(l, n){ n = n || 0; var c = n > 0 ? 'pos' : n < 0 ? 'neg' : 'zero';
+    return '<div class="scp-rline"><span>' + l + '</span><span class="scp-rv ' + c + '">' + sgn(n) + '</span></div>'; }
+  var adj = (bd.arrears || 0) + (bd.edAdjustment || 0);
+  mount.innerHTML =
+    '<div class="scp-rsec"><div class="scp-rh"><span>Section A &middot; Need</span><span class="scp-rt">' + (A.total || 0) + '</span></div>'
+      + line('Urgent need', A.urgent) + line('Health &amp; safety', A.health) + line('Over-occupancy', A.overcrowding)
+      + line('Household', A.household) + line('Accessibility', A.accessibility) + line('Waitlist tenure', A.waitlist) + '</div>'
+    + '<div class="scp-rsec"><div class="scp-rh"><span>Section B &middot; Tenancy</span><span class="scp-rt">' + (B.total || 0) + '</span></div>'
+      + line('Rent payment', B.rent) + line('Unit condition', B.condition) + line('Conduct', B.conduct) + line('Income stability', B.income) + '</div>'
+    + '<div class="scp-rsec"><div class="scp-rh"><span>Adjustments</span><span class="scp-rt">' + sgn(adj) + '</span></div>'
+      + line('Arrears standing', bd.arrears) + line('Director adjustment', bd.edAdjustment) + '</div>';
+}
+window.scRenderRubric = scRenderRubric;
 function _scOverlayApp(){
   var app = window._currentScorecardApp;
   if (!app) return null;
@@ -13181,10 +13244,7 @@ function scRecomputeScore(){
   var _ed = (function(){ var e = document.getElementById('sc_ed_adj_pts'); return e ? (parseInt(e.value) || 0) : 0; })();
   var chip = document.getElementById('sc_ed_adj_chip');
   if (chip) { chip.textContent = (_ed > 0 ? '+' : '') + _ed + ' pts'; chip.className = 'scp-adjval ' + (_ed > 0 ? 'pos' : _ed < 0 ? 'neg' : ''); }
-  if (typeof renderRubricTableV2 === 'function') {
-    var rub = document.getElementById('sc_rubric_rows');
-    if (rub) renderRubricTableV2(r.breakdown, rub);
-  }
+  if (typeof scRenderRubric === 'function') scRenderRubric(r.breakdown);
 }
 window.scRecomputeScore = scRecomputeScore;
 // ED Adjustment quick-preset buttons: nudge the points field, then re-score live.
@@ -13206,6 +13266,7 @@ function scApplyScoringReadOnly(){
   });
   var save = document.getElementById('sca_save_btn'); if (save) save.style.display = canScore ? '' : 'none';
   var banner = document.getElementById('sca_readonly_banner'); if (banner) banner.style.display = canScore ? 'none' : '';
+  if (card.classList) card.classList.toggle('scp-ro', !canScore);
 }
 window.scApplyScoringReadOnly = scApplyScoringReadOnly;
 function scSaveScoring(){
@@ -13298,9 +13359,11 @@ function showScorecard(app){
     if(!window._lastScoreResult && app.scoreBreakdown) {
       window._lastScoreResult = { score: app.score||0, tier: app.tier||'', breakdown: app.scoreBreakdown };
     }
-    // If no V2 breakdown, fall back to legacy rubric
+    // Compact score-breakdown summary (scRecomputeScore re-renders it live right
+    // after). Fall back to the legacy table only for an app with no V2 breakdown.
     if(window._lastScoreResult && window._lastScoreResult.breakdown && window._lastScoreResult.breakdown.sectionA) {
-      renderRubricTableV2(window._lastScoreResult.breakdown, scRubricEl);
+      if (typeof scRenderRubric === 'function') scRenderRubric(window._lastScoreResult.breakdown);
+      else renderRubricTableV2(window._lastScoreResult.breakdown, scRubricEl);
     } else {
       renderRubricTable(rubricData, scRubricEl);
     }
