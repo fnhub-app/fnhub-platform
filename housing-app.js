@@ -1266,8 +1266,17 @@ function saveApplicationRecord(opts){
     unitCondition:       fsel('unit_condition') || 'no_history',
     tenancyConduct:      fsel('tenancy_conduct') || 'no_history',
     arrearsStatus:       (function() {
-      if (!fb('arrToggle')) return 'none';
-      return (parseInt(fv('arrPlanMonths'))||0) > 0 ? 'repayment' : 'no_repayment';
+      // Worst-case across applicant AND co-applicant, matching triggerV2Score so
+      // the stored status can't diverge from the submit/displayed score (a later
+      // "Rescore All" reads this field — co-applicant arrears used to be dropped,
+      // silently raising the rescored total).
+      var appArr = fb('arrToggle');
+      var coArr  = fb('coArrToggle');
+      if (!appArr && !coArr) return 'none';
+      var appPlan = parseInt(fv('arrPlanMonths'))||0;
+      var coPlan  = parseInt(fv('coArrPlanMonths'))||0;
+      var anyNoPlan = (appArr && appPlan === 0) || (coArr && coPlan === 0);
+      return anyNoPlan ? 'no_repayment' : 'repayment';
     })(),
     hasCoApp:    hasCoApp,
     coApp:       coApp,
