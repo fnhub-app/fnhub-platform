@@ -1757,6 +1757,7 @@
     window.invAddLine();          // seed one empty invoice line
     renderNationProjects(n.subdomain);   // chains renderNationTime once projects load
     renderNationBilling(n.subdomain);
+    _wireSubHomes(n.subdomain);   // populate "Homes managed" from the reported count
     renderSupportKey(n.subdomain);
     loadNicSummary(n.subdomain);
     renderNationModuleEnablement(n.subdomain, n.id, n.supabase_url, n.modules_licensed);
@@ -1823,7 +1824,7 @@
         '<div class="card"><h3>Subscription terms</h3>'
       +   '<p class="sub" style="margin:2px 0 10px;font-size:11px;">These auto-fill the generated <b>Software Subscription Agreement</b> (Schedule A). Save them, then generate the PDF on the <b>Agreement</b> tab. The mailing address is on the Agreement tab.</p>'
       +   '<div style="' + g2 + '">'
-      +     '<div><label>Homes managed</label><input id="cn-sub-homes-fld" type="number" min="0" step="1" value="' + (_subH != null ? _subH : '') + '" placeholder="e.g. 300"/></div>'
+      +     '<div><label>Homes managed</label><input id="cn-sub-homes-fld" type="number" min="0" step="1" value="' + (_subH != null ? _subH : '') + '" placeholder="e.g. 300"/><div id="cn-sub-homes-hint" class="sub" style="font-size:11px;margin-top:3px;min-height:14px;"></div></div>'
       +     '<div><label>Billing cadence</label><select id="cn-sub-cadence"><option value=""' + (_sub.cadence ? '' : ' selected') + '>&mdash;</option><option value="annual"' + _selCad('annual') + '>Annual</option><option value="monthly"' + _selCad('monthly') + '>Monthly</option></select></div>'
       +   '</div>'
       +   '<div style="' + g2 + '">'
@@ -1838,7 +1839,7 @@
       +     '<div><label>Primary contact for notices &mdash; name</label><input id="cn-sub-contact-name" value="' + esc(_sub.contactName || '') + '"/></div>'
       +     '<div><label>Primary contact &mdash; email</label><input id="cn-sub-contact-email" value="' + esc(_sub.contactEmail || '') + '"/></div>'
       +   '</div>'
-      +   '<p class="sub" style="margin:8px 0 0;font-size:12px;"><b>' + _subSummary + '</b></p>'
+      +   '<p class="sub" style="margin:8px 0 0;font-size:12px;"><b><span id="cn-sub-summary">' + _subSummary + '</span></b></p>'
       +   '<div class="msg" id="cn-sub-msg"></div>'
       +   '<div style="margin-top:10px;"><button class="btn" type="button" data-act="save-subscription" data-id="' + esc(n.id) + '">Save subscription details</button></div>'
       + '</div>';
@@ -4300,6 +4301,43 @@
     }
   };
 
+  // Recompute the subscription-terms summary (Annual/Monthly/Setup) from the
+  // Homes field, live as it changes.
+  function _recomputeSubSummary(){
+    var out = document.getElementById('cn-sub-summary'); if (!out) return;
+    var f = document.getElementById('cn-sub-homes-fld');
+    var h = f ? parseInt(f.value, 10) : NaN;
+    out.innerHTML = (!isNaN(h) && h > 0)
+      ? ('Annual ' + feeFmt(flatSubAnnual(h)) + ' &middot; Monthly ' + feeFmt(flatSubMonthly(h)) + ' &middot; Setup ' + feeFmt(flatSetup(h)))
+      : 'Enter the home count to compute the subscription, monthly and setup amounts.';
+  }
+  window._recomputeSubSummary = _recomputeSubSummary;
+
+  // Populate the "Homes managed" field from the nation's app-reported home count
+  // (nation_usage.units_count -- the same count the Dynamic pricing toggle uses).
+  // Auto-fills when the field is empty; otherwise shows a "Use this count" sync.
+  async function _wireSubHomes(sub){
+    var f = document.getElementById('cn-sub-homes-fld'); if (!f) return;
+    f.addEventListener('input', _recomputeSubSummary);
+    var hint = document.getElementById('cn-sub-homes-hint'); if (!hint) return;
+    var reported = null;
+    try {
+      var r = await api('GET', '/nation_usage?subdomain=eq.' + encodeURIComponent(sub) + '&select=units_count');
+      var rows = r.ok ? await r.json().catch(function(){ return []; }) : [];
+      if (rows[0] && rows[0].units_count != null) reported = Number(rows[0].units_count);
+    } catch (e){ /* best-effort */ }
+    if (reported == null || isNaN(reported)){
+      hint.innerHTML = '<span style="color:var(--muted);">No home count reported by the app yet (a manager opens Settings &rarr; Nation).</span>';
+      return;
+    }
+    if (!String(f.value || '').trim()){ f.value = reported; _recomputeSubSummary(); }
+    var inSync = String(f.value).trim() === String(reported);
+    hint.innerHTML = 'App reports <b>' + reported + '</b> homes.'
+      + (inSync ? ' <span style="color:var(--ok);">In sync.</span>'
+                : ' <span data-act="sub-use-homes" data-homes="' + reported + '" style="color:var(--accent);font-weight:700;cursor:pointer;text-decoration:underline;">Use this count</span>');
+  }
+  window._wireSubHomes = _wireSubHomes;
+
   // Save the per-nation subscription terms (Subscription Details tab) to
   // nations.subscription jsonb; buildAgreementPdf reads n.subscription to
   // auto-fill Schedule A. Mirrors saveNationAgreementAddress.
@@ -6106,6 +6144,7 @@
       case 'fleet-apply':   window.runFleetMigration(false); break;
       case 'agr-save-addr': window.saveNationAgreementAddress(id); break;
       case 'save-subscription': window.saveNationSubscription(id); break;
+      case 'sub-use-homes': { var _hv = el.getAttribute('data-homes'); var _hf = document.getElementById('cn-sub-homes-fld'); if (_hf && _hv){ _hf.value = _hv; if (typeof _recomputeSubSummary === 'function') _recomputeSubSummary(); var _hh = document.getElementById('cn-sub-homes-hint'); if (_hh) _hh.innerHTML = 'App reports <b>' + _hv + '</b> homes. <span style="color:var(--ok);">In sync.</span>'; } break; }
       case 'gen-agreement': window.generateNationAgreement(id); break;
       case 'gen-consulting-sla': window.generateConsultingSla(id); break;
       case 'doc-view':      window.viewNationDoc(el.getAttribute('data-path') || ''); break;
