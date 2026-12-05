@@ -555,6 +555,26 @@ serve(async (req: Request) => {
   if (!wo || String(wo.contractor_id) !== contractorId) {
     return jsonResponse({ error: "Not your work order" }, 403);
   }
+
+  // Invoice-visibility WRITE gate (audit M-C1): a teammate the owner has NOT
+  // granted invoice access must not submit invoices either (the RLS SELECT
+  // policy is the matching read-gate). Fail-open until an owner is designated,
+  // matching contractor-claim's canSeeInvoices. Only invoice kind is gated.
+  if (kind === "invoice") {
+    const { data: ctInvRows } = await admin
+      .from("housing_contractors").select("data").eq("id", contractorId).limit(1);
+    const ctInv = ctInvRows && (ctInvRows[0] as Record<string, unknown> | undefined);
+    const ctInvData = (ctInv && ctInv.data && typeof ctInv.data === "object") ? ctInv.data as Record<string, unknown> : {};
+    const invPeople = Array.isArray(ctInvData.people) ? ctInvData.people as Array<Record<string, unknown>> : [];
+    const ownerSetInv = invPeople.some((p) => p && p.isOwner === true);
+    if (ownerSetInv) {
+      const ipk = phoneKey(user.phone), iek = emailKey(user.email);
+      const meInv = invPeople.find((p) => p && ((ipk && phoneKey(p.phone) === ipk) || (iek && emailKey(p.email) === iek)));
+      const canSeeInv = !!(meInv && (meInv.isOwner === true || meInv.canSeeInvoices === true));
+      if (!canSeeInv) return jsonResponse({ error: "You do not have invoice access for this contractor" }, 403);
+    }
+  }
+
   const woAddress = (wo.address == null) ? "" : String(wo.address);
   const createdBy = user.phone || contractorId;
 
