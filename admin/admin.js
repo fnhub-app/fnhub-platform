@@ -4949,8 +4949,11 @@
   var INV_STATUS = { draft: ['Draft', 'provisioning'], sent: ['Sent', 'provisioning'], partial: ['Partially paid', 'provisioning'], paid: ['Paid', 'active'], void: ['Void', 'suspended'], carried: ['Carried forward', 'active'] };
   // Outstanding balance on an invoice = total minus what's been received.
   function _invBalance(x){ return Math.round(((Number(x.total) || 0) - (Number(x.amount_paid) || 0)) * 100) / 100; }
-  // Statuses that still owe money (feed the Outstanding KPI + carry-forward).
-  function _invOwing(x){ return (x.status === 'draft' || x.status === 'sent' || x.status === 'partial') && _invBalance(x) > 0.005; }
+  // Statuses that still owe money (feed the Outstanding KPI, the overdue flag,
+  // and carry-forward). A 'draft' is NOT owed — it was never issued to the
+  // nation, so counting it billed them for an unsent/abandoned draft (and flagged
+  // past-due drafts as overdue). Only 'sent'/'partial' are real receivables.
+  function _invOwing(x){ return (x.status === 'sent' || x.status === 'partial') && _invBalance(x) > 0.005; }
   window.invAddLine = function(prefill){
     var host = document.getElementById('cn-inv-lines'); if (!host) return;
     prefill = prefill || {};
@@ -5651,6 +5654,11 @@
         if (discount > 0){ inv.discount_type = discType; inv.discount_value = discValue; inv.discount = discount; inv.discount_label = discLabel || null; }
         var r = await api('POST', '/nation_invoices', inv, 'return=minimal');
         if (!r.ok){ var t = await r.text(); setMsg('cn-inv-msg', /duplicate|unique/i.test(t) ? 'Number collision, try again.' : 'Could not save invoice.'); return; }
+        // Stamp the fed time entries billed NOW — the invoice (with its time-entry
+        // line items) is committed, so if buildInvoicePdf throws below, the entries
+        // must still be marked billed or the next invoice would re-add + double-bill
+        // them. The PDF can be regenerated from the invoice via the View action.
+        await _markTimeEntriesBilled(number);
         // Settle any invoices whose balance was carried onto this one, so the
         // outstanding amount isn't billed twice.
         var carried = window._nicCarryIds || [];
@@ -5667,7 +5675,6 @@
         doc.save(fname);
         try { await uploadDoc(sub, new File([blob], fname, { type: 'application/pdf' }), 'invoice'); } catch(e){}
         await audit('nation_invoice_created', sub, number);
-        await _markTimeEntriesBilled(number);   // stamp any time entries that fed this invoice
         setMsgWithView('cn-inv-msg', 'Invoice ' + number + ' created and filed in Documents.', viewUrl);
         document.getElementById('cn-inv-lines').innerHTML = ''; invAddLine();
         var tn = document.getElementById('cn-inv-notes'); if (tn) tn.value = '';

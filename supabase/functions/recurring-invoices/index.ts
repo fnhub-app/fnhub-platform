@@ -202,7 +202,9 @@ serve(async (req) => {
         const { data: prior } = await admin.from('nation_invoices')
           .select('id, number, total, amount_paid, status')
           .eq('subdomain', sub)
-          .in('status', ['draft', 'sent', 'partial'])
+          // 'draft' excluded: an unsent draft was never issued, so carrying its
+          // balance onto a new invoice bills the nation for something they never got.
+          .in('status', ['sent', 'partial'])
         for (const p of (prior || [])) {
           const bal = Math.round(((Number(p.total) || 0) - (Number(p.amount_paid) || 0)) * 100) / 100
           if (bal > 0.005) { carried += bal; carriedIds.push(p.id); carriedRefs.push(p.number) }
