@@ -2408,6 +2408,14 @@ function markSowComplete(){
     showToast('Only Housing Manager or Executive Director can mark a request complete.', {type:'info'});
     return;
   }
+  // A cancelled MR is frozen — it must be reopened before it can be completed.
+  // (The Payments tab's "Mark Job Complete" CTA could otherwise flip a cancelled,
+  // 100%-paid request straight to completed, bypassing the cancelled state.)
+  var _mscSow = (typeof getSowByProjectNumber === 'function') ? getSowByProjectNumber(_sowUnitId, window._sowEditingProjectNumber) : null;
+  if(_mscSow && _mscSow.cancelled){
+    showToast('This request is cancelled — reopen it before marking it complete.', {type:'info'});
+    return;
+  }
   var pn = window._sowEditingProjectNumber;
   var _cu = (typeof housingUnits !== 'undefined' ? housingUnits : []).find(function(x){ return x.id === _sowUnitId; });
   var tenantName = (_cu && _cu.assignedName) || '';
@@ -3410,7 +3418,7 @@ function saveSOW(opts){
     // Keep the open modal in sync with what was just persisted: status tile,
     // lock state, info strip, and the Save button label all read from the
     // saved record's approval_status.
-    window._sowCurrentSowMeta = {approval_status: data.approval_status, system_approved: data.system_approved, archived: data.archived};
+    window._sowCurrentSowMeta = {approval_status: data.approval_status, system_approved: data.system_approved, archived: data.archived, cancelled: data.cancelled};
     if(typeof _applySowModalLock === 'function') _applySowModalLock(data);
     if(typeof _sowRefreshStrip === 'function') _sowRefreshStrip();
     if(typeof _updateSowSaveButtonState === 'function') _updateSowSaveButtonState();
@@ -3533,12 +3541,22 @@ function _sowInitPayState(saved){
     }
   }
   window._sowPayState = st;
+  // Engagement gate (see _sowCollectPayments): _sowInitPayState auto-seeds a
+  // manual PO = the MR total for any saved MR that has a cost, so without this a
+  // phantom PO + paymentProgress got stamped onto every such MR on save. Engaged
+  // only when the MR already carried a PO, or the PO is a real RFQ-sourced award;
+  // opening the Payments tab (below) also engages it.
+  window._sowPayEngaged = !!(saved && saved.po) || !!(st.po && st.po.source === 'rfq');
 }
 
 // Editing gate: management only (PO draw-downs are an accounting concern), and
-// never on a completed request the viewer can't reopen.
+// never on a completed OR cancelled request the viewer can't reopen (mirrors
+// _applySowModalLock — a cancelled MR is frozen until an ED reopens it).
 function _sowPayEditable(){
   var meta = window._sowCurrentSowMeta || {};
+  if(meta.cancelled){
+    if(typeof canReopenSow === 'function' && !canReopenSow()) return false;
+  }
   if(meta.approval_status === 'completed'){
     if(typeof canReopenSow === 'function' && !canReopenSow()) return false;
   }
@@ -3581,6 +3599,9 @@ function _sowPayStandardSchedule(){
 function _sowRenderPayments(){
   var mount = document.getElementById('sow_payments_body');
   if(!mount) return;
+  // Opening the Payments tab means the user is working on a real payment plan —
+  // persist it from here on (see _sowCollectPayments engagement gate).
+  window._sowPayEngaged = true;
   if(!window._sowPayState) _sowInitPayState(null);
   var st = window._sowPayState;
   var editable = _sowPayEditable();
@@ -3899,6 +3920,11 @@ function _sowRemoveDrawInvoice(id){
 function _sowCollectPayments(data){
   var st = window._sowPayState;
   if(!st) return;
+  // Phantom-PO guard: _sowInitPayState auto-seeds a manual PO = the MR total, so
+  // the hasPo check below would otherwise stamp a data.po + paymentProgress onto
+  // every maintenance request that has a cost but no real payment plan. Only
+  // persist once the user has engaged the Payments tab or the PO is a real award.
+  if(!window._sowPayEngaged) return;
   var hasPo    = st.po && _sowPayNum(st.po.amount) > 0;
   var hasDraws = st.draws && st.draws.length;
   if(!hasPo && !hasDraws) return;   // nothing configured — don't write paymentProgress
@@ -3932,6 +3958,7 @@ function _sowPersistPayments(){
   if(!(_sowUnitId && window._sowEditingProjectNumber)) return;
   var sow = (typeof getSowByProjectNumber === 'function') ? getSowByProjectNumber(_sowUnitId, window._sowEditingProjectNumber) : null;
   if(!sow) return;
+  window._sowPayEngaged = true;   // an explicit paid-toggle / invoice edit = engaged
   _sowCollectPayments(sow);
   if(typeof upsertSowInList === 'function') upsertSowInList(_sowUnitId, sow);
   // Light refresh of any visible SOW table / worklist so the progress cell updates.
@@ -3971,6 +3998,9 @@ window._sowPayMarkComplete  = _sowPayMarkComplete;
 
 function _sowContractEditable(){
   var meta = window._sowCurrentSowMeta || {};
+  if(meta.cancelled){   // cancelled MRs are frozen until an ED reopens them
+    if(typeof canReopenSow === 'function' && !canReopenSow()) return false;
+  }
   if(meta.approval_status === 'completed'){
     if(typeof canReopenSow === 'function' && !canReopenSow()) return false;
   }
