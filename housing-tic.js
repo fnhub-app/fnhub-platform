@@ -4625,6 +4625,12 @@
   }
   async function _ticEmailAgreementToFinance(blob, filename, tokens){
     if (typeof window.notifyAgreementToFinance !== 'function') return;
+    // Only send Finance an EXECUTED agreement. Staff can generate an unsigned or
+    // partially-signed copy (the soft-signature "generate anyway" path) to collect
+    // wet signatures on paper; emailing that to Finance as "the executed contract
+    // on record" would have them file/bill off an unsigned document. Skip the
+    // Finance copy until it's fully signed — re-generating once signed re-sends it.
+    try { if (typeof _ticLeaseMissingSigs === 'function' && _ticLeaseMissingSigs().length) { console.log('[lease] finance email skipped — agreement not fully signed'); return; } } catch(e){}
     try {
       var unit = _ticState.unit || {};
       var addr = ((unit.num||'') + ' ' + (unit.street||'')).trim() || (tokens && (tokens.residenceStreet || '')) || (unit.id || '');
@@ -4638,7 +4644,12 @@
     } catch(e){ console.warn('[lease] finance email failed:', e); }
   }
 
+  var _ticGenLeaseBusy = false;   // in-flight guard (module scope): a double-tap on
+                                  // Generate PDF would file the PDF and email Finance twice.
   async function _ticGenerateLeasePdf() {
+    if (_ticGenLeaseBusy) { if (typeof showToast === 'function') showToast('Still generating the agreement — one moment.', {type:'info'}); return; }
+    _ticGenLeaseBusy = true;
+    try {
     // Hard gate — don't generate with a core term (fixed-term end date)
     // literally missing from the document.
     var _missingHard = _ticLeaseMissingHard();
@@ -5001,6 +5012,7 @@
       console.error('[lease] PDF generation failed:', e);
       if (typeof showToast === 'function') showToast('PDF generation failed — see console', {type:'error'});
     }
+    } finally { _ticGenLeaseBusy = false; }
   }
   // ── Hydro One Consent for Disclosure — pre-generation modal ───────────────
   function _ticOpenHydroOneConsentModal() {
