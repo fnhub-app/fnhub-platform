@@ -837,6 +837,50 @@
                        align-items: center; gap: 4px; }
 .sc-ed-notes-meta    { font-size: 11px; font-weight: 400; color: var(--muted); }
 
+/* ── Application Scoring page (mockup restyle) ─────────────────────────────── */
+#scorecardView .scp-hero {
+  display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--border);
+  border-left: 4px solid var(--yellow); border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(38,34,28,.05), 0 6px 18px rgba(38,34,28,.06);
+  padding: 18px 22px; margin-bottom: 16px;
+}
+#scorecardView .scp-hero-num { font-size: 52px; font-weight: 800; line-height: .9;
+  color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+#scorecardView .scp-hero-lbl { font-size: 11px; font-weight: 700; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+#scorecardView .scp-hero-tier { min-width: 0; }
+#scorecardView .scp-hero-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+#scorecardView .scp-tier { display: inline-block; font-size: 14px; font-weight: 700;
+  padding: 6px 16px; border-radius: 20px; white-space: nowrap;
+  background: var(--yellow-light); color: var(--accent-ink); }
+#scorecardView .scp-hero-bar { flex: 1 1 220px; min-width: 180px; }
+#scorecardView .scp-bar-track { height: 9px; background: var(--border); border-radius: 6px; overflow: hidden; }
+#scorecardView .scp-bar-fill { height: 100%; border-radius: 6px; background: var(--yellow); transition: width .25s ease; }
+#scorecardView .scp-bar-range { display: flex; justify-content: space-between; margin-top: 5px;
+  font-size: 9.5px; font-weight: 600; letter-spacing: .03em; color: var(--muted); }
+#scorecardView .scp-hide { display: none; }
+#scorecardView .scp-sec { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--muted); margin: 2px 0 12px; }
+#scorecardView .scp-sec::before { content: ""; width: 4px; height: 14px; border-radius: 2px;
+  background: var(--yellow); flex: 0 0 auto; }
+#scorecardView .scp-sec.mt { margin-top: 20px; }
+#scorecardView .scp-badge { font-size: 10px; font-weight: 700; color: var(--accent-ink);
+  background: var(--yellow-light); border-radius: 9px; padding: 1px 8px; margin-left: 6px; white-space: nowrap; }
+#scorecardView .scp-adjbtns { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+#scorecardView .scp-adjbtns button { font-family: inherit; font-weight: 700; font-size: 13px;
+  min-width: 44px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border-strong);
+  background: var(--bg); color: var(--text); cursor: pointer; }
+#scorecardView .scp-adjbtns button:hover { border-color: var(--text); }
+#scorecardView .scp-adjbtns .scp-adjreset { min-width: 0; color: var(--muted); }
+#scorecardView .scp-adjval { margin-left: auto; font-size: 12px; font-weight: 700;
+  font-variant-numeric: tabular-nums; padding: 5px 12px; border-radius: 20px;
+  background: var(--bg); border: 1px solid var(--border); }
+#scorecardView .scp-adjval.pos { color: var(--success); background: var(--success-bg); border-color: var(--success-border); }
+#scorecardView .scp-adjval.neg { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
+
 /* Application Documents section */
 .sc-docs-hdr         { padding: 14px 18px; border-bottom: 1px solid var(--border);
                        display: flex; align-items: center; justify-content: space-between; }

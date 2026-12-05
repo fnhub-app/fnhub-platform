@@ -13177,12 +13177,25 @@ function scRecomputeScore(){
   if (bar) { bar.style.width = Math.min(100, Math.max(0, Math.round((r.score / barMax) * 100))) + '%'; }
   var live = document.getElementById('sca_live');
   if (live) live.textContent = 'Live: ' + r.score + ' pts · ' + r.tier;
+  // ED adjustment chip reflects the current manual adjustment (live).
+  var _ed = (function(){ var e = document.getElementById('sc_ed_adj_pts'); return e ? (parseInt(e.value) || 0) : 0; })();
+  var chip = document.getElementById('sc_ed_adj_chip');
+  if (chip) { chip.textContent = (_ed > 0 ? '+' : '') + _ed + ' pts'; chip.className = 'scp-adjval ' + (_ed > 0 ? 'pos' : _ed < 0 ? 'neg' : ''); }
   if (typeof renderRubricTableV2 === 'function') {
     var rub = document.getElementById('sc_rubric_rows');
     if (rub) renderRubricTableV2(r.breakdown, rub);
   }
 }
 window.scRecomputeScore = scRecomputeScore;
+// ED Adjustment quick-preset buttons: nudge the points field, then re-score live.
+function scEdNudge(delta){
+  var el = document.getElementById('sc_ed_adj_pts');
+  if (!el) return;
+  if (delta === 'reset') el.value = 0;
+  else { var cur = parseInt(el.value || '0', 10) || 0; el.value = Math.max(-20, Math.min(20, cur + (parseInt(delta, 10) || 0))); }
+  scRecomputeScore();
+}
+window.scEdNudge = scEdNudge;
 function scApplyScoringReadOnly(){
   var card = document.getElementById('sc_assessment_card');
   if (!card) return;

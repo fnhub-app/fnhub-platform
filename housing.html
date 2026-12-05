@@ -721,26 +721,18 @@
     </div>
   </div>
   <div class="sc-page-wrap">
-    <div class="sc-hero">
-      <div>
-        <div class="sc-hero-lbl">Total Application Score</div>
-        <div class="sc-score-row">
-          <span id="sc_score_total" class="sc-score-num">&mdash;</span><span id="totalScore">&mdash;</span>
-          <span class="sc-score-suffix">points</span>
-        </div>
+    <div class="scp-hero">
+      <div class="scp-hero-score">
+        <div class="scp-hero-num"><span id="sc_score_total">&mdash;</span><span id="totalScore" class="scp-hide">&mdash;</span></div>
+        <div class="scp-hero-lbl">Priority points</div>
       </div>
-      <div class="sc-hero-right">
-        <div class="sc-hero-lbl sc-hero-lbl-mb6">Priority Tier</div>
-        <div id="sc_score_tier" class="sc-tier-badge">&mdash;</div><span id="priorityTier">&mdash;</span>
+      <div class="scp-hero-tier">
+        <div class="scp-hero-eyebrow">Priority tier</div>
+        <span id="sc_score_tier" class="scp-tier">&mdash;</span><span id="priorityTier" class="scp-hide">&mdash;</span>
       </div>
-      <div class="sc-bar-block">
-        <div class="sc-bar-label">Score bar</div>
-        <div class="sc-bar-track">
-          <div id="sc_score_bar" class="sc-bar-fill" style="width:0%;"></div>
-        </div>
-        <div class="sc-bar-range">
-          <span>Low</span><span>Medium</span><span>High</span><span>Critical</span>
-        </div>
+      <div class="scp-hero-bar">
+        <div class="scp-bar-track"><div id="sc_score_bar" class="scp-bar-fill" style="width:0%;"></div></div>
+        <div class="scp-bar-range"><span>Low</span><span>Medium</span><span>High</span><span>Critical</span></div>
       </div>
     </div>
     <div id="sc_info_strip" class="sc-surface sc-info-strip"></div>
@@ -768,9 +760,9 @@
       <div id="sca_readonly_banner" style="display:none;margin:4px 0 10px;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:12px;color:var(--muted);">&#128274; View only &mdash; completing the scoring assessment is limited to authorized roles (Settings &rarr; Approval Authority &rarr; Scoring).</div>
       <div class="sc-ed-panel-help" style="margin-bottom:14px;">Complete the housing-need (Section A) and tenancy-history (Section B) assessment. The score and tier update live; click <strong>Save Scoring</strong> to record it and unlock approval.</div>
 
-      <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:2px 0 10px;">Section A &mdash; Housing Need</div>
+      <div class="scp-sec">Section A &mdash; Housing Need</div>
       <div class="fg c2">
-        <div class="f"><label>Urgent Need / Displacement</label>
+        <div class="f"><label>Urgent Need / Displacement <span class="scp-badge">max 25</span></label>
           <select id="sca_urgent_need" onchange="scRecomputeScore()">
             <option value="none">No urgent need (0)</option>
             <option value="separation">Separation / divorce requiring housing (10)</option>
@@ -782,7 +774,7 @@
             <option value="fire_disaster">Fire, flood or disaster (25)</option>
           </select>
         </div>
-        <div class="f"><label>Health &amp; Safety Risk</label>
+        <div class="f"><label>Health &amp; Safety Risk <span class="scp-badge">max 20</span></label>
           <select id="sca_health_risk" onchange="scRecomputeScore()">
             <option value="none">None (0)</option>
             <option value="minor">Minor &mdash; documented hazard (6)</option>
@@ -794,7 +786,7 @@
       <div class="fg c3" style="margin-top:12px;">
         <div class="f"><label>Persons Over Occupancy Standard</label><input type="number" id="sca_persons_over" min="0" step="1" onchange="scRecomputeScore()" oninput="scRecomputeScore()"/><span class="txt-sm-muted-mt">1 pt each, max 10</span></div>
         <div class="f"><label>Dependents Under 18</label><input type="number" id="sca_dependents" min="0" step="1" onchange="scRecomputeScore()" oninput="scRecomputeScore()"/><span class="txt-sm-muted-mt">2 pts each, max 10</span></div>
-        <div class="f"><label>Income Stability</label>
+        <div class="f"><label>Income Stability <span class="scp-badge">max 5</span></label>
           <select id="sca_income" onchange="scRecomputeScore()">
             <option value="stable">Stable income (5)</option>
             <option value="irregular">Irregular / unstable (2)</option>
@@ -803,7 +795,7 @@
         </div>
       </div>
       <div class="fg c2" style="margin-top:12px;">
-        <div class="f"><label>Accessibility Need</label>
+        <div class="f"><label>Accessibility Need <span class="scp-badge">max 10</span></label>
           <select id="sca_access" onchange="scRecomputeScore()">
             <option value="none">None (0)</option>
             <option value="moderate">Moderate &mdash; sensory / mobility aid (5)</option>
@@ -819,7 +811,7 @@
         </div>
       </div>
 
-      <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:18px 0 10px;">Section B &mdash; Tenancy History</div>
+      <div class="scp-sec mt">Section B &mdash; Tenancy History</div>
       <div class="fg c2">
         <div class="f"><label>Prior Tenancy on Record</label>
           <select id="sca_prior" onchange="scOnPriorChange();scRecomputeScore();">
@@ -829,7 +821,7 @@
         </div>
       </div>
       <div class="fg c3" id="sca_hist_fields" style="margin-top:12px;display:none;">
-        <div class="f"><label>Rent Payment History</label>
+        <div class="f"><label>Rent Payment History <span class="scp-badge">max 10</span></label>
           <select id="sca_rent" onchange="scRecomputeScore()">
             <option value="no_history">&mdash; assessment required &mdash;</option>
             <option value="excellent">Excellent &mdash; on time 12+ mo (10)</option>
@@ -838,7 +830,7 @@
             <option value="frequent">Frequently late (&minus;5)</option>
           </select>
         </div>
-        <div class="f"><label>Unit Condition / No Damage</label>
+        <div class="f"><label>Unit Condition / No Damage <span class="scp-badge">max 5</span></label>
           <select id="sca_cond" onchange="scRecomputeScore()">
             <option value="no_history">&mdash; assessment required &mdash;</option>
             <option value="excellent">Excellent &mdash; no damage (5)</option>
@@ -847,7 +839,7 @@
             <option value="damage">Damage noted (&minus;5)</option>
           </select>
         </div>
-        <div class="f"><label>Tenancy Conduct</label>
+        <div class="f"><label>Tenancy Conduct <span class="scp-badge">max 5</span></label>
           <select id="sca_conduct" onchange="scRecomputeScore()">
             <option value="no_history">&mdash; assessment required &mdash;</option>
             <option value="clean">No complaints in 2 yrs (5)</option>
@@ -874,9 +866,17 @@
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
       </div>
       <div id="sc_ed_panel_body">
-        <div class="sc-ed-panel-help">Apply a manual point adjustment. Changes are saved to this application record immediately.</div>
+        <div class="sc-ed-panel-help">Apply a manual point adjustment that overrides the rubric. The live score reflects it; it is saved to the application record.</div>
+        <div class="scp-adjbtns">
+          <button type="button" onclick="scEdNudge(-5)">&minus;5</button>
+          <button type="button" onclick="scEdNudge(-2)">&minus;2</button>
+          <button type="button" onclick="scEdNudge(2)">+2</button>
+          <button type="button" onclick="scEdNudge(5)">+5</button>
+          <button type="button" class="scp-adjreset" onclick="scEdNudge('reset')">Reset</button>
+          <span id="sc_ed_adj_chip" class="scp-adjval">0 pts</span>
+        </div>
         <div class="fg c2">
-          <div class="f"><label>Adjustment Points</label><input type="number" id="sc_ed_adj_pts" placeholder="e.g. +5 or -3" step="1" min="-20" max="20"/><span class="txt-sm-muted-mt">Positive = higher priority &middot; Negative = lower priority</span></div>
+          <div class="f"><label>Adjustment Points</label><input type="number" id="sc_ed_adj_pts" placeholder="e.g. +5 or -3" step="1" min="-20" max="20" oninput="scRecomputeScore()" onchange="scRecomputeScore()"/><span class="txt-sm-muted-mt">Positive = higher priority &middot; Negative = lower priority</span></div>
           <div class="f"><label>Reason for Adjustment</label><input type="text" id="sc_ed_adj_reason" placeholder="Brief reason (visible to HM and ED)"/></div>
         </div>
         <div class="f mt-12"><label>ED Notes <span class="sc-ed-notes-meta">&mdash; internal only</span></label><textarea id="sc_ed_adj_notes" rows="3" placeholder="Executive Director notes..."></textarea></div>

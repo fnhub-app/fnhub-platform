@@ -513,18 +513,14 @@ function renderScorecardActions(app) {
   // decision buttons in the footer.
   var _canScore = (typeof APPROVAL_AUTHORITY !== 'undefined') && APPROVAL_AUTHORITY.can('scoreApplication', role);
   if (_scoringIncomplete && _hadApproveAction && warn) {
-    // The scoring inputs are inline on this page (Application Assessment card).
-    // Prompt a scorer to complete + save them; tell a non-scorer approver that
-    // scoring is pending by an authorized scorer.
-    warn.innerHTML = '<div class="sc-surface" style="color:var(--warn-amber-text);background:var(--warn-amber-bg);border:1px solid var(--warn-amber-border);border-radius:8px;padding:10px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">'
-      + '<div style="font-size:13px;flex:1 1 240px;min-width:0;">⚠️ The <strong>Application Assessment</strong> below must be completed and saved before this application can be approved.' + (_canScore ? '' : ' This is done by a role with the scoring authority.') + '</div>'
-      + (_canScore ? '<button class="btn btn-primary" style="font-size:13px;white-space:nowrap;flex:0 0 auto;" onclick="if(typeof completeScoringScreens===\'function\')completeScoringScreens(\'' + app.id + '\');">📋 Score now →</button>' : '')
-      + '</div>';
+    // The Application Assessment is inline on this page. A scorer just fills it
+    // in below (no banner needed — it would duplicate the card). A non-scorer
+    // approver is told scoring is still pending by an authorized scorer.
+    warn.innerHTML = _canScore ? '' :
+      '<div class="sc-surface" style="color:var(--warn-amber-text);background:var(--warn-amber-bg);border:1px solid var(--warn-amber-border);border-radius:8px;padding:10px 14px;font-size:13px;">'
+      + '⚠️ This application must be scored before it can be approved. Scoring is done on this page by a role with the scoring authority (Settings &rarr; Approval Authority &rarr; Scoring).</div>';
   }
   var _scHtml = '';
-  if (_scoringIncomplete && _hadApproveAction && _canScore) {
-    _scHtml += '<button class="btn btn-primary" style="font-size:13px;" onclick="if(typeof completeScoringScreens===\'function\')completeScoringScreens(\'' + app.id + '\');">📋 Score now →</button>';
-  }
   _scHtml += actions.map(function(a) {
     return '<button class="btn ' + a.cls + '" style="font-size:13px;" '
       + 'onclick="openApprovalModal(\'' + a.action + '\',\'' + (a.confirmLabel||a.label) + '\',' + (a.needsNotes?'true':'false') + ')">'
