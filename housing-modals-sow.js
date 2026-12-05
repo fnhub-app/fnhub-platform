@@ -4020,6 +4020,12 @@ function _sowInitContractState(saved){
   if(!st.substantial_completion_date) st.substantial_completion_date = _ov('sow_end_date');
   if(!st.total_completion_date)       st.total_completion_date = _ov('sow_end_date');
   window._sowContractState = st;
+  // Engagement gate (see _sowCollectContract): a contract is only persisted once
+  // the user actually opens the Contracting tab or edits a contract field. On
+  // init it's engaged ONLY if this SOW already carries a saved contract (edit
+  // mode) — a fresh MR starts un-engaged so its auto-seeded number/date/price
+  // don't stamp a phantom contract (and burn a CON number) on every save.
+  window._sowContractEngaged = !!(saved && saved.contract && typeof saved.contract === 'object');
   window._sowContractCt = null;
   // Auto-fill the default (RFQ-style) payment schedule when none exists yet and
   // a contract price is set — staff can then edit or re-run it. Runs after the
@@ -4167,6 +4173,9 @@ function _sowConSubChange(i, sel){
 function _sowRenderContracting(){
   var host = document.getElementById('sow_contracting_body');
   if(!host) return;
+  // Opening the Contracting tab means the user is genuinely working on a
+  // contract — persist it from here on (see _sowCollectContract engagement gate).
+  window._sowContractEngaged = true;
   if(!window._sowContractState) _sowInitContractState(null);
   var st = window._sowContractState;
   if(!st.contract_number && typeof window.nextContractNumber === 'function') st.contract_number = window.nextContractNumber();
@@ -4334,6 +4343,7 @@ function _sowPersistContract(){
   if(!(_sowUnitId && window._sowEditingProjectNumber)) return;
   var sow = (typeof getSowByProjectNumber === 'function') ? getSowByProjectNumber(_sowUnitId, window._sowEditingProjectNumber) : null;
   if(!sow) return;
+  window._sowContractEngaged = true;   // an explicit contract-field edit = engaged
   _sowCollectContract(sow);
   if(typeof upsertSowInList === 'function') upsertSowInList(_sowUnitId, sow);
 }
@@ -4497,6 +4507,12 @@ async function _sowEmailContract(blob, filename, ct, addr, ref){
 // Copy the working contract state onto the SOW record on save.
 function _sowCollectContract(data){
   if(!data) return;
+  // Phantom-contract guard: `_sowInitContractState` auto-seeds a contract number,
+  // date and labour price on every open, which made the guard below always true
+  // and stamped a `data.contract` (burning a CON number) onto EVERY maintenance
+  // request — in-house, draft, never-contracted. Only persist when the user has
+  // actually engaged the Contracting tab (or this SOW already had a contract).
+  if(!window._sowContractEngaged) return;
   var st = window._sowContractState;
   if(st && (st.contract_number || st.contract_date || _sowConRows('milestones').length ||
             ['price_materials','price_labour','price_equipment','price_subcontractors','price_other'].some(function(k){ return _sowConNum(st[k])>0; }))){
