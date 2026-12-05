@@ -3957,7 +3957,13 @@
       missing.push('Tenant initials (' + initDone + ' of ' + clauses.length + ' captured)');
     }
     if (!sig('ls_sig_tenant')) missing.push('Primary tenant signature');
-    if (fv('ls_co_name') && document.getElementById('ls_sig_cotenant') && !sig('ls_sig_cotenant')) {
+    // Flag a missing co-tenant signature whenever a co-tenant NAME is present,
+    // not only when the sig pad element happens to exist. The pad is built only
+    // for a co-tenant known at modal open, so a co-tenant typed in afterward
+    // silently skipped this requirement (and the PDF still printed an unsigned
+    // co-tenant block). It's a soft gate, so this just warns + offers "generate
+    // anyway" (close + reopen rebuilds the pad to sign in-app).
+    if (fv('ls_co_name') && !sig('ls_sig_cotenant')) {
       missing.push('Co-tenant signature');
     }
     if (!sig('ls_sig_staff')) missing.push('Housing staff / landlord signature');
