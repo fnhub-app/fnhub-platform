@@ -32,12 +32,13 @@
   // BUMP THIS whenever the procedures are updated to match app changes so staff
   // can see how current the guidance is. A single doc may override it with its
   // own `rev` field once its content diverges from the rest of the set.
-  var SOP_REVISION = '2026-11-30';
+  var SOP_REVISION = '2026-12-05';
 
   // Revision history shown at the foot of every document. Add a new entry
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-05', change: 'Application scoring moved out of the application form onto a dedicated <strong>Application Scoring page</strong> (the scorecard): submitted scored applications &mdash; staff-entered and member/tenant-portal &mdash; queue under <strong>Applications to Score</strong>, an authorized scorer completes the inline <strong>Application Assessment</strong> with a live score and one <strong>Save Scoring</strong> button, and who may score is the new configurable <strong>scoreApplication</strong> approval authority (Settings &rarr; Approval Authority &rarr; Scoring).' },
     { date: '2026-11-30', change: 'Settings / Reno Budget &amp; Maintenance Requests: documented the External Price Reference &mdash; an ED-signed-off catalogue of generic market rates shown as a &ldquo;Market reference&rdquo; line in work-item estimates, kept in-app with no live feed (OCAP).' },
     { date: '2026-11-29', change: 'Renovations / Maintenance Requests: documented the work-item budget estimate &mdash; a &ldquo;Your past cost&rdquo; median (with a Use &#36;X button) built only from the nation&rsquo;s own approved and completed work-item costs, so it stays in-app (OCAP).' },
     { date: '2026-11-29', change: 'Renovations / Maintenance Requests: documented the work-item description suggestions &mdash; a &ldquo;Type or tap&rdquo; chip row per category (drawn from the maintenance catalog and past work orders) that filters as you type, with a comma to start the next item in the same description.' },
@@ -106,8 +107,9 @@
     + '<h2>Scoring &amp; the Waitlist</h2>'
     + '<p>Scored applications (New Housing, Transfer) are ranked by a points score that measures need and urgency.</p>'
     + '<ol>'
-    + '<li>The two staff scoring screens &mdash; <strong>Housing Needs</strong> and <strong>Tenancy History</strong> &mdash; are completed by <strong>HM or ED</strong>. An application a regular employee created has not had these done yet.</li>'
-    + '<li>On the approval <strong>scorecard</strong>, an application whose scoring screens aren\'t complete shows <strong>&ldquo;Complete scoring screens&rdquo;</strong> in place of the approve buttons. Complete them to unlock approval.</li>'
+    + '<li>Scoring is done on the <strong>Application Scoring page</strong> (the scorecard), not in the application form. A submitted scored application &mdash; including one sent through the member portal &mdash; appears in the <strong>Applications to Score</strong> queue on the landing page until an authorized scorer assesses it.</li>'
+    + '<li>Open it, fill the <strong>Application Assessment</strong> (Section A housing need + Section B tenancy history); the score and tier update live. Click <strong>Save Scoring</strong>. Who may score is set in <strong>Settings &rarr; Approval Authority &rarr; Scoring</strong> (default Housing Manager + ED).</li>'
+    + '<li>Until scoring is saved, the scorecard shows <strong>&ldquo;Score now&rdquo;</strong> in place of the approve buttons &mdash; saving the assessment unlocks approval.</li>'
     + '<li>The resulting score places the applicant on the waitlist by tier. Urgent-need categories (overcrowded, structural, no running water, mold/health hazard, caregiver, homeless) add points.</li>'
     + '</ol>'
     + '<p>The waitlist order on screen is the <strong>score</strong>. Who gets matched first is a separate, ED-adjustable decision &mdash; see Matching to a Unit.</p>'
@@ -278,9 +280,9 @@
     <li><strong>References &amp; emergency contacts</strong> (New Housing only). Add the references and emergency contacts requested.</li>
     <li><strong>Pets</strong> (New Housing only), if your nation collects them.</li>
     <li><strong>Documents.</strong> Upload supporting files &mdash; ID, income proof, medical or overcrowding letters. Drag-and-drop or browse; each file is kept with the application.</li>
-    <li><strong>Staff scoring</strong> (HM/ED only, scored applications). Complete the <strong>Housing Needs</strong> and <strong>Tenancy History</strong> screens. A regular employee does not see these; an HM/ED completes them later, before the application can be approved.</li>
     <li><strong>Review &amp; submit.</strong> Check the summary, then submit. You can tick the box to email the applicant a PDF copy of their application.</li>
     </ol>
+    <p>Scoring is no longer part of the application form &mdash; it happens on the <strong>Application Scoring page</strong> after submission (see <em>Scoring an application</em> below).</p>
     <p>You can save and return to a draft at any point &mdash; it waits for you under <strong>My Drafts</strong> on the landing page.</p>
     <h2>The approval workflow</h2>
     <p>Applications move through stages, each gated by Approval Authority:</p>
@@ -291,18 +293,25 @@
     <li><strong>ED approved</strong> &rarr; the Executive Director gives final approval, then offers <strong>Go to Match</strong>.</li>
     </ol>
     <p>At any stage an approver can <strong>Return</strong> the application for changes or <strong>Decline</strong> it. Each transition sends the configured email and writes an audit entry.</p>
+    <h2>Scoring an application</h2>
+    <p>Scored applications (New Housing, Transfer) are assessed on the <strong>Application Scoring page</strong> &mdash; the same scorecard used for approval. Who may score is the <strong>scoreApplication</strong> authority (Settings &rarr; Approval Authority &rarr; Scoring; default Housing Manager + ED), separate from who may approve.</p>
+    <ol>
+    <li>A submitted scored application &mdash; staff-entered or sent through the member/tenant portal &mdash; appears under <strong>Applications to Score</strong> on the landing page. Click <strong>Score &rarr;</strong>.</li>
+    <li>Fill the <strong>Application Assessment</strong>: Section A (urgent need, health &amp; safety, persons over occupancy, dependents, income, accessibility, household composition) and Section B (prior-tenancy rent / condition / conduct). The score, tier and rubric update live as you work.</li>
+    <li>Click <strong>Save Scoring</strong>. This records the score and stamps who scored it &mdash; and unlocks the approval buttons.</li>
+    </ol>
     <h2>Approve an application</h2>
     <ol>
     <li>Open the application's <strong>scorecard</strong> from the worklist or Applications list.</li>
     <li>Review the score, household, documents, and notes.</li>
-    <li>If a scored application has not had its staff scoring screens completed, the approve buttons are hidden and a <strong>Complete scoring screens</strong> button appears. Click it, fill steps 9 and 10, save &mdash; the approve buttons then unlock.</li>
+    <li>If a scored application hasn't been scored yet, the approve buttons are hidden and a <strong>Score now</strong> button appears. Complete and save the Application Assessment on this page &mdash; the approve buttons then unlock.</li>
     <li>Use <strong>Draft with AI</strong> (if enabled) for a decision note, or type your own.</li>
     <li>Click the action for your stage (Recommend / HM Approve / ED Approve), or <strong>Return</strong> / <strong>Decline</strong>.</li>
     <li>After final ED approval, use <strong>Go to Match</strong> to place the applicant.</li>
     </ol>
     <h2>Notes and cautions</h2>
     <ul>
-    <li><strong>Scoring must be completed before a scored application can be approved</strong>, so Housing Needs and Tenancy History are assessed by an HM/ED.</li>
+    <li><strong>Scoring must be completed before a scored application can be approved</strong>, and is done on the Application Scoring page by a role with the scoreApplication authority.</li>
     <li>A <strong>Return</strong> lets the applicant fix and resubmit; a <strong>Decline</strong> ends it. Choose deliberately.</li>
     <li>File Updates are never scored and never appear on Match.</li>
     <li>Waitlist order comes from the application score; who is placed first comes from Match Priority &mdash; two different things.</li>

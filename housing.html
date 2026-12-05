@@ -109,14 +109,6 @@
         <span id="spb_num_5" class="spb-dot"></span>
         <span id="spb_lbl_5" class="spb-lbl">Pets</span>
       </button>
-      <button onclick="goTo(9)" id="spb_9" class="spb-btn hm-ed-only">
-        <span id="spb_num_9" class="spb-dot"></span>
-        <span id="spb_lbl_9" class="spb-lbl">Housing Needs</span>
-      </button>
-      <button onclick="goTo(10)" id="spb_10" class="spb-btn hm-ed-only">
-        <span id="spb_num_10" class="spb-dot"></span>
-        <span id="spb_lbl_10" class="spb-lbl">Tenancy History</span>
-      </button>
       <button onclick="goTo(6)" id="spb_6" class="spb-btn">
         <span id="spb_num_6" class="spb-dot"></span>
         <span id="spb_lbl_6" class="spb-lbl">Documents</span>
@@ -656,174 +648,9 @@
       </div>
     </div><!-- end step8 -->
 
-    <!-- STEP 9: HOUSING NEEDS — HM/ED only. In the navigation flow this
-         appears between Pets (5) and Documents (6). Applicants never see it. -->
-    <div class="sp hm-ed-only" id="step9">
-      <div class="sec-hdr"><h1>Housing Needs</h1><p>Staff assessment of the applicant's housing need. Drives the priority score under the V2 model.</p></div>
-      <div id="step9_error_banner" class="step-error-banner"></div>
-      <div class="card" id="v2_housing_need_card">
-        <div class="ctitle">Housing Need Assessment</div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:16px;">Completed by Housing Manager / Executive Director during application review.</div>
-        <div class="fg c2">
-          <div class="f">
-            <label>Urgent Need / Displacement <span class="r">*</span></label>
-            <select id="urgent_need" onchange="triggerV2Score()">
-              <option value="none">No urgent need</option>
-              <option value="homeless">Homeless / No Fixed Address</option>
-              <option value="temporary_shelter">Temporary Shelter</option>
-              <option value="domestic_violence">Domestic Violence / Intimate Partner Abuse</option>
-              <option value="fire_disaster">Fire, Flood or Disaster</option>
-              <option value="homeless_eviction">Homelessness / Imminent Eviction</option>
-              <option value="eviction_risk">Eviction Risk from Current Landlord</option>
-              <option value="separation">Separation or Divorce Requiring Housing</option>
-            </select>
-            <span class="txt-sm-muted-mt">Documentation required for points above 0</span>
-          </div>
-          <div class="f">
-            <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-              <label class="m-0">Health &amp; Safety Risk in Current Home</label>
-              <span class="tip-host">
-                <button type="button" id="health_tip_btn" class="tip-btn" onclick="toggleTip('health_tip')">?</button>
-                <div id="health_tip" class="tip-panel tip-panel-wide">
-                  <div class="tip-panel-title">Health &amp; Safety Risk Levels</div>
-                  <div class="tip-panel-body">
-                    <div class="mb-6"><span class="tip-risk-severe">Severe / Imminent (15 pts)</span><br/>Immediate risk to life or health. Examples: active mould with respiratory symptoms, condemned structure, no heat in winter, raw sewage, electrical hazard causing injury risk. Requires public health order or signed inspection report.</div>
-                    <div class="mb-6"><span class="tip-risk-moderate">Moderate (10 pts)</span><br/>Significant hazard requiring prompt attention. Examples: major mould without acute symptoms, failing heating system, significant water intrusion, rodent infestation, broken windows in cold weather. Requires documented inspection.</div>
-                    <div class="mb-6"><span class="tip-risk-minor">Minor (5 pts)</span><br/>Documented hazard that poses a risk but is not immediately dangerous. Examples: minor mould, small water leaks, aging electrical, pest evidence. Requires inspection documentation.</div>
-                    <div><span class="tip-risk-none">None (0 pts)</span><br/>No documented health or safety hazard in the current dwelling.</div>
-                  </div>
-                  <button type="button" class="tip-panel-close" onclick="closeTip('health_tip')">Close ✕</button>
-                </div>
-              </span>
-            </div>
-            <select id="health_risk" onchange="triggerV2Score()">
-              <option value="none">None (0 pts)</option>
-              <option value="minor">Minor — documented hazard (5 pts)</option>
-              <option value="moderate">Moderate — significant hazard (10 pts)</option>
-              <option value="severe">Severe / Imminent — immediate risk (15 pts)</option>
-            </select>
-            <span class="txt-sm-muted-mt">Verified by inspection report or public health order. Tap <strong>?</strong> for details on each level.</span>
-          </div>
-        </div>
-        <div class="fg c2">
-          <div class="f">
-            <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-              <label class="m-0">Persons Over Occupancy Standard <span style="font-size:10px;font-weight:600;background:var(--info-blue-bg);color:var(--info-blue);padding:2px 7px;border-radius:10px;letter-spacing:.3px;vertical-align:middle;">AUTO</span></label>
-              <span class="tip-host">
-                <button type="button" class="tip-btn" onclick="toggleTip('occ_tip')">?</button>
-                <div id="occ_tip" class="tip-panel tip-panel-wide">
-                  <div class="tip-panel-title">National Occupancy Standard (NOS)</div>
-                  <div class="tip-panel-body">The NOS defines the appropriate number of bedrooms for a household. A dwelling is considered overcrowded when the number of people exceeds what the NOS allows for that bedroom count.</div>
-                  <div class="tip-panel-section">Bedroom Guide (NOS)</div>
-                  <table class="tip-panel-table">
-                    <tr class="row-divider"><td class="cell-pad txt-xs-muted">Bachelor / Studio</td><td class="cell-pad fw-600">1 person</td></tr>
-                    <tr class="row-divider"><td class="cell-pad txt-xs-muted">1 Bedroom</td><td class="cell-pad fw-600">1–2 persons</td></tr>
-                    <tr class="row-divider"><td class="cell-pad txt-xs-muted">2 Bedrooms</td><td class="cell-pad fw-600">2–4 persons</td></tr>
-                    <tr class="row-divider"><td class="cell-pad txt-xs-muted">3 Bedrooms</td><td class="cell-pad fw-600">4–6 persons</td></tr>
-                    <tr class="row-divider"><td class="cell-pad txt-xs-muted">4 Bedrooms</td><td class="cell-pad fw-600">6–8 persons</td></tr>
-                    <tr><td class="cell-pad txt-xs-muted">5 Bedrooms</td><td class="cell-pad fw-600">8–10 persons</td></tr>
-                  </table>
-                  <div class="tip-panel-meta">Example: A family of 7 in a 3-bedroom home has 1 person over the NOS standard.</div>
-                  <button type="button" class="tip-panel-close" onclick="closeTip('occ_tip')">Close ✕</button>
-                </div>
-              </span>
-            </div>
-            <div id="occ_summary" class="field-summary">
-              <div><span class="field-summary-label">Total household:</span> <strong id="occ_total_display">1</strong> <span id="occ_total_label">person</span></div>
-              <div><span class="field-summary-label">Recommended size:</span> <strong id="occ_recommended_display">—</strong> <span class="field-summary-meta">(per NOS)</span></div>
-              <div id="occ_over_row" hidden><span class="field-summary-label">Over standard:</span> <strong id="occ_over_display">0</strong> <span id="occ_over_context" class="field-summary-meta"></span></div>
-              <div id="occ_no_unit_row" class="field-summary-empty" hidden>Over-standard not calculated &mdash; no current unit selected on the Current Housing step.</div>
-            </div>
-            <input type="hidden" id="persons_over_standard" value="0"/>
-            <span class="txt-sm-muted-mt"><span style="color:var(--info-blue);font-weight:600;">&#x21BA; Auto-calculated</span> &#8212; updates as members and co-applicant are added. 1 pt per person over the standard, max 10 pts. Tap <strong>?</strong> for the NOS table.</span>
-          </div>
-          <div class="f">
-            <label>Income Stability</label>
-            <select id="income_stability" onchange="triggerV2Score()">
-              <option value="stable">Stable Income (5 pts) — employment, social assistance, pension, LTD</option>
-              <option value="irregular">Irregular Income (2 pts)</option>
-              <option value="none">No Income (0 pts)</option>
-            </select>
-            <span class="txt-sm-muted-mt">All stable sources treated equally — income amount is not considered</span>
-          </div>
-        </div>
-        <div class="mt-12">
-          <div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:10px;">Household Composition</div>
-          <div style="display:flex;flex-wrap:wrap;gap:12px;">
-            <div class="ftog">
-              <label class="tsw"><input type="checkbox" id="lone_parent" onchange="triggerV2Score()"/><span class="tsl"></span></label>
-              <label>Lone Parent <span class="txt-muted-xs">(+3 pts)</span></label>
-            </div>
-            <div class="ftog">
-              <label class="tsw"><input type="checkbox" id="elder_in_household" onchange="triggerV2Score()"/><span class="tsl"></span></label>
-              <label>Elder in Household <span class="txt-muted-xs">(+3 pts)</span></label>
-            </div>
-            <div class="ftog">
-              <label class="tsw"><input type="checkbox" id="household_disability" onchange="triggerV2Score()"/><span class="tsl"></span></label>
-              <label>Household Member with Disability <span class="txt-muted-xs">(+2 pts)</span></label>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="fnav"><button class="btn btn-ghost" onclick="goTo(5)">← Back</button><button class="btn btn-primary" onclick="goTo(10)">Next: Tenancy History →</button></div>
-    </div><!-- end step9 -->
-
-    <!-- STEP 10: TENANCY HISTORY — HM/ED only. -->
-    <div class="sp hm-ed-only" id="step10">
-      <div class="sec-hdr"><h1>Tenancy History</h1><p>Staff assessment of the applicant's prior <span data-nation="short">CLFN</span> tenancy.</p></div>
-      <div id="step10_error_banner" class="step-error-banner"></div>
-      <div class="card" id="v2_tenancy_card">
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
-          <div class="ctitle" class="m-0">Tenancy History</div>
-          <div id="tenancy_hm_badge" style="display:none;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:rgba(248,228,26,0.12);color:var(--accent-ink);border:1px solid rgba(248,228,26,0.3);">⭐ HM / ED Assessment</div>
-        </div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:16px;" id="tenancy_help_text">Assessed by <span data-role-label="housing_manager">Housing Manager</span> / <span data-role-label="ed">Executive Director</span> based on the applicant's <span data-nation="short">CLFN</span> tenancy record. New applicants with no prior tenancy receive a neutral baseline score.</div>
-        <div class="fg c2">
-          <div class="f">
-            <label>Prior <span data-nation="short">CLFN</span> Tenancy</label>
-            <select id="no_prior_tenancy" onchange="onPriorTenancyChange()" style="margin-bottom:0;">
-              <option value="true">No — First-time applicant (neutral baseline applied)</option>
-              <option value="false">Yes — Has previous or current tenancy</option>
-            </select>
-          </div>
-        </div>
-        <div id="tenancy_history_fields" style="display:none;margin-top:12px;">
-          <div class="fg c3">
-            <div class="f">
-              <label>Rent Payment History <span class="txt-muted-xs">(max 10 pts)</span></label>
-              <select id="rent_payment_history" onchange="triggerV2Score()" disabled class="field-hm-only">
-                <option value="no_history">— HM Assessment Required —</option>
-                <option value="excellent">Excellent — On time 12+ months (10 pts)</option>
-                <option value="mostly">Mostly On Time (7 pts)</option>
-                <option value="occasional">Occasionally Late (5 pts)</option>
-                <option value="frequent">Frequently Late (0 pts)</option>
-              </select>
-            </div>
-            <div class="f">
-              <label>Unit Condition / No Damage <span class="txt-muted-xs">(max 10 pts)</span></label>
-              <select id="unit_condition" onchange="triggerV2Score()" disabled class="field-hm-only">
-                <option value="no_history">— HM Assessment Required —</option>
-                <option value="excellent">Excellent — No damage (10 pts)</option>
-                <option value="good">Good (7 pts)</option>
-                <option value="fair">Fair (4 pts)</option>
-                <option value="damage">Damage Noted (0 pts)</option>
-              </select>
-            </div>
-            <div class="f">
-              <label>Tenancy Conduct <span class="txt-muted-xs">(max 5 pts)</span></label>
-              <select id="tenancy_conduct" onchange="triggerV2Score()" disabled class="field-hm-only">
-                <option value="no_history">— HM Assessment Required —</option>
-                <option value="clean">No complaints / violations in 2 yrs (5 pts)</option>
-                <option value="minor">Minor complaints, resolved (3 pts)</option>
-                <option value="unresolved">Ongoing unresolved complaints (0 pts)</option>
-              </select>
-            </div>
-          </div>
-          <div id="tenancy_locked_msg" style="font-size:11px;color:var(--muted);margin-top:8px;font-style:italic;">These fields are locked for employees. The Housing Manager will complete this assessment after submission.</div>
-        </div>
-      </div>
-      <div class="fnav"><button class="btn btn-ghost" onclick="goTo(9)">← Back</button><button class="btn btn-primary" onclick="goTo(6)">Next: Documents →</button></div>
-    </div><!-- end step10 -->
+    <!-- Steps 9 (Housing Needs) & 10 (Tenancy History) were moved out of the
+         applicant wizard onto the Application Scoring page (#scorecardView).
+         Scoring is completed there by a role with the scoreApplication authority. -->
 
     <!-- STEP 11: INTERNAL NOTES — staff-only side panel. Append-only log of
          free-form notes from any housing staff. DB enforces no edit / no
@@ -923,6 +750,124 @@
     <div id="sc_scoring_warn"></div>
     <!-- ── SECONDARY UNITS STRIP (shown when tenant holds additional units) ── -->
     <div id="sc_secondary_units" style="display:none;"></div>
+
+    <!-- ── APPLICATION ASSESSMENT (scoring inputs) ───────────────────────────
+         The Section A need + Section B tenancy inputs that used to live in
+         wizard steps 9 & 10. A role with the scoreApplication authority edits
+         them here; the hero score/tier above and the rubric below recompute
+         live (scRecomputeScore). Save Scoring stamps scoringStaffCompleted and
+         unlocks approval. Everyone else gets a read-only view. -->
+    <div class="card" id="sc_assessment_card" style="margin-top:0;">
+      <div class="modal-hdr">
+        <div class="ctitle m-0">&#128203; Application Assessment</div>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span id="sca_live" class="txt-sm-muted"></span>
+          <span id="sca_stamp" class="txt-sm-muted"></span>
+        </div>
+      </div>
+      <div id="sca_readonly_banner" style="display:none;margin:4px 0 10px;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:12px;color:var(--muted);">&#128274; View only &mdash; completing the scoring assessment is limited to authorized roles (Settings &rarr; Approval Authority &rarr; Scoring).</div>
+      <div class="sc-ed-panel-help" style="margin-bottom:14px;">Complete the housing-need (Section A) and tenancy-history (Section B) assessment. The score and tier update live; click <strong>Save Scoring</strong> to record it and unlock approval.</div>
+
+      <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:2px 0 10px;">Section A &mdash; Housing Need</div>
+      <div class="fg c2">
+        <div class="f"><label>Urgent Need / Displacement</label>
+          <select id="sca_urgent_need" onchange="scRecomputeScore()">
+            <option value="none">No urgent need (0)</option>
+            <option value="separation">Separation / divorce requiring housing (10)</option>
+            <option value="eviction_risk">Eviction risk from current landlord (15)</option>
+            <option value="homeless_eviction">Homelessness / imminent eviction (20)</option>
+            <option value="temporary_shelter">Temporary shelter (22)</option>
+            <option value="homeless">Homeless / no fixed address (25)</option>
+            <option value="domestic_violence">Domestic violence / IPV (25)</option>
+            <option value="fire_disaster">Fire, flood or disaster (25)</option>
+          </select>
+        </div>
+        <div class="f"><label>Health &amp; Safety Risk</label>
+          <select id="sca_health_risk" onchange="scRecomputeScore()">
+            <option value="none">None (0)</option>
+            <option value="minor">Minor &mdash; documented hazard (6)</option>
+            <option value="moderate">Moderate &mdash; significant hazard (12)</option>
+            <option value="severe">Severe / imminent &mdash; immediate risk (20)</option>
+          </select>
+        </div>
+      </div>
+      <div class="fg c3" style="margin-top:12px;">
+        <div class="f"><label>Persons Over Occupancy Standard</label><input type="number" id="sca_persons_over" min="0" step="1" onchange="scRecomputeScore()" oninput="scRecomputeScore()"/><span class="txt-sm-muted-mt">1 pt each, max 10</span></div>
+        <div class="f"><label>Dependents Under 18</label><input type="number" id="sca_dependents" min="0" step="1" onchange="scRecomputeScore()" oninput="scRecomputeScore()"/><span class="txt-sm-muted-mt">2 pts each, max 10</span></div>
+        <div class="f"><label>Income Stability</label>
+          <select id="sca_income" onchange="scRecomputeScore()">
+            <option value="stable">Stable income (5)</option>
+            <option value="irregular">Irregular / unstable (2)</option>
+            <option value="none">No income (0)</option>
+          </select>
+        </div>
+      </div>
+      <div class="fg c2" style="margin-top:12px;">
+        <div class="f"><label>Accessibility Need</label>
+          <select id="sca_access" onchange="scRecomputeScore()">
+            <option value="none">None (0)</option>
+            <option value="moderate">Moderate &mdash; sensory / mobility aid (5)</option>
+            <option value="high">High &mdash; wheelchair / structural (10)</option>
+          </select>
+        </div>
+        <div class="f"><label>Household Composition</label>
+          <div style="display:flex;flex-wrap:wrap;gap:14px;padding-top:8px;">
+            <div class="ftog"><label class="tsw"><input type="checkbox" id="sca_lone_parent" onchange="scRecomputeScore()"/><span class="tsl"></span></label><label>Lone Parent</label></div>
+            <div class="ftog"><label class="tsw"><input type="checkbox" id="sca_elder" onchange="scRecomputeScore()"/><span class="tsl"></span></label><label>Elder</label></div>
+            <div class="ftog"><label class="tsw"><input type="checkbox" id="sca_disability" onchange="scRecomputeScore()"/><span class="tsl"></span></label><label>Disability</label></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:18px 0 10px;">Section B &mdash; Tenancy History</div>
+      <div class="fg c2">
+        <div class="f"><label>Prior Tenancy on Record</label>
+          <select id="sca_prior" onchange="scOnPriorChange();scRecomputeScore();">
+            <option value="true">No &mdash; first-time applicant (neutral baseline)</option>
+            <option value="false">Yes &mdash; has previous or current tenancy</option>
+          </select>
+        </div>
+      </div>
+      <div class="fg c3" id="sca_hist_fields" style="margin-top:12px;display:none;">
+        <div class="f"><label>Rent Payment History</label>
+          <select id="sca_rent" onchange="scRecomputeScore()">
+            <option value="no_history">&mdash; assessment required &mdash;</option>
+            <option value="excellent">Excellent &mdash; on time 12+ mo (10)</option>
+            <option value="mostly">Mostly on time (6)</option>
+            <option value="occasional">Occasionally late (2)</option>
+            <option value="frequent">Frequently late (&minus;5)</option>
+          </select>
+        </div>
+        <div class="f"><label>Unit Condition / No Damage</label>
+          <select id="sca_cond" onchange="scRecomputeScore()">
+            <option value="no_history">&mdash; assessment required &mdash;</option>
+            <option value="excellent">Excellent &mdash; no damage (5)</option>
+            <option value="good">Good (3)</option>
+            <option value="fair">Fair (1)</option>
+            <option value="damage">Damage noted (&minus;5)</option>
+          </select>
+        </div>
+        <div class="f"><label>Tenancy Conduct</label>
+          <select id="sca_conduct" onchange="scRecomputeScore()">
+            <option value="no_history">&mdash; assessment required &mdash;</option>
+            <option value="clean">No complaints in 2 yrs (5)</option>
+            <option value="minor">Minor, resolved (2)</option>
+            <option value="unresolved">Ongoing unresolved (&minus;10)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:12px;color:var(--muted);">
+        <div>&#8987; Waitlist: <strong id="sca_waitlist_ctx" style="color:var(--text);">&mdash;</strong></div>
+        <div>&#9888;&#65039; Arrears standing: <strong id="sca_arrears_ctx" style="color:var(--text);">&mdash;</strong></div>
+        <div style="flex:1 1 200px;">Waitlist tenure and arrears come from the application record and are included in the score automatically.</div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap;">
+        <button id="sca_save_btn" class="btn btn-primary" onclick="scSaveScoring()">&#128190; Save Scoring</button>
+        <span id="sca_save_msg" class="sc-ed-saved-msg">&#10003; Saved</span>
+      </div>
+    </div>
     <div class="card sc-ed-panel">
       <div class="sc-ed-panel-hdr" onclick="var b=document.getElementById('sc_ed_panel_body');b.style.display=b.style.display==='none'?'block':'none';">
         <div class="ctitle m-0">&#11088; ED Adjustment Factor <span class="sc-ed-panel-sub">&mdash; Executive Director only</span></div>

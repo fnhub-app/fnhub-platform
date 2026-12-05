@@ -1403,11 +1403,37 @@ function scoreApplicationLocally(app) {
 
 function triggerV2Score() {
   var appDate = (document.getElementById('appDate')||{}).value || '';
-  var noPrior = (document.getElementById('no_prior_tenancy')||{}).value === 'true';
+  // The HM/ED assessment fields (urgent need, health, income, household flags,
+  // prior-tenancy history) no longer live in the applicant wizard — they moved to
+  // the Application Scoring page (the scorecard). When those inputs are NOT in the
+  // DOM (this recompute firing from a wizard edit of the applicant-provided
+  // sections), fall back to the values already SAVED on the application rather
+  // than defaulting them, so a wizard autosave never clobbers the scorer's work.
+  var _curScApp = (window.currentAppId && Array.isArray(window.applications))
+    ? window.applications.find(function(a){ return a && a.id === window.currentAppId; }) : null;
+  function _fieldOr(id, savedKey, dflt){
+    var e = document.getElementById(id);
+    if (e) return (e.value || dflt);
+    if (_curScApp && _curScApp[savedKey] != null && _curScApp[savedKey] !== '') return _curScApp[savedKey];
+    return dflt;
+  }
+  function _chkOr(id, savedKey){
+    var e = document.getElementById(id);
+    if (e) return !!e.checked;
+    return !!(_curScApp && _curScApp[savedKey]);
+  }
+  var _npEl = document.getElementById('no_prior_tenancy');
+  var noPrior = _npEl ? (_npEl.value === 'true')
+              : (_curScApp && _curScApp.noPriorTenancy !== undefined ? !!_curScApp.noPriorTenancy : false);
 
-  // Auto-calculate persons over standard from household size
+  // Auto-calculate persons over standard from household size. The hidden input
+  // moved to the Application Scoring page with the rest of the assessment, so
+  // when it isn't in the wizard DOM, fall back to the saved value rather than 0
+  // (which would clobber the scorer's figure on a wizard autosave).
   calcPersonsOverStandard();
-  var personsOver = parseInt((document.getElementById('persons_over_standard')||{}).value || '0') || 0;
+  var _poEl = document.getElementById('persons_over_standard');
+  var personsOver = _poEl ? (parseInt(_poEl.value || '0') || 0)
+                  : (_curScApp && _curScApp.personsOverStandard != null ? (parseInt(_curScApp.personsOverStandard) || 0) : 0);
 
   // Dependents under 18 from habList
   var dependentsUnder18 = 0;
@@ -1444,20 +1470,20 @@ function triggerV2Score() {
   }
 
   var appData = {
-    urgentNeed:          (document.getElementById('urgent_need')||{}).value || 'none',
-    healthRisk:          (document.getElementById('health_risk')||{}).value || 'none',
+    urgentNeed:          _fieldOr('urgent_need', 'urgentNeed', 'none'),
+    healthRisk:          _fieldOr('health_risk', 'healthRisk', 'none'),
     personsOverStandard: String(personsOver),
     dependentsUnder18:   String(dependentsUnder18),
-    loneParent:          !!(document.getElementById('lone_parent')||{}).checked,
-    elderInHousehold:    !!(document.getElementById('elder_in_household')||{}).checked,
-    householdDisability: !!(document.getElementById('household_disability')||{}).checked,
+    loneParent:          _chkOr('lone_parent', 'loneParent'),
+    elderInHousehold:    _chkOr('elder_in_household', 'elderInHousehold'),
+    householdDisability: _chkOr('household_disability', 'householdDisability'),
     accessibilityNeed:   accessNeed,
     appDate:             appDate,
     noPriorTenancy:      noPrior,
-    rentPaymentHistory:  (document.getElementById('rent_payment_history')||{}).value || 'no_history',
-    unitCondition:       (document.getElementById('unit_condition')||{}).value || 'no_history',
-    tenancyConduct:      (document.getElementById('tenancy_conduct')||{}).value || 'no_history',
-    incomeStability:     (document.getElementById('income_stability')||{}).value || 'stable',
+    rentPaymentHistory:  _fieldOr('rent_payment_history', 'rentPaymentHistory', 'no_history'),
+    unitCondition:       _fieldOr('unit_condition', 'unitCondition', 'no_history'),
+    tenancyConduct:      _fieldOr('tenancy_conduct', 'tenancyConduct', 'no_history'),
+    incomeStability:     _fieldOr('income_stability', 'incomeStability', 'stable'),
     arrearsStatus:       arrStatus,
     edAdjustment:        (document.getElementById('edAdjustment')||{}).value || '0',
     deceased:            !!(document.getElementById('deceased_flag')||{}).checked

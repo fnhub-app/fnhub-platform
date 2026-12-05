@@ -489,10 +489,10 @@ function renderScorecardActions(app) {
     return true;
   });
 
-  // Scoring gate: a scored application cannot be APPROVED until the two staff
-  // scoring screens (Housing Needs step 9 + Tenancy History step 10) have been
-  // completed. Strip the approve/recommend actions and offer a "Complete
-  // scoring" button instead; Return / Decline stay available.
+  // Scoring gate: a scored application cannot be APPROVED until the Application
+  // Assessment (the inline scoring card on this page) has been completed and
+  // saved. Strip the approve/recommend actions and offer a "Score now" button
+  // instead; Return / Decline stay available.
   var _scoredType = (app.appType === 'new_housing' || app.appType === 'transfer_request');
   var _scoringIncomplete = _scoredType && !isFileUpdate && !app.scoringStaffCompleted;
   var _hadApproveAction = false;
@@ -511,18 +511,19 @@ function renderScorecardActions(app) {
   // Scoring-gate warning renders in content flow (above the footer) so the
   // full explanation is visible; the "Complete scoring" button sits with the
   // decision buttons in the footer.
+  var _canScore = (typeof APPROVAL_AUTHORITY !== 'undefined') && APPROVAL_AUTHORITY.can('scoreApplication', role);
   if (_scoringIncomplete && _hadApproveAction && warn) {
-    // Put a "Score now" button right in the warning so the scoring screens are
-    // reachable from here — the footer "Complete scoring screens" button is far
-    // below (with the decision buttons) and was easy to miss.
+    // The scoring inputs are inline on this page (Application Assessment card).
+    // Prompt a scorer to complete + save them; tell a non-scorer approver that
+    // scoring is pending by an authorized scorer.
     warn.innerHTML = '<div class="sc-surface" style="color:var(--warn-amber-text);background:var(--warn-amber-bg);border:1px solid var(--warn-amber-border);border-radius:8px;padding:10px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">'
-      + '<div style="font-size:13px;flex:1 1 240px;min-width:0;">⚠️ The <strong>Housing Needs</strong> and <strong>Tenancy History</strong> scoring screens must be completed before this application can be approved.</div>'
-      + '<button class="btn btn-primary" style="font-size:13px;white-space:nowrap;flex:0 0 auto;" onclick="if(typeof completeScoringScreens===\'function\')completeScoringScreens(\'' + app.id + '\');">📋 Score now →</button>'
+      + '<div style="font-size:13px;flex:1 1 240px;min-width:0;">⚠️ The <strong>Application Assessment</strong> below must be completed and saved before this application can be approved.' + (_canScore ? '' : ' This is done by a role with the scoring authority.') + '</div>'
+      + (_canScore ? '<button class="btn btn-primary" style="font-size:13px;white-space:nowrap;flex:0 0 auto;" onclick="if(typeof completeScoringScreens===\'function\')completeScoringScreens(\'' + app.id + '\');">📋 Score now →</button>' : '')
       + '</div>';
   }
   var _scHtml = '';
-  if (_scoringIncomplete && _hadApproveAction) {
-    _scHtml += '<button class="btn btn-primary" style="font-size:13px;" onclick="if(typeof completeScoringScreens===\'function\')completeScoringScreens(\'' + app.id + '\');">📋 Complete scoring screens →</button>';
+  if (_scoringIncomplete && _hadApproveAction && _canScore) {
+    _scHtml += '<button class="btn btn-primary" style="font-size:13px;" onclick="if(typeof completeScoringScreens===\'function\')completeScoringScreens(\'' + app.id + '\');">📋 Score now →</button>';
   }
   _scHtml += actions.map(function(a) {
     return '<button class="btn ' + a.cls + '" style="font-size:13px;" '

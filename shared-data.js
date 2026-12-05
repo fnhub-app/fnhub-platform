@@ -9710,6 +9710,24 @@ function _wlCollectDrafts(ctx) {
 // computed from the same role-gated filter as the rows themselves (it used
 // to be re-derived from a role-blind 3-status filter, over- and
 // under-counting).
+// A submitted, scored-type application (new_housing / transfer_request) whose
+// staff scoring assessment hasn't been completed yet. These land in the
+// "Applications to Score" queue (not the approver's review list) — including
+// community/tenant-portal submissions, which are ordinary application rows.
+function _appNeedsScoring(a){
+  if (!a || a.archived) return false;
+  var scored = (a.appType === 'new_housing' || a.appType === 'transfer_request');
+  if (!scored) return false;
+  if (a.scoringStaffCompleted) return false;
+  var st = a.status || '';
+  return st === 'submitted' || st === 'transfer_request_submitted';
+}
+window._appNeedsScoring = _appNeedsScoring;
+// Apps awaiting scoring, shown only to roles with the scoreApplication authority.
+function _wlCollectScoring(ctx) {
+  if (!ctx.canScore) return [];
+  return ctx.apps.filter(function(a){ return _appNeedsScoring(a); });
+}
 function _wlCollectApps(ctx) {
   var email = ctx.email, isManagement = ctx.isManagement, canFinal = ctx.canFinal, apps = ctx.apps;
   var appItemsAll = apps.filter(function(a) {
@@ -9717,6 +9735,9 @@ function _wlCollectApps(ctx) {
     // Commercial (business/department) applications are non-scored and reviewed
     // from the Applications list, not this scored worklist queue.
     if (a.appType === 'commercial') return false;
+    // Unscored scored apps belong in the "Applications to Score" queue instead
+    // (for a viewer who can score) — don't double-list them in the review list.
+    if (ctx.canScore && _appNeedsScoring(a)) return false;
     var owner = (a.created_by_email || '').toLowerCase();
     if (owner === email && a.status === 'returned') return true;
     if (isManagement && !canFinal && (a.status === 'submitted' || a.status === 'file_update' || a.status === 'mgr_approved' || a.status === 'transfer_request_submitted')) return true;
@@ -10120,6 +10141,7 @@ function renderWorklist() {
   var email = (typeof HOUSING_SESSION !== 'undefined' && HOUSING_SESSION ? HOUSING_SESSION.email : '').toLowerCase();
   var isManagement = typeof ROLE !== 'undefined' && ROLE.isManagement(role);
   var canFinal     = typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can('finalApproveApp', role);
+  var canScore     = typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can('scoreApplication', role);
   // Super User is a nation-wide "everything outstanding" view — it aggregates
   // every staff member's drafts instead of scoping "My Drafts" to the actual
   // logged-in person (see _wlCollectDrafts).
@@ -10132,8 +10154,9 @@ function renderWorklist() {
   // replaces the per-item housingUnits.find() scans the collectors used to do.
   var unitById = {};
   (typeof housingUnits !== 'undefined' && housingUnits ? housingUnits : []).forEach(function(u){ if (u && u.id != null) unitById[u.id] = u; });
-  var ctx = { role: role, email: email, myName: myName, apps: apps, isManagement: isManagement, canFinal: canFinal, isSuperUser: isSuperUser, unitById: unitById };
+  var ctx = { role: role, email: email, myName: myName, apps: apps, isManagement: isManagement, canFinal: canFinal, canScore: canScore, isSuperUser: isSuperUser, unitById: unitById };
 
+  var scoringItems  = _wlCollectScoring(ctx);
   var _drafts       = _wlCollectDrafts(ctx);
   var draftApps     = _drafts.draftApps;
   var draftSows     = _drafts.draftSows;
@@ -10200,14 +10223,14 @@ function renderWorklist() {
   // photos/notes). Management only; empty unless the portal module is on.
   var ctSubCount    = isManagement ? (window._contractorSubmissions || []).length : 0;
   var fieldSubList  = isManagement ? ((typeof _fieldSubsPending==='function') ? _fieldSubsPending() : []) : [];
-  var total = appItems.length + sowTotalCount + fieldSowItems.length + rfqItems.length + ctItems.length + matchItems.length + unitApprItems.length + draftTotal + tenantMrCount + appSubCount + ctSubCount + fieldSubList.length;
+  var total = scoringItems.length + appItems.length + sowTotalCount + fieldSowItems.length + rfqItems.length + ctItems.length + matchItems.length + unitApprItems.length + draftTotal + tenantMrCount + appSubCount + ctSubCount + fieldSubList.length;
   var pill = document.getElementById('worklist_count_pill'); if (pill) pill.textContent = total;
   var qa   = document.getElementById('qa_pending_count');   if (qa) qa.textContent = total;
   // Landing hub worklist summary banner (Phase 3) — reuse the counts above so
   // the banner never drifts from the worklist page.
   if (typeof _updateWorklistSummary === 'function') {
     _updateWorklistSummary(total, {
-      'Applications': appItems.length + appSubCount + tenantMrCount,
+      'Applications': scoringItems.length + appItems.length + appSubCount + tenantMrCount,
       'Reno approvals': sowTotalCount,
       'Work orders': fieldSowItems.length,
       'Contractors': ctItems.length + ctSubCount,
@@ -10635,6 +10658,33 @@ function renderWorklist() {
         actions:[{text:'Continue →',onclick:open},{text:'Cancel',ghost:true,onclick:'_wlCancelRfq(\'' + idJs + '\')'}] });
     });
     html += sectionWrap('✏️', isSuperUser ? 'All Staff Drafts' : 'My Drafts', draftTotal, '', _view==='cards' ? wlGrid(draftCards) : draftRows, 0, 'drafts');
+  }
+
+  // Applications to Score — submitted scored apps (incl. community/tenant-portal
+  // submissions) whose assessment isn't done yet. Shown only to scoreApplication
+  // roles; clicking opens the Application Scoring page (scorecard) to assess.
+  if (scoringItems.length) {
+    var scShown = scoringItems.slice(0, 10);
+    var _scType = function(a){ return (a.appType === 'transfer_request') ? 'Transfer' : 'New Housing'; };
+    var _scWhen = function(a){ return a.submittedAt ? new Date(a.submittedAt).toLocaleDateString('en-CA') : (a.appDate || ''); };
+    var scRows = scShown.map(function(a) {
+      var name = ((a.fn||'') + ' ' + (a.ln||'')).trim() || a.id;
+      var href = 'housing.html?openScorecard=' + encodeURIComponent(a.id);
+      return actionRow(href, [
+        { text: name,            style: 'flex:1;font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' },
+        { text: _scType(a),      style: 'font-size:11px;color:var(--muted);width:110px;flex-shrink:0;' },
+        { text: 'Needs scoring', style: 'font-size:11px;color:var(--warn-amber-text);width:110px;flex-shrink:0;' }
+      ], { text: 'Score →', href: href });
+    }).join('');
+    var scCards = scShown.map(function(a) {
+      var name = ((a.fn||'') + ' ' + (a.ln||'')).trim() || a.id;
+      var href = 'housing.html?openScorecard=' + encodeURIComponent(a.id);
+      var open = 'window.location.href=\'' + href + '\'';
+      return wlCard({ title:name, pill:{text:'Needs scoring'}, open:open,
+        metas:[{k:'Type',v:_scType(a)},{k:'Submitted',v:_scWhen(a)}],
+        actions:[{text:'Score →',onclick:open}] });
+    }).join('');
+    html += sectionWrap('📊', 'Applications to Score', scoringItems.length, '', _view==='cards' ? wlGrid(scCards) : scRows, Math.max(0, scoringItems.length - scShown.length), 'to-score');
   }
 
   // Applications
@@ -13014,6 +13064,171 @@ function _getAllRenoUnits() {
   });
 }
 
+// ── Application Scoring page (scorecard assessment) ──────────────────────────
+// The Section A need + Section B tenancy inputs moved out of the applicant
+// wizard (old steps 9 & 10) onto the scorecard. These helpers populate those
+// inputs from the application, recompute the score LIVE as the scorer edits
+// (reusing scoreApplicationLocally + the shared rubric/tier display), gate
+// editing to the scoreApplication authority, and persist on Save.
+function _scCanScore(){
+  var role = window.currentRole || '';
+  return (typeof APPROVAL_AUTHORITY !== 'undefined')
+    ? APPROVAL_AUTHORITY.can('scoreApplication', role)
+    : (role === 'ed' || role === 'housing_manager' || role === 'super_user');
+}
+function _scDeriveDependents(app){
+  if (app && app.dependentsUnder18 != null && app.dependentsUnder18 !== '') return parseInt(app.dependentsUnder18) || 0;
+  // Fall back to counting household members under 18 who are in the applicant's care.
+  var habs = (app && Array.isArray(app.habitants)) ? app.habitants : [];
+  var n = 0;
+  habs.forEach(function(h){
+    if (!h || !h.dob) return;
+    var inCare = (h.inCare === undefined) ? true : !(h.inCare === false || h.inCare === 'no' || h.inCare === 'No');
+    if (!inCare) return;
+    var age = (Date.now() - new Date(h.dob).getTime()) / (365.25*24*3600*1000);
+    if (age < 18) n++;
+  });
+  return n;
+}
+function scPopulateAssessment(app){
+  if (!app || !document.getElementById('sc_assessment_card')) return;
+  var set = function(id, v){ var e = document.getElementById(id); if (e && v != null) e.value = String(v); };
+  var chk = function(id, v){ var e = document.getElementById(id); if (e) e.checked = !!v; };
+  set('sca_urgent_need',  app.urgentNeed      || 'none');
+  set('sca_health_risk',  app.healthRisk      || 'none');
+  set('sca_persons_over', (app.personsOverStandard != null ? app.personsOverStandard : 0));
+  set('sca_dependents',   _scDeriveDependents(app));
+  set('sca_income',       app.incomeStability || 'stable');
+  set('sca_access',       app.accessibilityNeed || 'none');
+  chk('sca_lone_parent',  app.loneParent);
+  chk('sca_elder',        app.elderInHousehold);
+  chk('sca_disability',   app.householdDisability);
+  var noPrior = (app.noPriorTenancy !== undefined) ? !!app.noPriorTenancy : true;
+  set('sca_prior', noPrior ? 'true' : 'false');
+  set('sca_rent',    app.rentPaymentHistory || 'no_history');
+  set('sca_cond',    app.unitCondition      || 'no_history');
+  set('sca_conduct', app.tenancyConduct     || 'no_history');
+  scOnPriorChange();
+  // Context lines (read-only inputs to the score).
+  var wl = 0;
+  if (app.appDate) { var yrs = (Date.now() - new Date(app.appDate).getTime()) / (365.25*24*3600*1000); wl = Math.max(0, Math.floor(yrs)); }
+  var wlEl = document.getElementById('sca_waitlist_ctx');
+  if (wlEl) wlEl.textContent = wl + ' year' + (wl !== 1 ? 's' : '') + ' (+' + wl + ')';
+  var arrLabels = { none:'None (+5)', cleared:'Cleared (+3)', repayment:'On repayment plan (+1)', no_repayment:'Arrears, no plan (-10)' };
+  var arrEl = document.getElementById('sca_arrears_ctx');
+  if (arrEl) arrEl.textContent = arrLabels[app.arrearsStatus || app.arrears_status || 'none'] || 'None (+5)';
+  // Last-scored stamp.
+  var stamp = document.getElementById('sca_stamp');
+  if (stamp) stamp.textContent = app.scoringStaffCompleted
+    ? ('Scored' + (app.scoringCompletedBy ? ' by ' + app.scoringCompletedBy : '') + (app.scoringCompletedAt ? ' · ' + new Date(app.scoringCompletedAt).toLocaleDateString('en-CA') : ''))
+    : 'Not yet scored';
+}
+function scOnPriorChange(){
+  var sel = document.getElementById('sca_prior');
+  var box = document.getElementById('sca_hist_fields');
+  if (sel && box) box.style.display = (sel.value === 'false') ? '' : 'none';
+}
+window.scOnPriorChange = scOnPriorChange;
+function _scOverlayApp(){
+  var app = window._currentScorecardApp;
+  if (!app) return null;
+  var v = function(id, d){ var e = document.getElementById(id); return e ? (e.value || d) : d; };
+  var n = function(id){ var e = document.getElementById(id); return e ? (parseInt(e.value) || 0) : 0; };
+  var c = function(id){ var e = document.getElementById(id); return e ? !!e.checked : false; };
+  // Start from the saved app so fields not on this form (haveHouse, livingSituation,
+  // appDate, arrearsStatus) still feed the score; overlay the editable inputs. ED
+  // adjustment is read from the existing ED panel so the live score reflects it too.
+  return Object.assign({}, app, {
+    urgentNeed:          v('sca_urgent_need', 'none'),
+    healthRisk:          v('sca_health_risk', 'none'),
+    personsOverStandard: n('sca_persons_over'),
+    dependentsUnder18:   n('sca_dependents'),
+    incomeStability:     v('sca_income', 'stable'),
+    accessibilityNeed:   v('sca_access', 'none'),
+    loneParent:          c('sca_lone_parent'),
+    elderInHousehold:    c('sca_elder'),
+    householdDisability: c('sca_disability'),
+    noPriorTenancy:      v('sca_prior', 'true') === 'true',
+    rentPaymentHistory:  v('sca_rent', 'no_history'),
+    unitCondition:       v('sca_cond', 'no_history'),
+    tenancyConduct:      v('sca_conduct', 'no_history'),
+    edAdjustment:        n('sc_ed_adj_pts'),
+    // scoreApplicationLocally reads camelCase arrearsStatus; the loaded app
+    // carries it as arrears_status (snake) — normalise so arrears is scored.
+    arrearsStatus:       (app.arrearsStatus || app.arrears_status || 'none')
+  });
+}
+function scRecomputeScore(){
+  var card = document.getElementById('sc_assessment_card');
+  if (!card || typeof scoreApplicationLocally !== 'function') return;
+  var overlay = _scOverlayApp();
+  if (!overlay) return;
+  var r;
+  try { r = scoreApplicationLocally(overlay); } catch(e){ console.warn('[scorecard] recompute failed:', e); return; }
+  window._lastScoreResult = { score: r.score, tier: r.tier, breakdown: r.breakdown };
+  var _t = (typeof liveV2Tiers === 'object' && liveV2Tiers) ? liveV2Tiers : { critical:80, high:60, medium:40 };
+  var col = (typeof tierColorDark === 'function') ? tierColorDark(r.tier) : { bg:'var(--bg)', col:'var(--text)' };
+  var tot = document.getElementById('sc_score_total'); if (tot) tot.textContent = r.score;
+  var totS = document.getElementById('totalScore');   if (totS) totS.textContent = r.score;
+  var tierEl = document.getElementById('sc_score_tier');
+  if (tierEl) { tierEl.textContent = r.tier; tierEl.style.background = col.bg; tierEl.style.color = col.col; }
+  var barMax = Math.max(100, (_t.critical || 80) * 1.25);
+  var bar = document.getElementById('sc_score_bar');
+  if (bar) { bar.style.width = Math.min(100, Math.max(0, Math.round((r.score / barMax) * 100))) + '%'; }
+  var live = document.getElementById('sca_live');
+  if (live) live.textContent = 'Live: ' + r.score + ' pts · ' + r.tier;
+  if (typeof renderRubricTableV2 === 'function') {
+    var rub = document.getElementById('sc_rubric_rows');
+    if (rub) renderRubricTableV2(r.breakdown, rub);
+  }
+}
+window.scRecomputeScore = scRecomputeScore;
+function scApplyScoringReadOnly(){
+  var card = document.getElementById('sc_assessment_card');
+  if (!card) return;
+  var canScore = _scCanScore();
+  ['sca_urgent_need','sca_health_risk','sca_persons_over','sca_dependents','sca_income','sca_access',
+   'sca_lone_parent','sca_elder','sca_disability','sca_prior','sca_rent','sca_cond','sca_conduct'].forEach(function(id){
+    var e = document.getElementById(id); if (e) e.disabled = !canScore;
+  });
+  var save = document.getElementById('sca_save_btn'); if (save) save.style.display = canScore ? '' : 'none';
+  var banner = document.getElementById('sca_readonly_banner'); if (banner) banner.style.display = canScore ? 'none' : '';
+}
+window.scApplyScoringReadOnly = scApplyScoringReadOnly;
+function scSaveScoring(){
+  if (!_scCanScore()) { if (typeof showToast === 'function') showToast('You do not have authority to score applications.', { type:'error' }); return; }
+  var app = window._currentScorecardApp;
+  if (!app) return;
+  var overlay = _scOverlayApp();
+  if (!overlay) return;
+  // Copy the editable assessment onto the application, rescore, and stamp completion.
+  ['urgentNeed','healthRisk','personsOverStandard','dependentsUnder18','incomeStability','accessibilityNeed',
+   'loneParent','elderInHousehold','householdDisability','noPriorTenancy','rentPaymentHistory','unitCondition',
+   'tenancyConduct','edAdjustment'].forEach(function(k){ app[k] = overlay[k]; });
+  // Normalise arrears to the camelCase key scoreApplicationLocally reads (the
+  // loaded app may only carry arrears_status); sbSaveApplication persists it back.
+  app.arrearsStatus = app.arrearsStatus || app.arrears_status || 'none';
+  try {
+    var r = scoreApplicationLocally(app);
+    if (r) { app.score = r.score; app.tier = r.tier; app.scoreBreakdown = r.breakdown; app.score_v2 = r.score; app.tier_v2 = r.tier; }
+  } catch(e){ console.warn('[scorecard] save rescore failed:', e); }
+  app.scoringStaffCompleted = true;
+  app.scoringCompletedBy = (typeof HOUSING_SESSION !== 'undefined' && HOUSING_SESSION.email) || window.currentRole || 'staff';
+  app.scoringCompletedAt = new Date().toISOString();
+  var msg = document.getElementById('sca_save_msg');
+  var _after = function(){
+    if (typeof auditEntry === 'function') auditEntry(app.id, 'app_scoring_completed', 'Application scored — ' + (app.score != null ? app.score : '—') + ' pts (' + (app.tier || '') + ')', (typeof HOUSING_SESSION !== 'undefined' && HOUSING_SESSION.email) || window.currentRole);
+    if (msg) { msg.style.display = 'inline'; setTimeout(function(){ msg.style.display = 'none'; }, 2500); }
+    if (typeof showToast === 'function') showToast('Scoring saved.', { type:'info' });
+    if (typeof renderWorklist === 'function') renderWorklist();
+    if (typeof showScorecard === 'function') showScorecard(app);   // re-render: unlocks approval actions
+  };
+  if (typeof sbSaveApplication === 'function') {
+    sbSaveApplication(app).then(_after).catch(function(e){ console.warn('[scorecard] save failed:', e); if (typeof showToast === 'function') showToast('Could not save scoring — check your connection.', { type:'error' }); });
+  } else { _after(); }
+}
+window.scSaveScoring = scSaveScoring;
+
 function showScorecard(app){
   if(!app)return;
   // Commercial (business/department) applications are NOT scored/waitlisted and
@@ -13101,6 +13316,12 @@ function showScorecard(app){
   if(edAdjEl)    edAdjEl.value    = app.edAdjustment   || (bd.edAdjustment   || 0);
   if(edReasonEl) edReasonEl.value = app.edAdjustReason || (bd.edAdjustReason || '');
   if(edNotesEl)  edNotesEl.value  = app.edNotes        || '';
+
+  // Application Assessment (scoring inputs): populate from the app, gate editing
+  // to the scoreApplication authority, and recompute the live score/rubric.
+  if(typeof scPopulateAssessment === 'function') scPopulateAssessment(app);
+  if(typeof scApplyScoringReadOnly === 'function') scApplyScoringReadOnly();
+  if(typeof scRecomputeScore === 'function') scRecomputeScore();
 
   // Render role-appropriate approval action buttons
   if(typeof renderScorecardActions === 'function') renderScorecardActions(app);

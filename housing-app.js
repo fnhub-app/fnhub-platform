@@ -393,15 +393,18 @@ function validateStep5() {
 
 document.addEventListener('DOMContentLoaded',initAppId);
 
-// ── Role-aware step nav for the staff-only steps 9 (Housing Needs) and
-//    10 (Tenancy History). They sit between Pets (5) and Documents (6) in
-//    the visible flow for HM/ED, but applicants skip them entirely.
+// Retained helper (scoring steps 9/10 were moved to the Application Scoring
+// page; kept for any role-aware caller). Scoring authority is now the
+// configurable `scoreApplication` approval authority, not this hardcoded check.
 function _isHmOrEdRole(){
   var r = window.currentRole || '';
   return r === ROLE.HOUSING_MANAGER || r === ROLE.ED || r === ROLE.SUPER_USER;
 }
-function _goAfterPets(){ goTo(_isHmOrEdRole() ? 9 : 6); }
-function _goBeforeDocuments(){ goTo(_isHmOrEdRole() ? 10 : 5); }
+// Scoring (the old Housing Needs step 9 + Tenancy History step 10) moved out of
+// the applicant wizard onto the Application Scoring page (the scorecard), so the
+// wizard now runs Pets (5) -> Documents (6) for everyone.
+function _goAfterPets(){ goTo(6); }
+function _goBeforeDocuments(){ goTo(5); }
 
 // ── Conditional wizard flow ──────────────────────────────────────────────
 // File updates (existing_tenant) and transfer requests already have a full
@@ -427,79 +430,26 @@ function _syncWizardNavFlow(){
 window._syncWizardNavFlow = _syncWizardNavFlow;
 
 // ── Scoring-completion flow (approval gate) ──────────────────────────────────
-// When an HM/ED opens a scored application to approve and the two staff scoring
-// screens (Housing Needs = step 9, Tenancy History = step 10) have not been
-// completed, the scorecard offers "Complete scoring screens". That opens the
-// application editor, jumps to step 9, and shows a floating save bar. Saving
-// recomputes the score and stamps scoringStaffCompleted WITHOUT changing the
-// approval status, then returns to the scorecard with the approve buttons
-// unlocked. See renderScorecardActions (housing-init.js).
+// Scoring moved out of the applicant wizard onto the Application Scoring page
+// (the scorecard): the Section A need + Section B tenancy inputs are edited and
+// saved there, which stamps scoringStaffCompleted and unlocks approval. This
+// helper just opens that page's assessment and brings it into view (the old
+// "open the editor and jump to the wizard scoring steps" round-trip is gone).
 window.completeScoringScreens = function(appId){
-  window._scoringGateReturn = appId;
-  if (typeof window.openEditModal === 'function') window.openEditModal(appId);
-  // openEditModal lands on step 0; jump to Housing Needs once the form settles.
-  setTimeout(function(){ try { if (typeof goTo === 'function') goTo(9); } catch(e){ console.warn('[scoring gate] goTo(9) failed:', e); } }, 80);
-  _showScoringGateBar();
-};
-
-function _showScoringGateBar(){
-  _removeScoringGateBar();
-  var bar = document.createElement('div');
-  bar.id = '_scoring_gate_bar';
-  bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:20px;z-index:1200;background:var(--dark);color:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 16px;display:flex;align-items:center;gap:14px;max-width:94vw;';
-  bar.innerHTML = '<span style="font-size:13px;">Completing scoring for approval &mdash; fill <strong>Housing Needs</strong> and <strong>Tenancy History</strong>.</span>'
-    + '<button type="button" class="btn btn-primary" onclick="if(typeof _completeScoringAndReturn===\'function\')_completeScoringAndReturn();">&#10003; Save scoring &amp; return</button>'
-    + '<button type="button" title="Dismiss" onclick="if(typeof _dismissScoringGateBar===\'function\')_dismissScoringGateBar();" style="background:none;border:none;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:2px 4px;">&#10005;</button>';
-  document.body.appendChild(bar);
-}
-window._dismissScoringGateBar = function(){ window._scoringGateReturn = null; _removeScoringGateBar(); };
-function _removeScoringGateBar(){
-  var ex = document.getElementById('_scoring_gate_bar');
-  if (ex && ex.parentNode) ex.parentNode.removeChild(ex);
-}
-window._removeScoringGateBar = _removeScoringGateBar;
-
-window._completeScoringAndReturn = function(){
-  var appId = window._scoringGateReturn;
-  if (!appId) return;
   var list = (typeof applications !== 'undefined' && applications) ? applications : [];
-  var app = list.find(function(a){ return a.id === appId; });
-  if (!app) { if (typeof showToast === 'function') showToast('Application not found.', {type:'error'}); return; }
-  function gs(id){ var e = document.getElementById(id); return e ? e.value : ''; }
-  function gb(id){ var e = document.getElementById(id); return e ? !!e.checked : false; }
-  // Housing Needs (step 9)
-  app.urgentNeed          = gs('urgent_need') || 'none';
-  app.healthRisk          = gs('health_risk') || 'none';
-  app.personsOverStandard = parseInt(gs('persons_over_standard')) || 0;
-  app.loneParent          = gb('lone_parent');
-  app.elderInHousehold    = gb('elder_in_household');
-  app.householdDisability = gb('household_disability');
-  app.incomeStability     = gs('income_stability') || 'stable';
-  // Tenancy History (step 10)
-  app.noPriorTenancy      = (gs('no_prior_tenancy') || 'true') === 'true';
-  app.rentPaymentHistory  = gs('rent_payment_history') || 'no_history';
-  app.unitCondition       = gs('unit_condition') || 'no_history';
-  app.tenancyConduct      = gs('tenancy_conduct') || 'no_history';
-  // Recompute the score from the updated fields. The approval STATUS is left
-  // untouched — completing scoring must never bump the app back a stage.
-  if (typeof scoreApplicationLocally === 'function') {
-    try { var r = scoreApplicationLocally(app); if (r) { app.score = r.score; app.tier = r.tier; app.scoreBreakdown = r.breakdown; } }
-    catch(e){ console.warn('[scoring gate] rescore failed:', e); }
-  }
-  app.scoringStaffCompleted = true;
-  app.scoringCompletedBy = (typeof HOUSING_SESSION !== 'undefined' && HOUSING_SESSION.email) || window.currentRole || 'staff';
-  app.scoringCompletedAt = new Date().toISOString();
-  window._scoringGateReturn = null;
-  _removeScoringGateBar();
-  var _after = function(){
-    if (typeof auditEntry === 'function') auditEntry(app.id, 'app_scoring_completed', 'Scoring screens completed — score ' + (app.score != null ? app.score : '—') + ' (' + (app.tier || '') + ')', (typeof HOUSING_SESSION !== 'undefined' && HOUSING_SESSION.email) || window.currentRole);
-    if (typeof showScorecard === 'function') showScorecard(app);
-    if (typeof showToast === 'function') showToast('Scoring completed — you can now approve this application.', {type:'info'});
+  var app  = list.find(function(a){ return a && a.id === appId; });
+  var _focus = function(){
+    var card = document.getElementById('sc_assessment_card');
+    if (card && typeof card.scrollIntoView === 'function') card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    var first = document.getElementById('sca_urgent_need');
+    if (first && typeof first.focus === 'function') { try { first.focus(); } catch(e){} }
   };
-  if (typeof sbSaveApplication === 'function') {
-    sbSaveApplication(app).then(_after).catch(function(e){ console.warn('[scoring gate] save failed:', e); _after(); });
-  } else { _after(); }
+  if (app && typeof showScorecard === 'function') { showScorecard(app); setTimeout(_focus, 60); }
+  else _focus();
 };
+// Kept as a no-op stub: showScorecard() calls window._removeScoringGateBar on
+// open and the floating gate bar no longer exists (scoring is inline now).
+window._removeScoringGateBar = function(){};
 
 // Internal-notes step is a side panel, not part of the wizard flow. We skip
 // the validation/auto-save/progress-bar machinery for it.
@@ -516,7 +466,9 @@ function goTo(s){
   // Applicants never visit the staff-only steps. If they somehow target one
   // (saved-state restore, deep link, programmatic), forward them to the next
   // visible step in the flow.
-  if((s === 9 || s === 10) && !_isHmOrEdRole()) { return goTo(6); }
+  // Steps 9 (Housing Needs) and 10 (Tenancy History) were removed from the wizard
+  // — scoring now lives on the Application Scoring page. Redirect any stray call.
+  if(s === 9 || s === 10) { return goTo(6); }
 
   // Keep the progress pills + forward-button labels in sync with the current
   // application type, then skip any step that doesn't apply (file update /
@@ -594,12 +546,12 @@ function goTo(s){
 
   // Sync step progress bar — fill line + step states. Pills carry STATE
   // (✓ done / filled current / hollow upcoming), never numbers. Order and
-  // "done" are computed from the VISIBLE pills in DOM order, so role-gated
-  // steps (9/10, which the old fixed loop never touched) and type-skipped
-  // steps can't desync anything.
+  // "done" are computed from the VISIBLE pills in DOM order, so type-skipped
+  // steps can't desync anything. (Steps 9/10 were removed — scoring moved to
+  // the Application Scoring page.)
   var _pillDefs = [
     {id:'spb_0',step:0},{id:'spb_1',step:1},{id:'spb_2',step:2},{id:'spb_3',step:3},
-    {id:'spb_4',step:4},{id:'spb_5',step:5},{id:'spb_9',step:9},{id:'spb_10',step:10},
+    {id:'spb_4',step:4},{id:'spb_5',step:5},
     {id:'spb_6',step:6},{id:'spb_7',step:8}
   ];
   var _visible = _pillDefs.filter(function(p){
@@ -1345,20 +1297,15 @@ function saveApplicationRecord(opts){
     })(),
     tier:        isFileUpdate ? 'File Update' : scoreTier,
     scoreBreakdown: isFileUpdate ? {} : (window._lastScoreBreakdown || {}),
-    // Staff scoring screens (Housing Needs step 9 + Tenancy History step 10) are
-    // HM/ED-only, so a scored app created by a regular employee has NOT had them
-    // completed. The approval scorecard gates approval on this flag until an
-    // HM/ED completes them. File updates aren't scored, so they're always "done".
-    // Preserve a prior completion and never un-set it on a later edit.
+    // Scoring moved OUT of the wizard onto the Application Scoring page, so
+    // submitting an application no longer completes scoring — a submitted scored
+    // app lands in the "Applications to Score" worklist queue until an authorized
+    // scorer (scoreApplication authority) assesses and saves it on the scorecard,
+    // which stamps this flag and unlocks approval. File updates aren't scored, so
+    // they're always "done". Preserve a prior completion and never un-set it.
     scoringStaffCompleted: isFileUpdate ? true : (function(){
       var _ex = applications.find(function(a){ return a.id === appId; });
-      if (_ex && _ex.scoringStaffCompleted) return true;   // preserve; never un-set
-      // Only a FINAL submit by an HM/ED (who has gone through the step 9/10
-      // scoring screens) newly marks scoring complete. A draft auto-save — e.g.
-      // the one goTo fires on every Next — must NOT set it: an HM merely opening
-      // a regular employee's scored draft and clicking Next used to clear the
-      // approval gate without the scoring screens ever being completed.
-      return !(opts && opts.draft) && _isHmOrEdRole();
+      return !!(_ex && _ex.scoringStaffCompleted);   // preserve; submitting never sets it
     })(),
 
     // ── Signatures (applicant + co-applicant + staff) ──
