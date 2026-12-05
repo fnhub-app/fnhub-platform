@@ -603,6 +603,25 @@ var EMAIL_EVENT_REGISTRY = [
               + '<p>Thank you,<br/>{nationShort} Housing</p>'
     }
   },
+  {
+    key:                   'agreement_to_finance',
+    label:                 'Signed Occupancy Agreement (to Finance)',
+    description:           'Sent to the Finance mailbox with the signed occupancy / lease agreement PDF attached when the agreement is generated from a tenant file, so Finance has the executed contract on record for billing. Goes to the nation Finance email from Settings (silent skip if none is configured); tick CC roles below to also notify staff.',
+    recipientType:         'finance',
+    defaultRecipientRoles: [],
+    defaultCcRoles:        [],
+    wired:                 true,
+    placeholders:          ['tenantName','unitAddress','docTitle','nationShort'],
+    defaults: {
+      subject:  '{nationShort} Housing — Signed Agreement: {unitAddress}',
+      bodyHtml: '<p>A signed occupancy agreement has been generated for the tenancy below. The executed document is attached for your records and billing setup.</p>'
+              + '<p>Tenant: <strong>{tenantName}</strong><br/>'
+              +    'Unit address: <strong>{unitAddress}</strong><br/>'
+              +    'Document: <strong>{docTitle}</strong></p>'
+              + '<p>Please file this agreement against the tenant account and confirm the rent terms match the Housing Department record.</p>'
+              + '<p>Thank you,<br/>{nationShort} Housing</p>'
+    }
+  },
 
   // ── Application workflow status-change events ───────────────────────────
   {
@@ -3734,6 +3753,50 @@ async function notifyFinanceRentStop(info) {
   }, eventKey);
 }
 window.notifyFinanceRentStop = notifyFinanceRentStop;
+
+// Fired from the TIC occupancy-agreement generator (housing-tic.js) after the
+// signed agreement PDF is produced — emails that PDF to the nation Finance
+// mailbox so Finance has the executed contract on record. `info` carries the
+// tenant/unit/doc-title tokens; `attachment` is {name, contentBytes} (base64,
+// no data: prefix). Fire-and-forget; silent skip when no Finance recipient
+// resolves. Sends without the attachment (with a note) if it's missing.
+async function notifyAgreementToFinance(info, attachment) {
+  info = info || {};
+  var eventKey = 'agreement_to_finance';
+  var finEmail = (typeof window.nationFinanceEmail === 'function') ? window.nationFinanceEmail() : '';
+  var rc = _financeEmailRecipients(eventKey, finEmail);
+  var extraRoles = _emailEventRecipientRoles(eventKey).concat(_emailEventCcRoles(eventKey));
+  if (extraRoles.length) {
+    var extra = await _resolveActiveStaffForRoles(extraRoles);
+    extra.forEach(function(r){ rc.add(r.email); });
+  }
+  if (!rc.emails.length) { console.log('[notify] agreement_to_finance skipped - no Finance email configured or CC recipients'); return; }
+  var natShort = (window.NATION_CONFIG && NATION_CONFIG.short) || 'Housing';
+  var rendered = _renderEmailTemplate(eventKey, {
+    tenantName:  info.tenantName  || '—',
+    unitAddress: info.unitAddress || '—',
+    docTitle:    info.docTitle    || 'Occupancy Agreement',
+    nationShort: natShort
+  });
+  if (!rendered) return;
+  var attachments = null;
+  var bodyHtml = rendered.bodyHtml;
+  if (attachment && attachment.contentBytes) {
+    attachments = [{
+      name:         attachment.name || 'Occupancy_Agreement.pdf',
+      contentType:  'application/pdf',
+      contentBytes: attachment.contentBytes
+    }];
+  } else {
+    bodyHtml += '<p style="font-size:12px;font-style:italic;">'
+              + '(The signed agreement PDF could not be attached automatically. Please request a copy from the Housing Department.)'
+              + '</p>';
+  }
+  await _sendSerially(rc.emails.map(function(e){ return { email: e }; }), function(rcp){
+    return { to: rcp.email, to_name: '', subject: rendered.subject, bodyHtml: bodyHtml, attachments: attachments, event: eventKey, entity_type: 'tenant', entity_id: info.unitId || info.unitAddress || '—' };
+  }, eventKey);
+}
+window.notifyAgreementToFinance = notifyAgreementToFinance;
 
 // Tokens for the in-house field-employee work-order email — reuses the work
 // order token set and adds the assignee's name.

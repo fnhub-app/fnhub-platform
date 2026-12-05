@@ -4609,6 +4609,35 @@
     } catch(e) { console.warn('[tic] download failed:', e); }
   }
 
+  // Email the signed agreement PDF to the nation Finance mailbox (Settings ->
+  // Nation `finance_email`, resolved by notifyAgreementToFinance). The last leg
+  // of the application workflow: completed contract -> tenant file -> Finance.
+  // Fire-and-forget; silently no-ops when the notification layer isn't loaded.
+  function _ticBlobToBase64(blob){
+    return new Promise(function(resolve){
+      try {
+        var r = new FileReader();
+        r.onload = function(){ var s = String(r.result||''); var i = s.indexOf(','); resolve(i >= 0 ? s.slice(i+1) : ''); };
+        r.onerror = function(){ resolve(''); };
+        r.readAsDataURL(blob);
+      } catch(e){ resolve(''); }
+    });
+  }
+  async function _ticEmailAgreementToFinance(blob, filename, tokens){
+    if (typeof window.notifyAgreementToFinance !== 'function') return;
+    try {
+      var unit = _ticState.unit || {};
+      var addr = ((unit.num||'') + ' ' + (unit.street||'')).trim() || (tokens && (tokens.residenceStreet || '')) || (unit.id || '');
+      var b64  = await _ticBlobToBase64(blob);
+      await window.notifyAgreementToFinance({
+        tenantName:  (tokens && tokens.tenantName) || '—',
+        unitAddress: addr || '—',
+        unitId:      unit.id || '',
+        docTitle:    _LEASE_TITLES[_ticLeaseDocKey] || 'Occupancy Agreement'
+      }, b64 ? { name: filename, contentBytes: b64 } : null);
+    } catch(e){ console.warn('[lease] finance email failed:', e); }
+  }
+
   async function _ticGenerateLeasePdf() {
     // Hard gate — don't generate with a core term (fixed-term end date)
     // literally missing from the document.
@@ -4791,6 +4820,7 @@
         // previews the PDF and suspends this page's JS, so any upload AFTER the
         // download never ran -- the agreement generated but was never filed.
         var _res = await _ticFilePdf(blob, filename);
+        await _ticEmailAgreementToFinance(blob, filename, tokens);
         _ticDownloadBlob(blob, filename);
         var mo = document.getElementById('tic_lease_modal');
         if (mo) mo.remove();
@@ -4961,6 +4991,7 @@
 
       // SAVE FIRST, then download (iPad Safari suspends JS on the download).
       _res = await _ticFilePdf(blob, filename);
+      await _ticEmailAgreementToFinance(blob, filename, tokens);
       _ticDownloadBlob(blob, filename);
       mo = document.getElementById('tic_lease_modal');
       if (mo) mo.remove();
