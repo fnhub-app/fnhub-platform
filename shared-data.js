@@ -590,7 +590,7 @@ var _SAVE_RETRY = {
   contractor: function(entity){ return _withSaveTimeout(_rejectIfFalse(sbSaveContractor(entity), 'sbSaveContractor')); },
   // App notes are append-only POSTs with a fresh server-generated UUID. The
   // queue entity carries the original args; the retry re-fires the insert.
-  app_note:   function(entity){ return _withSaveTimeout(sbAddAppNote(entity.app_id, entity.body)); },
+  app_note:   function(entity){ return _withSaveTimeout(sbAddAppNote(entity.app_id, entity.body, entity.note_id)); },
   setting:    function(entity){ return _withSaveTimeout(_rejectIfFalse(sbSaveSetting(entity.key, entity.value), 'sbSaveSetting')); },
   // Maintenance Requests: one merge-duplicates upsert per unit (housing_sow.data
   // holds the unit's whole SOW list), so retries are idempotent and the queue's
@@ -712,12 +712,19 @@ function saveContractorWithDraftFallback(ct){
   if(!ct || !ct.id) return Promise.resolve(false);
   return saveWithDraftFallback('contractor', ct.id, ct);
 }
+function _appNoteUuid(){
+  try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch(e){}
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c){
+    var r = (Math.random()*16)|0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+  });
+}
 function saveAppNoteWithDraftFallback(appId, body){
   if(!appId || !body) return Promise.resolve(false);
-  // Notes have no client-side primary key — synthesize a stable queue id so
-  // retries don't duplicate. The appId+timestamp combo never repeats.
-  var qid = appId + '|' + Date.now();
-  return saveWithDraftFallback('app_note', qid, { app_id: appId, body: body });
+  // Give the note a client-generated uuid up front so a queued retry upserts the
+  // SAME row (idempotent — see sbAddAppNote) instead of inserting a duplicate,
+  // and use it as the stable queue id too.
+  var noteId = _appNoteUuid();
+  return saveWithDraftFallback('app_note', noteId, { app_id: appId, body: body, note_id: noteId });
 }
 function saveSettingWithDraftFallback(key, value){
   if(!key) return Promise.resolve(false);
@@ -1477,7 +1484,7 @@ async function sbLoadAppNotes(appId) {
   }
 }
 
-async function sbAddAppNote(appId, body) {
+async function sbAddAppNote(appId, body, noteId) {
   if (!appId || !body || !String(body).trim()) {
     return Promise.reject(new Error('sbAddAppNote: appId and body required'));
   }
@@ -1489,10 +1496,18 @@ async function sbAddAppNote(appId, body) {
     author_name:    sess.name  || null,
     author_role:    sess.role  || (window.currentRole || null)
   };
+  // A client-supplied id makes the insert IDEMPOTENT. The offline/degraded save
+  // queue can re-send a note after a false 10s timeout (_withSaveTimeout has no
+  // AbortController, so a note that actually inserted still "times out" on the
+  // client), which used to create a duplicate row on the next sync. With a stable
+  // id + merge-duplicates the retry upserts the same row. Direct (unqueued)
+  // callers pass no id — they aren't retried, so there's no duplicate to prevent.
+  var _pref = 'return=representation';
+  if (noteId) { row.id = noteId; _pref = 'resolution=merge-duplicates,return=representation'; }
   try {
     var r = await fetch(SUPABASE_URL + '/rest/v1/housing_application_notes', {
       method:  'POST',
-      headers: Object.assign({}, HOUSING_HEADERS, { 'Prefer': 'return=representation' }),
+      headers: Object.assign({}, HOUSING_HEADERS, { 'Prefer': _pref }),
       body:    JSON.stringify(row)
     });
     if (!r.ok) {
@@ -4017,11 +4032,48 @@ async function _sbResolveContractorSub(id, status){
   return true;
 }
 
+// Compare-and-swap write to a unit's housing_sow.data blob. These worklist
+// handlers do GET data -> mutate one SOW -> PATCH the WHOLE blob back; with no
+// concurrency check a modal saveSOW (or a second worklist action) that lands
+// between the GET and the PATCH is silently clobbered — and because a payment
+// DRAW is what's being added, a dropped write loses money. This reads data +
+// updated_at, runs mutate(sow, data) (edit in place; return false to skip the
+// write), then PATCHes filtered on the snapshot updated_at so a concurrent write
+// makes the PATCH match 0 rows; on that it re-reads and re-applies (optimistic
+// retry). Finds the SOW by project number. Throws on hard failure / repeated
+// contention. Returns { data, sow, wrote }.
+async function _wlCasWriteSow(unitId, pn, mutate){
+  for(var attempt = 0; attempt < 4; attempt++){
+    var gr = await fetch(SUPABASE_URL + '/rest/v1/housing_sow?unit_id=eq.' + encodeURIComponent(unitId) + '&select=data,updated_at', { headers: HOUSING_HEADERS });
+    if(!gr.ok) throw new Error('could not load the work order (HTTP ' + gr.status + ')');
+    var rows = await gr.json();
+    if(!rows || !rows[0]) throw new Error('the work order was not found');
+    var data = rows[0].data || null;
+    var prev = rows[0].updated_at;
+    var sows = (data && Array.isArray(data.sows)) ? data.sows : null;
+    var sow  = sows ? sows.find(function(x){ return x && String(x.project_number) === String(pn); }) : null;
+    if(!sow) throw new Error('the work order (' + pn + ') was not found');
+    var proceed = mutate(sow, data);
+    if(proceed === false) return { data: data, sow: sow, wrote: false };
+    var filter = 'unit_id=eq.' + encodeURIComponent(unitId) + (prev ? '&updated_at=eq.' + encodeURIComponent(prev) : '');
+    var pr = await fetch(SUPABASE_URL + '/rest/v1/housing_sow?' + filter, {
+      method: 'PATCH', headers: Object.assign({}, HOUSING_HEADERS, { 'Prefer': 'return=representation' }),
+      body: JSON.stringify({ data: data, updated_at: new Date().toISOString() })
+    });
+    if(!pr.ok) throw new Error('could not save (HTTP ' + pr.status + ')');
+    var upd = await pr.json().catch(function(){ return []; });
+    if(upd && upd.length){ if(window._sowCache) window._sowCache[unitId] = data; return { data: data, sow: sow, wrote: true }; }
+    // 0 rows matched the updated_at filter -> a concurrent write landed between
+    // our read and write; loop to re-read and re-apply the mutation.
+  }
+  throw new Error('the work order kept changing under this update — please retry');
+}
+
 // Approve a pending contractor invoice: append a payment DRAW to the SOW (so it
 // shows on the Payments tab, unpaid, awaiting staff to pay it down) then mark the
 // submission approved. The invoice FILE is already filed to the unit's Documents
-// by the Edge Function; here we only create the draw. Read-modify-write on
-// housing_sow.data, same shape saveSOW uses, so it can't disturb other fields.
+// by the Edge Function; here we only create the draw. CAS write on housing_sow.data
+// (via _wlCasWriteSow) so a concurrent save can't clobber the draw.
 async function _wlApproveContractorInvoice(id){
   var s = (window._contractorSubmissions || []).find(function(x){ return x.id === id; });
   if(!s){ if(typeof showToast==='function') showToast('Submission not found', {type:'error'}); return; }
@@ -4032,24 +4084,18 @@ async function _wlApproveContractorInvoice(id){
   if(!ok) return;
   try {
     var unitId = s.unit_id, pn = s.sow_project_number;
-    var gr = await fetch(SUPABASE_URL + '/rest/v1/housing_sow?unit_id=eq.' + encodeURIComponent(unitId) + '&select=data', { headers: HOUSING_HEADERS });
-    if(!gr.ok) throw new Error('could not load the work order (HTTP ' + gr.status + ')');
-    var rows = await gr.json();
-    var data = (rows && rows[0] && rows[0].data) ? rows[0].data : null;
-    var sows = (data && Array.isArray(data.sows)) ? data.sows : null;
-    var sow  = sows ? sows.find(function(x){ return x && String(x.project_number) === String(pn); }) : null;
-    if(!sow) throw new Error('the work order (' + pn + ') was not found');
-    if(!Array.isArray(sow.draws)) sow.draws = [];
-    // Idempotency: if a prior approval attempt already saved this submission's
-    // draw but then failed to mark the submission 'approved' (so it stayed in
-    // the worklist), do NOT add a second draw on retry -- that would pay the
-    // contractor twice. Keyed on the submission id (older draws lack it and are
-    // deduped on the stored invoice path as a fallback).
-    var _already = sow.draws.some(function(d){
-      return d && ((d.submissionId && d.submissionId === s.id) ||
-                   (s.file_path && d.invoice && d.invoice.path === s.file_path));
-    });
-    if(!_already){
+    await _wlCasWriteSow(unitId, pn, function(sow){
+      if(!Array.isArray(sow.draws)) sow.draws = [];
+      // Idempotency: if a prior approval attempt already saved this submission's
+      // draw but then failed to mark the submission 'approved' (so it stayed in
+      // the worklist), do NOT add a second draw on retry -- that would pay the
+      // contractor twice. Keyed on the submission id (older draws lack it and are
+      // deduped on the stored invoice path as a fallback).
+      var _already = sow.draws.some(function(d){
+        return d && ((d.submissionId && d.submissionId === s.id) ||
+                     (s.file_path && d.invoice && d.invoice.path === s.file_path));
+      });
+      if(_already) return false;   // nothing to write
       sow.draws.push({
         id: 'cwi_' + Date.now(), submissionId: s.id, type: 'material',
         label: 'Contractor invoice' + (s.file_name ? ' - ' + s.file_name : ''),
@@ -4063,13 +4109,8 @@ async function _wlApproveContractorInvoice(id){
       if(typeof sowPaymentInfo === 'function'){
         try { var _pi = sowPaymentInfo(sow); sow.paymentProgress = { percent: _pi.percent, paid: _pi.paid, po: _pi.po, updatedAt: new Date().toISOString() }; } catch(_pe){}
       }
-      var pr = await fetch(SUPABASE_URL + '/rest/v1/housing_sow?unit_id=eq.' + encodeURIComponent(unitId), {
-        method: 'PATCH', headers: Object.assign({}, HOUSING_HEADERS, { 'Prefer': 'return=minimal' }),
-        body: JSON.stringify({ data: data, updated_at: new Date().toISOString() })
-      });
-      if(!pr.ok) throw new Error('could not save the draw (HTTP ' + pr.status + ')');
-      if(window._sowCache) window._sowCache[unitId] = data;   // keep Payments tab in sync
-    }
+      return true;
+    });
     await _sbResolveContractorSub(id, 'approved');
     if(typeof auditEntry === 'function') auditEntry('SOW:' + unitId, 'contractor_invoice_approved', 'Approved contractor invoice ' + money + ' on ' + pn, window.currentRole || 'staff');
     if(typeof showToast === 'function') showToast('Invoice approved — a ' + money + ' draw was added to ' + pn + '.', {type:'info'});
@@ -4320,25 +4361,17 @@ async function _wlApproveContractorCompletion(id){
   if(!ok) return;
   try {
     var unitId = s.unit_id, pnum = s.sow_project_number;
-    var gr = await fetch(SUPABASE_URL + '/rest/v1/housing_sow?unit_id=eq.' + encodeURIComponent(unitId) + '&select=data', { headers: HOUSING_HEADERS });
-    if(!gr.ok) throw new Error('could not load the work order (HTTP ' + gr.status + ')');
-    var rows = await gr.json();
-    var data = (rows && rows[0] && rows[0].data) ? rows[0].data : null;
-    var sows = (data && Array.isArray(data.sows)) ? data.sows : null;
-    var sow  = sows ? sows.find(function(x){ return x && String(x.project_number) === String(pnum); }) : null;
-    if(!sow) throw new Error('the work order (' + pnum + ') was not found');
-    if(sow.approval_status !== 'completed'){
+    var _res = await _wlCasWriteSow(unitId, pnum, function(sow){
+      if(sow.approval_status === 'completed') return false;   // already complete — nothing to write
       sow.approval_status = 'completed';
       sow.completed_at = new Date().toISOString();
       sow.completed_by = (window.HOUSING_SESSION && HOUSING_SESSION.email) || window.currentRole || 'staff';
       sow.completed_via = 'contractor_request';
       if(sow.completionRequest) sow.completionRequest.resolved = 'approved';
-      var pr = await fetch(SUPABASE_URL + '/rest/v1/housing_sow?unit_id=eq.' + encodeURIComponent(unitId), {
-        method: 'PATCH', headers: Object.assign({}, HOUSING_HEADERS, { 'Prefer': 'return=minimal' }),
-        body: JSON.stringify({ data: data, updated_at: new Date().toISOString() })
-      });
-      if(!pr.ok) throw new Error('could not save the completion (HTTP ' + pr.status + ')');
-      if(window._sowCache) window._sowCache[unitId] = data;
+      return true;
+    });
+    if(_res.wrote){
+      var sow = _res.sow;
       // Sync the portal projection so the contractor sees it signed off (closed).
       try { var _u = (typeof housingUnits !== 'undefined' ? housingUnits : []).find(function(x){ return x && x.id === unitId; });
         if(typeof sbSyncContractorWorkOrder === 'function') sbSyncContractorWorkOrder(Object.assign({}, sow, { unitId: unitId }), _u); } catch(_e){}
@@ -4375,23 +4408,22 @@ async function _wlRejectContractorCompletion(id){
   if(!ok) return;
   try {
     var unitId = s.unit_id, pnum = s.sow_project_number;
-    var gr = await fetch(SUPABASE_URL + '/rest/v1/housing_sow?unit_id=eq.' + encodeURIComponent(unitId) + '&select=data', { headers: HOUSING_HEADERS });
-    if(gr.ok){
-      var rows = await gr.json();
-      var data = (rows && rows[0] && rows[0].data) ? rows[0].data : null;
-      var sows = (data && Array.isArray(data.sows)) ? data.sows : null;
-      var sow  = sows ? sows.find(function(x){ return x && String(x.project_number) === String(pnum); }) : null;
-      if(sow && sow.completionRequest && !sow.completionRequest.resolved){
-        sow.completionRequest.resolved = 'rejected';
-        var pr = await fetch(SUPABASE_URL + '/rest/v1/housing_sow?unit_id=eq.' + encodeURIComponent(unitId), {
-          method: 'PATCH', headers: Object.assign({}, HOUSING_HEADERS, { 'Prefer': 'return=minimal' }),
-          body: JSON.stringify({ data: data, updated_at: new Date().toISOString() })
-        });
-        if(pr.ok && window._sowCache) window._sowCache[unitId] = data;
+    // Best-effort blob update (CAS so a concurrent save can't clobber it); if it
+    // fails the submission is still resolved below, matching the old leniency.
+    try {
+      var _res = await _wlCasWriteSow(unitId, pnum, function(sow){
+        if(sow && sow.completionRequest && !sow.completionRequest.resolved){
+          sow.completionRequest.resolved = 'rejected';
+          return true;
+        }
+        return false;
+      });
+      if(_res.wrote){
+        var sow = _res.sow;
         try { var _u = (typeof housingUnits !== 'undefined' ? housingUnits : []).find(function(x){ return x && x.id === unitId; });
           if(typeof sbSyncContractorWorkOrder === 'function') sbSyncContractorWorkOrder(Object.assign({}, sow, { unitId: unitId }), _u); } catch(_e){}
       }
-    }
+    } catch(_cas){ console.warn('[contractor-sub] reject blob update failed (submission still resolved):', _cas); }
     await _sbResolveContractorSub(id, 'rejected');
     if(typeof auditEntry === 'function') auditEntry('SOW:' + s.unit_id, 'contractor_completion_rejected', 'Rejected contractor completion for ' + (s.sow_project_number||''), window.currentRole || 'staff');
     if(typeof showToast === 'function') showToast('Completion rejected — the job stays open.', {type:'info'});
@@ -12880,7 +12912,11 @@ function showPrintPanel(docHtml, title) {
 }
 
 function showMatch(){
-  if(window.CLFN_MODULES && !window.CLFN_MODULES.isEnabled('match')){
+  // moduleOn (not isEnabled): on a sub-page like match.html, initModuleEnablement
+  // hasn't run, so isEnabled reads the hard-coded default and a nation that
+  // disabled Match would still render it. moduleOn lazily hydrates the saved
+  // override (and fails open only until the registry loads).
+  if(typeof moduleOn === 'function' && !moduleOn('match')){
     showToast('Match module is not enabled for this nation.', {type:'error'});
     return;
   }
