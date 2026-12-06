@@ -32,12 +32,13 @@
   // BUMP THIS whenever the procedures are updated to match app changes so staff
   // can see how current the guidance is. A single doc may override it with its
   // own `rev` field once its content diverges from the rest of the set.
-  var SOP_REVISION = '2026-12-05';
+  var SOP_REVISION = '2026-12-06';
 
   // Revision history shown at the foot of every document. Add a new entry
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-06', change: 'Renamed the <strong>Match</strong> page to <strong>Housing Waitlist</strong> (the ranked list of approved applicants without a home, matched against vacant units); the hand-off after approval now reads <strong>Housing Waitlist &rarr;</strong>. Internal feature names &mdash; Match Priority, the unit <strong>Matches</strong> tab, and the <strong>Ready to Match</strong> status &mdash; are unchanged.' },
     { date: '2026-12-05', change: 'Application scoring moved out of the application form onto a dedicated <strong>Application Scoring page</strong> (the scorecard): submitted scored applications &mdash; staff-entered and member/tenant-portal &mdash; queue under <strong>Applications to Score</strong>, an authorized scorer completes the inline <strong>Application Assessment</strong> with a live score and one <strong>Save Scoring</strong> button, and who may score is the new configurable <strong>scoreApplication</strong> approval authority (Settings &rarr; Approval Authority &rarr; Scoring).' },
     { date: '2026-11-30', change: 'Settings / Reno Budget &amp; Maintenance Requests: documented the External Price Reference &mdash; an ED-signed-off catalogue of generic market rates shown as a &ldquo;Market reference&rdquo; line in work-item estimates, kept in-app with no live feed (OCAP).' },
     { date: '2026-11-29', change: 'Renovations / Maintenance Requests: documented the work-item budget estimate &mdash; a &ldquo;Your past cost&rdquo; median (with a Use &#36;X button) built only from the nation&rsquo;s own approved and completed work-item costs, so it stays in-app (OCAP).' },
@@ -126,10 +127,10 @@
 
     + '<h2>Matching to a Unit</h2>'
     + '<ol>'
-    + '<li>Open the <strong>Match</strong> page &mdash; it lists approved applicants (Ready to Match) and recommends suitable vacant units.</li>'
+    + '<li>Open the <strong>Housing Waitlist</strong> (formerly &ldquo;Match&rdquo;) &mdash; it lists approved applicants (Ready to Match) and recommends suitable vacant units.</li>'
     + '<li><strong>Match Priority</strong> (not the raw score) decides who is placed first: whether a suitable unit exists at all, that unit\'s type (Temporary / Transition), the applicant\'s reserve status, and whether they already have a house. These are ED-adjustable in Settings &rarr; Scoring &rarr; Match Priority.</li>'
     + '<li>Click <strong>Assign</strong> on an applicant, pick the unit, and confirm. A unit <strong>two or more bedrooms oversize</strong> (e.g. a 3-bed for a 1-bed need) requires ED override.</li>'
-    + '<li>Assigning writes the tenancy back to the application (status becomes <em>Assigned</em>) and removes them from the Match queue.</li>'
+    + '<li>Assigning writes the tenancy back to the application (status becomes <em>Assigned</em>) and removes them from the Housing Waitlist.</li>'
     + '</ol>'
     + '<p>After assignment the app offers <strong>Generate Agreement</strong>, which leads into move-in.</p>'
 
@@ -266,7 +267,7 @@
     </tbody></table>
     <p>Who can score is the configurable <strong>scoreApplication</strong> authority (Settings &rarr; Approval Authority &rarr; Scoring) &mdash; the ED can delegate it beyond the default Housing Manager + ED.</p>
     <h2>The three application types</h2>
-    <table><thead><tr><th>Type</th><th>Meaning</th><th>Scored?</th><th>On Match?</th></tr></thead><tbody>
+    <table><thead><tr><th>Type</th><th>Meaning</th><th>Scored?</th><th>On Waitlist?</th></tr></thead><tbody>
     <tr><td>New Housing</td><td>Seeking a unit.</td><td>Yes</td><td>Yes</td></tr>
     <tr><td>Transfer Request</td><td>A current tenant on reserve applying for a different unit.</td><td>Yes</td><td>Yes (On Rez / transfer)</td></tr>
     <tr><td>File Update (existing tenant)</td><td>Updating a housed tenant's file only.</td><td>No</td><td>No</td></tr>
@@ -291,7 +292,7 @@
     <li><strong>Submitted</strong> &rarr; management reviews on the scorecard.</li>
     <li><strong>Manager recommended</strong> (optional) &rarr; an HM recommends.</li>
     <li><strong>HM approved</strong> &rarr; the Housing Manager signs off.</li>
-    <li><strong>ED approved</strong> &rarr; the Executive Director gives final approval, then offers <strong>Go to Match</strong>.</li>
+    <li><strong>ED approved</strong> &rarr; the Executive Director gives final approval, then offers <strong>Housing Waitlist &rarr;</strong>.</li>
     </ol>
     <p>At any stage an approver can <strong>Return</strong> the application for changes or <strong>Decline</strong> it. Each transition sends the configured email and writes an audit entry.</p>
     <h2>Scoring an application</h2>
@@ -308,13 +309,13 @@
     <li>If a scored application hasn't been scored yet, the approve buttons are hidden and a <strong>Score now</strong> button appears. Complete and save the Application Assessment on this page &mdash; the approve buttons then unlock.</li>
     <li>Use <strong>Draft with AI</strong> (if enabled) for a decision note, or type your own.</li>
     <li>Click the action for your stage (Recommend / HM Approve / ED Approve), or <strong>Return</strong> / <strong>Decline</strong>.</li>
-    <li>After final ED approval, use <strong>Go to Match</strong> to place the applicant.</li>
+    <li>After final ED approval, use <strong>Housing Waitlist &rarr;</strong> to place the applicant.</li>
     </ol>
     <h2>Notes and cautions</h2>
     <ul>
     <li><strong>Scoring must be completed before a scored application can be approved</strong>, and is done on the Application Scoring page by a role with the scoreApplication authority.</li>
     <li>A <strong>Return</strong> lets the applicant fix and resubmit; a <strong>Decline</strong> ends it. Choose deliberately.</li>
-    <li>File Updates are never scored and never appear on Match.</li>
+    <li>File Updates are never scored and never appear on the Housing Waitlist.</li>
     <li>Waitlist order comes from the application score; who is placed first comes from Match Priority &mdash; two different things.</li>
     <li>Every action is logged in the Audit Log with your email.</li>
     </ul>`;

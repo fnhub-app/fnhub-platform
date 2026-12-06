@@ -3721,9 +3721,9 @@ function confirmApprovalAction() {
   if (action === 'ed_approved' && _fa && (_fa.appType === 'new_housing' || _fa.appType === 'transfer_request')
       && !_fa.assignedUnit && typeof showConfirm === 'function') {
     showConfirm({
-      title:   'Approved — ready to match',
-      message: ((_fa.fn||'') + ' ' + (_fa.ln||'')).trim() + ' is approved and awaiting a unit. Go to the Match page to assign one?',
-      confirmText: 'Go to Match →', cancelText: 'Later'
+      title:   'Approved — ready to place',
+      message: ((_fa.fn||'') + ' ' + (_fa.ln||'')).trim() + ' is approved and awaiting a unit. Go to the Housing Waitlist to assign one?',
+      confirmText: 'Housing Waitlist →', cancelText: 'Later'
     }).then(function(ok){
       if (ok) { if (typeof showMatch === 'function') showMatch(); else window.location.href = 'match.html'; }
     });
