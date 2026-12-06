@@ -10891,7 +10891,7 @@ function renderWorklist() {
         { text: unitTxt, style: 'font-size:11px;color:var(--muted);width:150px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' },
         { text: score,   style: 'font-size:11px;color:var(--muted);width:60px;flex-shrink:0;' },
         { text: tier,    style: 'font-size:11px;color:var(--muted);width:100px;text-align:right;flex-shrink:0;' }
-      ], { text: 'Match →', href: 'housing.html?view=match' });
+      ], { text: 'Waitlist →', href: 'housing.html?view=match' });
     }).join('');
     var matchCards = matchItems.map(function(a) {
       var name = ((a.fn||'') + ' ' + (a.ln||'')).trim() || a.id;
@@ -10913,7 +10913,7 @@ function renderWorklist() {
           {k:'Type',      v:_appTypeLabel[a.appType]||''},
           {k:'Has House', v:(isTransfer ? 'Yes' : 'No')}
         ],
-        actions:[{text:'Match →',onclick:open}] });
+        actions:[{text:'Waitlist →',onclick:open}] });
     }).join('');
     html += sectionWrap('🏠', 'Ready to Match', matchItems.length, 'housing.html?view=match', _view==='cards' ? wlGrid(matchCards) : matchRows, 0, 'match');
   }
