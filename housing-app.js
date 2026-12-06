@@ -1213,10 +1213,14 @@ function saveApplicationRecord(opts){
     unitCondition:       fsel('unit_condition') || 'no_history',
     tenancyConduct:      fsel('tenancy_conduct') || 'no_history',
     arrearsStatus:       (function() {
-      // Worst-case across applicant AND co-applicant, matching triggerV2Score so
-      // the stored status can't diverge from the submit/displayed score (a later
-      // "Rescore All" reads this field — co-applicant arrears used to be dropped,
-      // silently raising the rescored total).
+      // A staff-verified arrears standing (set on the scoring assessment) is the
+      // authoritative value and must survive a re-submit — the applicant's
+      // self-report may be wrong, which is the whole reason staff can override it.
+      var _exA = applications.find(function(a){ return a.id === appId; });
+      if (_exA && _exA.arrearsStaffSet) return _exA.arrearsStatus || _exA.arrears_status || 'none';
+      // Otherwise mirror the self-report: worst-case across applicant AND
+      // co-applicant, matching triggerV2Score so the stored status can't diverge
+      // from the submit/displayed score.
       var appArr = fb('arrToggle');
       var coArr  = fb('coArrToggle');
       if (!appArr && !coArr) return 'none';
@@ -1225,6 +1229,8 @@ function saveApplicationRecord(opts){
       var anyNoPlan = (appArr && appPlan === 0) || (coArr && coPlan === 0);
       return anyNoPlan ? 'no_repayment' : 'repayment';
     })(),
+    // Preserve the staff-set flag so the override above persists across re-submits.
+    arrearsStaffSet:     (function(){ var _exB = applications.find(function(a){ return a.id === appId; }); return !!(_exB && _exB.arrearsStaffSet); })(),
     hasCoApp:    hasCoApp,
     coApp:       coApp,
     incomes:     incomes,
