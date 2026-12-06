@@ -1190,6 +1190,11 @@ tr.empty-row td { text-align: center; padding: 40px; color: var(--muted); }
    space-less filename stack one letter per line on narrow phones). The wrap
    itself scrolls horizontally via .doclib-table-wrap when space is tight. */
 .doclib-table .std-cell-primary { white-space: normal; overflow-wrap: anywhere; min-width: 150px; max-width: 320px; }
+/* Filename is the open-the-file control (the separate "View" button was
+   removed) — show it as a tappable link. */
+.dl-file-open { cursor: pointer; font-weight: 600; }
+.dl-file-open:hover,
+.dl-file-open:focus { text-decoration: underline; }
 .upload-zone  { border: 2px dashed var(--border); border-radius: 10px; padding: 28px 20px; text-align: center; cursor: pointer; transition: var(--tr); }
 .upload-zone:hover,
 .upload-zone.is-drag  { border-color: var(--yellow); background: var(--yellow-light); }

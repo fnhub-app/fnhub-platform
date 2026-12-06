@@ -1646,6 +1646,45 @@ window.DocLibrary = (function(){
     });
   }
 
+  // Moving a file between libraries is a metadata-only operation: the storage
+  // object never moves (listing is by entity, not path; signed URLs are by
+  // path). We write a file_uploaded row under the DESTINATION entity and a
+  // file_moved marker under the SOURCE entity (which _loadMeta hides).
+  function _auditFileMove(opts, dest, file) {
+    var url = opts.supabaseUrl + '/rest/v1/' + opts.auditTable;
+    var actor = (typeof opts.getActor === 'function' && opts.getActor()) || 'staff';
+    var actorName = (window.HOUSING_SESSION && window.HOUSING_SESSION.name) || '';
+    var now = new Date().toISOString();
+    var destDetail = { path:file.path, name:file.name, size:file.size, type:file.type,
+                       category: dest.defaultCategory || 'other', actor_name: actorName };
+    var srcDetail  = { path:file.path, name:file.name, to: (dest.label || ''), actor_name: actorName };
+    // 1) show it in the destination library
+    return fetch(url, {
+      method: 'POST', headers: _restHeaders(opts),
+      body: JSON.stringify({
+        entity_type: dest.entityType, entity_id: String(dest.entityId),
+        action: 'file_uploaded',
+        detail: opts.detailAsJson ? destDetail : JSON.stringify(destDetail),
+        actor: actor, created_at: now
+      })
+    }).then(function(r1){
+      if (r1 && !r1.ok) return r1.text().then(function(b){ throw new Error('dest '+r1.status+': '+b); });
+      // 2) hide it from the source library (written a tick later so it is the
+      //    newest event for this path under the source entity)
+      return fetch(url, {
+        method: 'POST', headers: _restHeaders(opts),
+        body: JSON.stringify({
+          entity_type: opts.entityType, entity_id: String(opts.entityId),
+          action: 'file_moved',
+          detail: opts.detailAsJson ? srcDetail : JSON.stringify(srcDetail),
+          actor: actor, created_at: new Date(Date.now() + 1).toISOString()
+        })
+      }).then(function(r2){
+        if (r2 && !r2.ok) return r2.text().then(function(b){ throw new Error('src '+r2.status+': '+b); });
+      });
+    });
+  }
+
   function _loadMeta(opts) {
     // We list by entity + action=file_uploaded AND exclude any rows that
     // have been marked 'file_deleted' for the same path. A small query
@@ -1656,7 +1695,7 @@ window.DocLibrary = (function(){
     var base = opts.supabaseUrl + '/rest/v1/' + opts.auditTable +
       '?entity_type=eq.' + encodeURIComponent(opts.entityType) +
       '&entity_id=eq.' + encodeURIComponent(String(opts.entityId)) +
-      '&action=in.(file_uploaded,file_deleted,file_undeleted,file_purged,file_category_changed,file_archived,file_restored)' +
+      '&action=in.(file_uploaded,file_deleted,file_undeleted,file_purged,file_category_changed,file_archived,file_restored,file_moved)' +
       '&order=created_at.desc&limit=500';
     var tok = (typeof opts.getAuthToken === 'function' && opts.getAuthToken()) || opts.supabaseAnon;
     return fetch(base, {
@@ -1668,11 +1707,22 @@ window.DocLibrary = (function(){
         var deletedState = {};      // path → true/false (latest delete/undelete wins → Recycle bin)
         var categoryOverrides = {}; // path → latest category
         var archivedState = {};     // path → true/false (latest archive/restore wins)
+        var movedState = {};        // path → true if newest upload/move event is a move (file lives in another library now)
         // Rows are ordered desc — first occurrence of each action per path wins.
         var seenCatPath = {};
         var seenArchPath = {};
         var seenDelPath = {};
+        var seenMovePath = {};
         rows.forEach(function(r){
+          // "Moved out" vs "(re)uploaded here" is latest-wins per path, so a file
+          // moved to another library and later moved back shows up again.
+          if (r.action === 'file_uploaded' || r.action === 'file_moved') {
+            var dmv = _parseDetail(r.detail);
+            if (dmv.path && !seenMovePath[dmv.path]) {
+              seenMovePath[dmv.path] = true;
+              movedState[dmv.path] = (r.action === 'file_moved');
+            }
+          }
           if (r.action === 'file_purged') {
             var dp = _parseDetail(r.detail);
             if (dp.path) purgedPaths[dp.path] = true;
@@ -1706,8 +1756,9 @@ window.DocLibrary = (function(){
           var d = _parseDetail(r.detail);
           // Purged files are gone for good (bytes removed + record closed); never
           // list them. Soft-deleted files are KEPT (flagged) so they can show in
-          // the Recycle bin and be restored.
-          if (!d.path || purgedPaths[d.path]) return;
+          // the Recycle bin and be restored. Moved-away files are hidden here
+          // (they now live under another library's entity).
+          if (!d.path || purgedPaths[d.path] || movedState[d.path]) return;
           if (seenPath[d.path]) return;
           seenPath[d.path] = true;
           files.push({
@@ -1888,6 +1939,13 @@ window.DocLibrary = (function(){
         } catch(e){ return true; }
       })();
 
+      // Destinations for the per-row "Move" action (other libraries on the same
+      // record). Supplied by the host via opts.moveTargets(); empty/absent for
+      // the many single-library callers, which then show no Move control.
+      var moveDests = [];
+      try { if (typeof opts.moveTargets === 'function') moveDests = opts.moveTargets() || []; } catch(_e){ moveDests = []; }
+      var canMove = !opts.readOnly && moveDests.length > 0;
+
       var hasFiles = viewFiles.length > 0;
       var filtered = state.filter === 'all'
         ? viewFiles
@@ -2017,20 +2075,20 @@ window.DocLibrary = (function(){
           return '<tr>' +
             '<td style="width:44px;padding:6px 4px;">'+icon+'</td>' +
             '<td class="std-cell-primary" style="min-width:150px;max-width:320px;white-space:normal;overflow-wrap:anywhere;">' +
-              _escHtml(f.name.replace(/^\d+_/, '')) +
+              '<span class="dl-file-open" data-dl-view="'+_escAttr(f.path)+'" title="Open file">' + _escHtml(f.name.replace(/^\d+_/, '')) + '</span>' +
               '<div style="font-size:11px;color:var(--muted);font-weight:normal;">' +
                 _escHtml(f.addedAt||'') + (f.addedBy?' \u00B7 '+_escHtml(f.addedBy):'') + '</div>' +
             '</td>' +
             '<td>'+categoryCell+'</td>' +
             '<td class="std-cell-right std-cell-mono">'+_fmtBytes(f.size)+'</td>' +
             '<td class="std-cell-tail" style="white-space:nowrap;">' +
-              '<button class="btn btn-ghost btn-sm" data-dl-view="'+_escAttr(f.path)+'">View</button>' +
               (inDeleted
                 ? (' <button class="btn btn-ghost btn-sm" data-dl-undel="'+_escAttr(f.path)+'" data-dl-undel-name="'+_escAttr(f.name)+'">Restore</button>' +
                    (canDeleteDocs ? ' <button class="btn btn-ghost btn-sm" style="color:var(--danger);" data-dl-purge="'+_escAttr(f.path)+'" data-dl-purge-name="'+_escAttr(f.name)+'">Delete permanently</button>' : ''))
                 : inArchived
                   ? (opts.canArchive ? ' <button class="btn btn-ghost btn-sm" data-dl-restore="'+_escAttr(f.path)+'" data-dl-restore-name="'+_escAttr(f.name)+'">Restore</button>' : '')
                   : (
+                      (canMove ? ' <button class="btn btn-ghost btn-sm" data-dl-move="'+_escAttr(f.path)+'">Move</button>' : '') +
                       ((opts.canArchive && canDeleteDocs) ? ' <button class="btn btn-ghost btn-sm" data-dl-arch="'+_escAttr(f.path)+'" data-dl-arch-name="'+_escAttr(f.name)+'">Archive</button>' : '') +
                       ((opts.readOnly || !canDeleteDocs) ? '' : ' <button class="btn btn-ghost btn-sm" style="color:var(--danger);" data-dl-del="'+_escAttr(f.path)+'" data-dl-del-name="'+_escAttr(f.name)+'">Delete</button>')
                     )
@@ -2260,12 +2318,21 @@ window.DocLibrary = (function(){
       var _thumbEls = Array.prototype.slice.call(root.querySelectorAll('[data-dl-thumb]'));
       if (_thumbEls.length) {
         if (typeof IntersectionObserver === 'function') {
+          // Observe a VISIBLE host, not the <img> itself: the thumbnails start
+          // display:none (so a not-yet-loaded image isn't a broken box), and an
+          // IntersectionObserver never fires for a display:none element — so
+          // observing the img directly meant nothing ever loaded. Watch its
+          // parent (the film frame / table cell, always laid out) and resolve
+          // the img from it when it scrolls into view.
           var _thumbIO = new IntersectionObserver(function(entries){
             entries.forEach(function(en){
-              if (en.isIntersecting) { _loadThumb(en.target); _thumbIO.unobserve(en.target); }
+              if (!en.isIntersecting) return;
+              var img = en.target.querySelector('[data-dl-thumb]');
+              if (img) _loadThumb(img);
+              _thumbIO.unobserve(en.target);
             });
           }, { rootMargin: '250px' });
-          _thumbEls.forEach(function(img){ _thumbIO.observe(img); });
+          _thumbEls.forEach(function(img){ _thumbIO.observe(img.parentNode || img); });
         } else {
           // No IO (very old browser): fall back to loading them all.
           _thumbEls.forEach(_loadThumb);
@@ -2291,7 +2358,7 @@ window.DocLibrary = (function(){
           if (typeof opts.onChange === 'function') opts.onChange('category', file);
         };
       });
-      // View + delete
+      // View (filename) — open the file
       root.querySelectorAll('[data-dl-view]').forEach(function(btn){
         btn.onclick = function(){
           var p = btn.getAttribute('data-dl-view');
@@ -2299,6 +2366,58 @@ window.DocLibrary = (function(){
             if (u) window.open(u, '_blank');
             else _setError('Could not generate link for that file.');
           }).catch(function(){ _setError('Could not generate link for that file.'); });
+        };
+      });
+      // Move — pick a destination library and re-home the file (metadata only)
+      root.querySelectorAll('[data-dl-move]').forEach(function(btn){
+        btn.onclick = function(){
+          var p = btn.getAttribute('data-dl-move');
+          var file = state.files.find(function(f){ return f.path === p; });
+          if (!file) return;
+          var dests = [];
+          try { if (typeof opts.moveTargets === 'function') dests = opts.moveTargets() || []; } catch(_e){ dests = []; }
+          if (!dests.length) return;
+          var dispName = (file.name || '').replace(/^\d+_/, '');
+          var ov = document.createElement('div');
+          ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;';
+          var destBtns = dests.map(function(d, i){
+            return '<button type="button" class="btn btn-ghost" data-mv-idx="'+i+'" style="width:100%;justify-content:flex-start;margin-bottom:8px;">📁 '+_escHtml(d.label||('Library '+(i+1)))+'</button>';
+          }).join('');
+          ov.innerHTML =
+            '<div style="background:var(--surface);border-radius:14px;max-width:420px;width:100%;box-shadow:var(--shadow);overflow:hidden;">' +
+              '<div class="modal-hdr compact"><div>' +
+                '<div class="modal-hdr-title">Move File</div>' +
+                '<div class="modal-hdr-sub">'+_escHtml(dispName)+'</div>' +
+              '</div></div>' +
+              '<div style="padding:16px;">' +
+                '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">Choose a library to move this file into:</div>' +
+                destBtns +
+                '<div style="text-align:right;margin-top:6px;"><button type="button" class="btn btn-ghost btn-sm" data-mv-cancel>Cancel</button></div>' +
+              '</div>' +
+            '</div>';
+          document.body.appendChild(ov);
+          var close = function(){ try { document.body.removeChild(ov); } catch(_e){} };
+          ov.addEventListener('click', function(e){ if (e.target === ov) close(); });
+          ov.querySelector('[data-mv-cancel]').onclick = close;
+          ov.querySelectorAll('[data-mv-idx]').forEach(function(b){
+            b.onclick = function(){
+              var dest = dests[parseInt(b.getAttribute('data-mv-idx'), 10)];
+              if (!dest) { close(); return; }
+              b.disabled = true; b.textContent = 'Moving…';
+              _auditFileMove(opts, dest, file).then(function(){
+                state.files = state.files.filter(function(f){ return f.path !== p; });
+                if (state.pendingUploads) delete state.pendingUploads[p];
+                render();
+                if (typeof window.showToast === 'function') window.showToast('Moved to ' + (dest.label || 'library') + '.');
+                if (typeof opts.onChange === 'function') opts.onChange('move', { path:p, to:dest });
+                close();
+              }).catch(function(err){
+                close();
+                _setError('Move failed: ' + ((err && err.message) || 'unknown error'));
+                if (typeof window.showToast === 'function') window.showToast('Move failed.', { type:'error' });
+              });
+            };
+          });
         };
       });
       root.querySelectorAll('[data-dl-del]').forEach(function(btn){
