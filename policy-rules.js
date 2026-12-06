@@ -21,6 +21,13 @@ window.POLICY_RULES_DEFAULTS = {
     params: { years: 18 },
     desc: 'Applications require the primary applicant (and co-applicant) to be at least this age. Enforced in the application wizard.'
   },
+  elder_age: {
+    label: 'Elder age',
+    group: 'Scoring', cite: '',
+    enabled: true,
+    params: { years: 55 },
+    desc: 'Age at which the primary applicant counts as an elder. The Elder factor on the scoring assessment is set automatically (and locked) from the applicant’s date of birth against this age.'
+  },
   rehousing_years: {
     label: 'Years between new-housing allocations',
     group: 'Eligibility', cite: 'Policy 8.4(h)',
@@ -151,6 +158,17 @@ window.policyAgeYears = function (dob) {
   if (isNaN(d.getTime())) return null;
   var age = new Date(Date.now() - d.getTime()).getUTCFullYear() - 1970;
   return age >= 0 ? age : null;
+};
+
+// True when the PRIMARY applicant is at/over the configured Elder age
+// (policy rule elder_age, default 55). Used to auto-set + lock the Elder factor
+// on the scoring assessment. Falls back to the stored elderInHousehold flag when
+// no usable date of birth is on file.
+window.applicantIsElder = function (app) {
+  if (!app) return false;
+  var age = window.policyAgeYears(app.dob || app.date_of_birth);
+  if (age == null) return !!app.elderInHousehold;
+  return age >= window.policyParam('elder_age', 'years', 55);
 };
 
 // Policy 8.4(h): has this applicant been allocated new housing within the

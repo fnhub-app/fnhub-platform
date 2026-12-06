@@ -172,6 +172,9 @@ interface Window {
   _compressBlobToJpeg: (...args: any[]) => any;
   compressAllPhotos: (...args: any[]) => any;
   _runPhotoCompression: (...args: any[]) => any;
+  policyAgeYears: (...args: any[]) => any;
+  policyParam: (...args: any[]) => any;
+  applicantIsElder: (...args: any[]) => any;
   HOUSING_CLASSIFICATIONS: any[];
   backfillUnitClassifications: (...args: any[]) => any;
   MRQ_TREE: any;

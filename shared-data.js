@@ -13143,7 +13143,18 @@ function scPopulateAssessment(app){
   set('sca_income',       app.incomeStability || 'stable');
   set('sca_access',       app.accessibilityNeed || 'none');
   chk('sca_lone_parent',  app.loneParent);
-  chk('sca_elder',        app.elderInHousehold);
+  // Elder is auto-derived from the applicant's age vs the elder_age policy rule
+  // and locked (not hand-editable) — see scApplyScoringReadOnly + policy-rules.js.
+  var _elderAuto = (typeof window.applicantIsElder === 'function') ? window.applicantIsElder(app) : !!app.elderInHousehold;
+  chk('sca_elder',        _elderAuto);
+  var _elderNote = document.getElementById('sca_elder_note');
+  if (_elderNote) {
+    var _ageNow = (typeof window.policyAgeYears === 'function') ? window.policyAgeYears(app.dob || app.date_of_birth) : null;
+    var _elderThr = (typeof window.policyParam === 'function') ? window.policyParam('elder_age', 'years', 55) : 55;
+    _elderNote.textContent = _ageNow == null
+      ? 'Auto from age · no date of birth on file'
+      : ('Auto from age · applicant is ' + _ageNow + ' (elder age ' + _elderThr + ')');
+  }
   chk('sca_disability',   app.householdDisability);
   var noPrior = (app.noPriorTenancy !== undefined) ? !!app.noPriorTenancy : true;
   set('sca_prior', noPrior ? 'true' : 'false');
@@ -13302,10 +13313,13 @@ function scApplyScoringReadOnly(){
   var card = document.getElementById('sc_assessment_card');
   if (!card) return;
   var canScore = _scCanScore();
+  // sca_elder is intentionally excluded — it's auto-derived from the applicant's
+  // age and always locked (handled below), never hand-editable.
   ['sca_urgent_need','sca_health_risk','sca_persons_over','sca_dependents','sca_income','sca_access',
-   'sca_lone_parent','sca_elder','sca_disability','sca_prior','sca_rent','sca_cond','sca_conduct'].forEach(function(id){
+   'sca_lone_parent','sca_disability','sca_prior','sca_rent','sca_cond','sca_conduct'].forEach(function(id){
     var e = document.getElementById(id); if (e) e.disabled = !canScore;
   });
+  var elderEl = document.getElementById('sca_elder'); if (elderEl) elderEl.disabled = true;
   var save = document.getElementById('sca_save_btn'); if (save) save.style.display = canScore ? '' : 'none';
   var banner = document.getElementById('sca_readonly_banner'); if (banner) banner.style.display = canScore ? 'none' : '';
   if (card.classList) card.classList.toggle('scp-ro', !canScore);
