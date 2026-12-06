@@ -812,10 +812,9 @@
       '<h1>What kind of application?</h1>'
       + '<p class="sub" style="margin:0 0 16px;">Choose the option that matches your situation.</p>'
       + _types.map(function (t) {
-          return '<button type="button" class="typecard" data-apptype="' + esc(t.key) + '"'
-            + ' style="display:block;width:100%;text-align:left;background:var(--surface,#fff);border:2px solid var(--hair);border-radius:11px;padding:14px 16px;margin-bottom:10px;cursor:pointer;font-family:inherit;">'
-            + '<div style="font-weight:700;font-size:15px;">' + esc(t.title) + '</div>'
-            + '<div class="sub" style="margin:4px 0 0;">' + t.desc + '</div>'
+          return '<button type="button" class="typecard" data-apptype="' + esc(t.key) + '">'
+            + '<div class="typecard-title">' + esc(t.title) + '</div>'
+            + '<div class="sub">' + t.desc + '</div>'
             + '</button>';
         }).join('')
       + '<button class="btn ghost" type="button" onclick="showDashboardPublic()" style="margin-top:8px;">&larr; Back</button>';
