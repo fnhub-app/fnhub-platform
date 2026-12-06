@@ -13309,6 +13309,25 @@ function scApplyScoringReadOnly(){
   var save = document.getElementById('sca_save_btn'); if (save) save.style.display = canScore ? '' : 'none';
   var banner = document.getElementById('sca_readonly_banner'); if (banner) banner.style.display = canScore ? 'none' : '';
   if (card.classList) card.classList.toggle('scp-ro', !canScore);
+
+  // ED Adjustment panel: only the applyScoreAdjustment authority (ED) can edit
+  // and apply it. Everyone else who can view the scorecard (e.g. the Housing
+  // Manager) sees the ED's points, reason, and notes READ-ONLY — visible, not
+  // editable — and the adjust/Save controls are hidden for them.
+  var canAdjust = !(typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can)
+    || APPROVAL_AUTHORITY.can('applyScoreAdjustment', window.currentRole);
+  ['sc_ed_adj_pts','sc_ed_adj_reason','sc_ed_adj_notes'].forEach(function(id){
+    var e = /** @type {any} */ (document.getElementById(id));
+    if (!e) return;
+    e.readOnly = !canAdjust;
+    if (id === 'sc_ed_adj_pts') e.disabled = !canAdjust;   // number input: disable to block the spinner too
+  });
+  var edPanel = document.querySelector('.sc-ed-panel');
+  if (edPanel) {
+    edPanel.querySelectorAll('.scp-adjbtns button, .sc-ed-panel-actions .btn').forEach(function(b){
+      b.style.display = canAdjust ? '' : 'none';
+    });
+  }
 }
 window.scApplyScoringReadOnly = scApplyScoringReadOnly;
 function scSaveScoring(){
