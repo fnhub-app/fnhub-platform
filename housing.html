@@ -220,50 +220,46 @@
     <div class="sp on" id="step0">
       <div class="sec-hdr"><h1>Applicant Information</h1><p>Primary applicant's personal details, contact, address, utilities, and <span data-nation="short">CLFN</span> arrears.</p></div>
       <div id="step0_error_banner" class="step-error-banner"></div>
-      <div class="card" style="background:var(--dark);border-color:var(--dark3);">
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-          <div style="display:flex;align-items:center;gap:20px;">
-            <div><div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:4px;">Application Number</div><div id="appNumCard" style="font-size:18px;font-weight:700;color:var(--accent-ink);">—</div></div>
-            <div><div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:4px;">Classification</div><div id="classificationCard" style="font-size:15px;font-weight:600;color:var(--txt-on-dark);">—</div></div>
-            <!-- Score (INTERNAL ONLY) — shown for scored apps; hover for the breakdown, click to open the scoring sheet. Populated by _setAppFormScore(). -->
-            <div id="appScoreWrap" class="score-chip" tabindex="0" style="display:none;cursor:pointer;" onclick="_openScoreSheetFromForm()">
-              <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:4px;">Score <span style="font-weight:400;text-transform:none;letter-spacing:0;">— internal</span></div>
-              <div id="appScoreCard" style="font-size:18px;font-weight:700;color:var(--yellow);text-decoration:underline;text-underline-offset:3px;">—</div>
-            </div>
-          </div>
+      <div class="appform-strip">
+        <div class="afs-tile"><div class="afs-lbl">Application #</div><div id="appNumCard" class="afs-val">—</div></div>
+        <div class="afs-tile"><div class="afs-lbl">Classification</div><div id="classificationCard" class="afs-val">—</div></div>
+        <!-- Score (INTERNAL ONLY) — shown for scored apps; hover for the breakdown, click to open the scoring sheet. Populated by _setAppFormScore(). -->
+        <div id="appScoreWrap" class="afs-tile score-chip" tabindex="0" style="display:none;cursor:pointer;" onclick="_openScoreSheetFromForm()">
+          <div class="afs-lbl">Score <span style="font-weight:400;text-transform:none;letter-spacing:0;">— internal</span></div>
+          <div id="appScoreCard" class="afs-val afs-score">—</div>
         </div>
       </div>
 
       <!-- Application Type Toggle -->
       <div class="card" style="padding:18px 20px;">
-        <div class="lbl-muted" style="margin-bottom:12px">Application Type</div>
-        <div class="grid-c3-tight" style="grid-template-columns:repeat(2,minmax(0,1fr));">
-          <label id="apptype_new_label" style="display:flex;align-items:flex-start;gap:12px;padding:14px;border:2px solid var(--yellow);border-radius:10px;cursor:pointer;background:var(--dark);">
-            <input type="radio" name="appType" id="apptype_new" value="new_housing" checked onchange="onAppTypeChange()" style="margin-top:2px;accent-color:var(--yellow);"/>
+        <div class="tic-section-h" style="margin-bottom:12px">Application Type</div>
+        <div class="appty-tiles">
+          <label id="apptype_new_label" class="appty-tile appty-sel">
+            <input type="radio" name="appType" id="apptype_new" value="new_housing" checked onchange="onAppTypeChange()"/>
             <div>
-              <div class="appty-title" style="font-weight:700;font-size:13px;">New Housing Application</div>
-              <div class="appty-desc" style="font-size:11px;margin-top:3px;">Applicant is seeking a new <span data-nation="short">CLFN</span> housing unit. Application will be scored and ranked on the waitlist.</div>
+              <div class="appty-title">New Housing Application</div>
+              <div class="appty-desc">Applicant is seeking a new <span data-nation="short">CLFN</span> housing unit. Application will be scored and ranked on the waitlist.</div>
             </div>
           </label>
-          <label id="apptype_existing_label" style="display:flex;align-items:flex-start;gap:12px;padding:14px;border:2px solid var(--border);border-radius:10px;cursor:pointer;">
-            <input type="radio" name="appType" id="apptype_existing" value="existing_tenant" onchange="onAppTypeChange()" style="margin-top:2px;accent-color:var(--yellow);"/>
+          <label id="apptype_existing_label" class="appty-tile">
+            <input type="radio" name="appType" id="apptype_existing" value="existing_tenant" onchange="onAppTypeChange()"/>
             <div>
-              <div class="appty-title" style="font-weight:700;font-size:13px;">Existing Tenant — File Update</div>
-              <div class="appty-desc" style="font-size:11px;margin-top:3px;">Applicant is an existing tenant updating their information on file. Application will <em>not</em> be scored or ranked.</div>
+              <div class="appty-title">Existing Tenant — File Update</div>
+              <div class="appty-desc">Applicant is an existing tenant updating their information on file. Application will <em>not</em> be scored or ranked.</div>
             </div>
           </label>
-          <label id="apptype_transfer_label" style="display:flex;align-items:flex-start;gap:12px;padding:14px;border:2px solid var(--border);border-radius:10px;cursor:pointer;">
-            <input type="radio" name="appType" id="apptype_transfer" value="transfer_request" onchange="onAppTypeChange();prefillTransferFromTenant()" style="margin-top:2px;accent-color:var(--yellow);"/>
+          <label id="apptype_transfer_label" class="appty-tile">
+            <input type="radio" name="appType" id="apptype_transfer" value="transfer_request" onchange="onAppTypeChange();prefillTransferFromTenant()"/>
             <div>
-              <div class="appty-title" style="font-weight:700;font-size:13px;">Existing Tenant — New Housing Request</div>
-              <div class="appty-desc" style="font-size:11px;margin-top:3px;">Current <span data-nation="short">CLFN</span> tenant applying for a different unit. Application <em>will</em> be scored and ranked.</div>
+              <div class="appty-title">Existing Tenant — New Housing Request</div>
+              <div class="appty-desc">Current <span data-nation="short">CLFN</span> tenant applying for a different unit. Application <em>will</em> be scored and ranked.</div>
             </div>
           </label>
-          <label id="apptype_commercial_label" style="display:flex;align-items:flex-start;gap:12px;padding:14px;border:2px solid var(--border);border-radius:10px;cursor:pointer;">
-            <input type="radio" name="appType" id="apptype_commercial" value="commercial" onchange="onAppTypeChange()" style="margin-top:2px;accent-color:var(--yellow);"/>
+          <label id="apptype_commercial_label" class="appty-tile">
+            <input type="radio" name="appType" id="apptype_commercial" value="commercial" onchange="onAppTypeChange()"/>
             <div>
-              <div class="appty-title" style="font-weight:700;font-size:13px;">Business / Department</div>
-              <div class="appty-desc" style="font-size:11px;margin-top:3px;">A business or department requesting a commercial / admin / band building. Short form &mdash; not scored or waitlisted.</div>
+              <div class="appty-title">Business / Department</div>
+              <div class="appty-desc">A business or department requesting a commercial / admin / band building. Short form &mdash; not scored or waitlisted.</div>
             </div>
           </label>
         </div>

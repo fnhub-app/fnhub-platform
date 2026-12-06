@@ -1117,18 +1117,13 @@ function onAppTypeChange() {
   var isNew      = !isExisting && !isTransfer;
   var needsScoring = isNew || isTransfer;
 
-  // Style all three labels
+  // Selected-tile styling is CSS (.appty-tile / .appty-sel, token-driven) — no
+  // inline colours here (the old version hardcoded #fff / rgba white text).
   function styleLabel(id, active) {
     var el = document.getElementById(id);
     if(!el) return;
-    el.style.borderColor = active ? 'var(--yellow)' : 'var(--border)';
-    el.style.background  = active ? 'var(--dark)'   : '';
-    var title = el.querySelector('.appty-title');
-    var desc  = el.querySelector('.appty-desc');
-    if(title) title.style.color = active ? '#fff'        : 'var(--text)';
-    if(desc)  desc.style.color  = active ? 'rgba(255,255,255,0.8)' : 'var(--muted)';
-    var radio = el.querySelector('input[type="radio"]');
-    if(radio) radio.style.accentColor = active ? 'var(--yellow)' : '';
+    el.classList.add('appty-tile');
+    el.classList.toggle('appty-sel', active);
   }
   styleLabel('apptype_new_label',      isNew);
   styleLabel('apptype_existing_label', isExisting);
