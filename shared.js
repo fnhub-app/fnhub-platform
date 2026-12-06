@@ -2122,10 +2122,15 @@ window.DocLibrary = (function(){
                 '<span class="doclib-film-name">'+_escHtml(disp)+'</span>' +
               '</button>';
           }).join('');
+          // data-noswipe: the film strip is a horizontal scroller, but setting
+          // only overflow-x:auto makes the browser compute overflow-y to auto
+          // too, which the global swipe-between-tabs handler reads as a vertical
+          // scroller and so lets a horizontal flick switch tabs instead of
+          // scrolling the photos. The explicit marker opts the strip out.
           filmStripHTML =
-            '<div class="doclib-film">' +
+            '<div class="doclib-film" data-noswipe>' +
               '<div class="doclib-film-label">🎞️ Photos · ' + imgFiles.length + '</div>' +
-              '<div class="doclib-film-track">' + frames + '</div>' +
+              '<div class="doclib-film-track" data-noswipe>' + frames + '</div>' +
             '</div>';
         }
       }
