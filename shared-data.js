@@ -12544,6 +12544,23 @@ function udpRenderFilePreviews(unitId){
     + '<div id="udp_lib_actions" style="margin-top:18px;"></div>';
   var mainMount = document.getElementById('udp_files_main_mount');
   var utilMount = document.getElementById('udp_util_files_mount');
+
+  // All libraries on this unit, as move destinations. Each DocLibrary's
+  // moveTargets() returns this list minus itself, so staff can move a file
+  // from Documents into a custom library (or between any two libraries).
+  var _u = (typeof housingUnits !== 'undefined' && housingUnits || []).filter(function(x){ return x && x.id === unitId; })[0];
+  var libs = (_u && Array.isArray(_u.fileLibraries)) ? _u.fileLibraries : [];
+  var _allLibDests = [
+    { label:'Documents',    entityType:'tenant', entityId:unitId,                            pathPrefix:'tenants/' + unitId },
+    { label:'Utility Bills', entityType:'unit',  entityId:unitId,                            pathPrefix:'units/' + unitId + '/utility-bills' }
+  ].concat(libs.map(function(l){
+    return { label:(l.label||l.key), entityType:'unit_lib', entityId:unitId + '::' + l.key, pathPrefix:'units/' + unitId + '/lib/' + l.key };
+  }));
+  function _moveTargetsExcept(t, i){ return _allLibDests.filter(function(d){ return !(d.entityType === t && String(d.entityId) === String(i)); }); }
+  // A move writes under both the source and destination entities, so re-render
+  // the whole tab to refresh every library at once.
+  function _libOnChange(kind){ if (kind === 'move') udpRenderFilePreviews(unitId); }
+
   _udpFilesLib = window.DocLibrary.create(mainMount, {
     entityType:    'tenant',
     entityId:      unitId,
@@ -12554,6 +12571,8 @@ function udpRenderFilePreviews(unitId){
     getAuthToken:  function(){ return (window.HOUSING_HEADERS && window.HOUSING_HEADERS['Authorization'] || '').replace('Bearer ',''); },
     auditTable:    'housing_audit_log',
     getActor:      function(){ return (window.HOUSING_SESSION && window.HOUSING_SESSION.email) || window.currentRole || 'staff'; },
+    moveTargets:   function(){ return _moveTargetsExcept('tenant', unitId); },
+    onChange:      _libOnChange,
     // Write Letter with AI — grounded in the housing policy (ai-assistant.js).
     aiLetters:       (typeof aiFeatureOn === 'function' && aiFeatureOn('letters', 'tenants')),
     aiRecipientName: function(){ var u=(typeof housingUnits!=='undefined'&&housingUnits||[]).filter(function(x){return x&&x.id===unitId;})[0]; return u ? (u.assignedName||'') : ''; },
@@ -12573,6 +12592,8 @@ function udpRenderFilePreviews(unitId){
       getAuthToken:  function(){ return (window.HOUSING_HEADERS && window.HOUSING_HEADERS['Authorization'] || '').replace('Bearer ',''); },
       auditTable:    'housing_audit_log',
       getActor:      function(){ return (window.HOUSING_SESSION && window.HOUSING_SESSION.email) || window.currentRole || 'staff'; },
+      moveTargets:   function(){ return _moveTargetsExcept('unit', unitId); },
+      onChange:      _libOnChange,
       categories: [
         { key:'hydro_bill', label:'Hydro Bill', icon:'⚡' },
         { key:'gas_bill',   label:'Gas Bill',   icon:'🔥' },
@@ -12587,8 +12608,6 @@ function udpRenderFilePreviews(unitId){
   // definitions ride u.fileLibraries on the unit's data jsonb (no migration);
   // each library is scoped by a unique entity (unit_lib / <unitId>::<key>) so
   // its files never mix with the main Documents set or another library's.
-  var _u = (typeof housingUnits !== 'undefined' && housingUnits || []).filter(function(x){ return x && x.id === unitId; })[0];
-  var libs = (_u && Array.isArray(_u.fileLibraries)) ? _u.fileLibraries : [];
   var customWrap = document.getElementById('udp_custom_libs');
   var canEditLibs = !window._ueReadOnly;
   if (customWrap) {
@@ -12618,6 +12637,8 @@ function udpRenderFilePreviews(unitId){
         getAuthToken:  function(){ return (window.HOUSING_HEADERS && window.HOUSING_HEADERS['Authorization'] || '').replace('Bearer ',''); },
         auditTable:    'housing_audit_log',
         getActor:      function(){ return (window.HOUSING_SESSION && window.HOUSING_SESSION.email) || window.currentRole || 'staff'; },
+        moveTargets:   function(){ return _moveTargetsExcept('unit_lib', unitId + '::' + lib.key); },
+        onChange:      _libOnChange,
         categories: [
           { key:'document', label:'Document', icon:'📄' },
           { key:'image',    label:'Image',    icon:'🖼️' },
@@ -12642,7 +12663,9 @@ window._udpAddFileLibrary = async function(unitId){
   if (window._ueReadOnly) return;
   var u = (typeof housingUnits !== 'undefined' && housingUnits || []).filter(function(x){ return x && x.id === unitId; })[0];
   if (!u) { if (typeof showToast === 'function') showToast('Unit not loaded.', { type:'error' }); return; }
-  var name = window.prompt('Name this library (e.g. "Reno 2026 Photos", "Insurance Claim"):', '');
+  var name = (typeof showPrompt === 'function')
+    ? await showPrompt({ title:'New library', message:'Name this library, e.g. "Reno 2026 Photos" or "Insurance Claim".', placeholder:'Library name', confirmText:'Create library', cancelText:'Cancel', required:true })
+    : window.prompt('Name this library (e.g. "Reno 2026 Photos", "Insurance Claim"):', '');
   if (name == null) return;
   name = String(name).trim();
   if (!name) return;
