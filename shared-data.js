@@ -13162,7 +13162,7 @@ function scPopulateAssessment(app){
   // Last-scored stamp.
   var stamp = document.getElementById('sca_stamp');
   if (stamp) stamp.textContent = app.scoringStaffCompleted
-    ? ('Scored' + (app.scoringCompletedBy ? ' by ' + app.scoringCompletedBy : '') + (app.scoringCompletedAt ? ' · ' + new Date(app.scoringCompletedAt).toLocaleDateString('en-CA') : ''))
+    ? ('Scored' + (app.scoringCompletedBy ? ' by ' + app.scoringCompletedBy : '') + (app.scoringCompletedAt ? ' on ' + new Date(app.scoringCompletedAt).toLocaleDateString('en-CA') : ''))
     : 'Not yet scored';
   // Render pill controls from the (now value-holding, hidden) selects.
   if (typeof scBuildPills === 'function') scBuildPills();
@@ -13329,7 +13329,9 @@ function scSaveScoring(){
     if (r) { app.score = r.score; app.tier = r.tier; app.scoreBreakdown = r.breakdown; app.score_v2 = r.score; app.tier_v2 = r.tier; }
   } catch(e){ console.warn('[scorecard] save rescore failed:', e); }
   app.scoringStaffCompleted = true;
-  app.scoringCompletedBy = (typeof HOUSING_SESSION !== 'undefined' && HOUSING_SESSION.email) || window.currentRole || 'staff';
+  // Record the scorer's NAME (not email) + timestamp so the assessment card and
+  // the Score Report PDF can show "Scored by <name> on <date>".
+  app.scoringCompletedBy = (typeof HOUSING_SESSION !== 'undefined' && (HOUSING_SESSION.name || HOUSING_SESSION.email)) || window.currentRole || 'staff';
   app.scoringCompletedAt = new Date().toISOString();
   var msg = document.getElementById('sca_save_msg');
   var _after = function(){
