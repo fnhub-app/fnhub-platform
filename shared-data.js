@@ -12711,6 +12711,172 @@ window._udpRemoveFileLibrary = async function(unitId, key){
   udpRenderFilePreviews(unitId);
 };
 
+// ── Bulk "compress existing photos" sweep (all units) ──────────────────────
+// A one-time, management-only maintenance job that downscales + re-encodes the
+// image files already in Storage for every unit library (the unit Documents
+// set, Utility Bills, and custom libraries). It overwrites each object in place
+// (lossy — the full-resolution original is gone) and writes a fresh
+// file_uploaded audit row so the displayed size updates. Heavy: it downloads
+// every original, so it is best run once on wifi/desktop. Safe to re-run — an
+// already-compressed photo won't shrink further and is skipped.
+function _pcFmtMB(bytes){ return (bytes/1048576).toFixed(1) + ' MB'; }
+
+async function compressAllPhotos(){
+  if (typeof ROLE !== 'undefined' && ROLE.isManagement && !ROLE.isManagement(window.currentRole)) {
+    if (typeof showToast === 'function') showToast('Management only.', { type:'error' });
+    return;
+  }
+  if (typeof window._compressBlobToJpeg !== 'function') {
+    if (typeof showToast === 'function') showToast('Compressor unavailable.', { type:'error' });
+    return;
+  }
+  var go = (typeof showConfirm === 'function')
+    ? await showConfirm({
+        title: 'Compress all photos?',
+        message: 'This downscales and re-encodes every photo stored anywhere in the app (units, applications, inspections, RFQs, contractors, projects, finance — all modules) to save space. It OVERWRITES the originals — the full-resolution versions cannot be recovered. It downloads every photo, so run it once on wifi. You can stop it at any time.',
+        confirmText: 'Start', cancelText: 'Cancel', danger: true })
+    : window.confirm('Compress all photos? This overwrites originals.');
+  if (!go) return;
+
+  var sh = { apikey: (HOUSING_HEADERS && HOUSING_HEADERS.apikey) || SUPABASE_ANON,
+             Authorization: (HOUSING_HEADERS && HOUSING_HEADERS['Authorization']) || '' };
+  var bucket = (typeof STORAGE_BUCKET !== 'undefined' && STORAGE_BUCKET) || 'housing-files';
+
+  // ── progress overlay ──
+  var ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;';
+  ov.innerHTML =
+    '<div style="background:var(--surface);border-radius:14px;max-width:460px;width:100%;box-shadow:var(--shadow);overflow:hidden;">' +
+      '<div class="modal-hdr compact"><div><div class="modal-hdr-title">Compressing photos</div>' +
+        '<div class="modal-hdr-sub" id="pc_sub">Scanning&hellip;</div></div></div>' +
+      '<div style="padding:16px;">' +
+        '<div id="pc_stat" style="font-size:13px;color:var(--text);line-height:1.7;"></div>' +
+        '<div id="pc_cur" style="font-size:11px;color:var(--muted);margin-top:8px;word-break:break-all;min-height:14px;"></div>' +
+        '<div style="text-align:right;margin-top:14px;">' +
+          '<button type="button" class="btn btn-ghost btn-sm" id="pc_stop">Stop</button> ' +
+          '<button type="button" class="btn btn-primary btn-sm" id="pc_close" style="display:none;">Done</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(ov);
+  var subEl = ov.querySelector('#pc_sub'), statEl = ov.querySelector('#pc_stat'), curEl = ov.querySelector('#pc_cur');
+  var stopBtn = ov.querySelector('#pc_stop'), closeBtn = ov.querySelector('#pc_close');
+  var stopped = false;
+  stopBtn.onclick = function(){ stopped = true; stopBtn.disabled = true; stopBtn.textContent = 'Stopping…'; };
+  closeBtn.onclick = function(){ try { document.body.removeChild(ov); } catch(_e){} };
+
+  var done = 0, compressed = 0, skipped = 0, failed = 0, savedBytes = 0;
+  function paint(total){
+    statEl.innerHTML =
+      '<div>Processed: <strong>' + done + '</strong>' + (total != null ? ' / ' + total : '') + '</div>' +
+      '<div>Compressed: <strong>' + compressed + '</strong> &nbsp; Skipped: ' + skipped + ' &nbsp; Failed: ' + failed + '</div>' +
+      '<div>Space saved: <strong>' + _pcFmtMB(savedBytes) + '</strong></div>';
+  }
+
+  try {
+    // 1) Enumerate image objects from EVERY module's file_uploaded audit rows
+    //    (units, applications, inspections, RFQs, contractors, projects, finance,
+    //    scorecards, …) — not just the unit libraries.
+    subEl.textContent = 'Scanning stored photos…';
+    var purged = {};
+    var pr = await fetch(SUPABASE_URL + '/rest/v1/housing_audit_log?action=eq.file_purged&select=detail&limit=50000', { headers: HOUSING_HEADERS });
+    if (pr.ok) { (await pr.json()).forEach(function(r){ try { var d = JSON.parse(r.detail); if (d && d.path) purged[d.path] = true; } catch(_e){} }); }
+
+    var byPath = {};            // path -> {entity_type, entity_id, name, category}
+    var offset = 0, PAGE = 1000;
+    while (true) {
+      var url = SUPABASE_URL + '/rest/v1/housing_audit_log?action=eq.file_uploaded' +
+        '&select=detail,entity_type,entity_id,created_at&order=created_at.desc&limit=' + PAGE + '&offset=' + offset;
+      var r = await fetch(url, { headers: HOUSING_HEADERS });
+      if (!r.ok) break;
+      var batch = await r.json();
+      for (var i = 0; i < batch.length; i++) {
+        var d; try { d = JSON.parse(batch[i].detail); } catch(_e){ continue; }
+        if (!d || !d.path || byPath[d.path] || purged[d.path]) continue;
+        var isImg = /^image\//i.test(d.type || '') || /\.(jpe?g|png|webp|heic|heif|bmp)$/i.test(d.name || '');
+        if (!isImg) continue;
+        byPath[d.path] = { entity_type: batch[i].entity_type, entity_id: batch[i].entity_id, name: d.name || d.path.split('/').pop(), category: d.category || 'other' };
+      }
+      if (batch.length < PAGE) break;
+      offset += PAGE;
+      if (offset > 100000) break;
+    }
+    var paths = Object.keys(byPath);
+    var total = paths.length;
+    subEl.textContent = total + ' photo' + (total === 1 ? '' : 's') + ' to check';
+    paint(total);
+
+    // 2) Process sequentially.
+    for (var p = 0; p < paths.length; p++) {
+      if (stopped) break;
+      var path = paths[p], meta = byPath[path];
+      curEl.textContent = (meta.name || path);
+      try {
+        var signResp = await fetch(SUPABASE_URL + '/storage/v1/object/sign/' + bucket + '/' + path, {
+          method: 'POST', headers: Object.assign({}, sh, { 'Content-Type':'application/json' }),
+          body: JSON.stringify({ expiresIn: 600 })
+        });
+        if (!signResp.ok) { failed++; done++; paint(total); continue; }
+        var sj = await signResp.json();
+        var rel = sj && (sj.signedURL || sj.signedUrl);
+        if (!rel) { failed++; done++; paint(total); continue; }
+        var dlResp = await fetch(SUPABASE_URL + '/storage/v1' + rel);
+        if (!dlResp.ok) { failed++; done++; paint(total); continue; }
+        var orig = await dlResp.blob();
+        var origSize = orig.size;
+        var comp = await window._compressBlobToJpeg(orig, 2048, 0.8);
+        if (!comp || comp.size >= origSize) { skipped++; done++; paint(total); continue; }
+        // Overwrite the object in place.
+        var upResp = await fetch(SUPABASE_URL + '/storage/v1/object/' + bucket + '/' + path, {
+          method: 'POST', headers: Object.assign({}, sh, { 'Content-Type':'image/jpeg', 'x-upsert':'true' }), body: comp
+        });
+        if (!upResp.ok) { failed++; done++; paint(total); continue; }
+        // Refresh the displayed size/type via a new file_uploaded audit row.
+        await fetch(SUPABASE_URL + '/rest/v1/housing_audit_log', {
+          method: 'POST', headers: Object.assign({}, HOUSING_HEADERS, { 'Prefer':'return=minimal' }),
+          body: JSON.stringify({
+            entity_type: meta.entity_type, entity_id: String(meta.entity_id), action: 'file_uploaded',
+            detail: JSON.stringify({ path: path, name: meta.name, size: comp.size, type: 'image/jpeg', category: meta.category,
+                                     actor_name: (HOUSING_SESSION && HOUSING_SESSION.name) || '', compressed: true }),
+            actor: (HOUSING_SESSION && HOUSING_SESSION.email) || window.currentRole || 'staff',
+            created_at: new Date().toISOString()
+          })
+        });
+        savedBytes += (origSize - comp.size);
+        compressed++; done++; paint(total);
+      } catch (e) {
+        console.warn('[compressAllPhotos]', path, e);
+        failed++; done++; paint(total);
+      }
+    }
+
+    subEl.textContent = stopped ? 'Stopped' : 'Finished';
+    curEl.textContent = '';
+    paint(total);
+    stopBtn.style.display = 'none';
+    closeBtn.style.display = '';
+    if (typeof auditEntry === 'function') auditEntry('SETTINGS', 'photos_bulk_compressed', { compressed: compressed, skipped: skipped, failed: failed, saved_bytes: savedBytes, stopped: stopped });
+    if (typeof showToast === 'function') showToast('Compressed ' + compressed + ' photo' + (compressed === 1 ? '' : 's') + ', saved ' + _pcFmtMB(savedBytes) + '.');
+    if (typeof _currentDetailUnitId !== 'undefined' && _currentDetailUnitId && typeof udpRenderFilePreviews === 'function') udpRenderFilePreviews(_currentDetailUnitId);
+  } catch (e) {
+    console.warn('[compressAllPhotos] fatal', e);
+    subEl.textContent = 'Error';
+    stopBtn.style.display = 'none';
+    closeBtn.style.display = '';
+    if (typeof showToast === 'function') showToast('Photo compression failed: ' + ((e && e.message) || e), { type:'error' });
+  }
+}
+window.compressAllPhotos = compressAllPhotos;
+
+// Settings button runner — disables the button while the sweep runs.
+async function _runPhotoCompression(btn){
+  var orig = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = 'Working&hellip;'; }
+  try { await compressAllPhotos(); }
+  finally { if (btn) { btn.disabled = false; btn.innerHTML = orig; } }
+}
+window._runPhotoCompression = _runPhotoCompression;
+
 async function udpRenderRfqSection(unitId) {
   // RFQ module gate — hide the whole "RFQs & Contracts" section when off.
   var rfqSection = document.getElementById('udp_rfq_section');

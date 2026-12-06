@@ -803,6 +803,44 @@ window.showPrompt = function(opts) {
 };
 
 // ═══════════════════════════════════════════════════════════════════════
+// _compressBlobToJpeg — downscale + re-encode an image Blob to JPEG.
+// Returns Promise<Blob|null> (null when the image can't be decoded — e.g.
+// HEIC on a browser that can't render it). Used by the DocLibrary upload
+// path's sibling logic and by the bulk "compress existing photos" sweep.
+// The caller decides whether to keep the result (e.g. only if smaller).
+// ═══════════════════════════════════════════════════════════════════════
+window._compressBlobToJpeg = function(blob, maxEdge, quality){
+  maxEdge = maxEdge || 2048;
+  quality = (quality == null ? 0.8 : quality);
+  return new Promise(function(resolve){
+    try {
+      if (!blob || typeof document === 'undefined' || !document.createElement) return resolve(null);
+      var url = URL.createObjectURL(blob);
+      var img = new Image();
+      var done = false;
+      var fin = function(v){ if (done) return; done = true; try { URL.revokeObjectURL(url); } catch(_e){} resolve(v); };
+      img.onload = function(){
+        try {
+          var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          if (!w || !h) return fin(null);
+          var s = Math.min(1, maxEdge / Math.max(w, h));
+          var tw = Math.max(1, Math.round(w * s)), th = Math.max(1, Math.round(h * s));
+          var c = document.createElement('canvas');
+          c.width = tw; c.height = th;
+          var ctx = c.getContext('2d');
+          if (!ctx) return fin(null);
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, tw, th);
+          ctx.drawImage(img, 0, 0, tw, th);
+          c.toBlob(function(b){ fin(b || null); }, 'image/jpeg', quality);
+        } catch (_e) { fin(null); }
+      };
+      img.onerror = function(){ fin(null); };
+      img.src = url;
+    } catch (_e) { resolve(null); }
+  });
+};
+
+// ═══════════════════════════════════════════════════════════════════════
 // CLFN_PERMS — Authoritative role definitions and capability checks
 // Single source of truth for all four app pages.
 // Previously duplicated in housing.html, renos.html, finance.html,

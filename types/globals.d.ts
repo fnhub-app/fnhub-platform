@@ -169,6 +169,9 @@ interface Window {
   _ueReadOnly: any;
   _udpAddFileLibrary: (...args: any[]) => any;
   _udpRemoveFileLibrary: (...args: any[]) => any;
+  _compressBlobToJpeg: (...args: any[]) => any;
+  compressAllPhotos: (...args: any[]) => any;
+  _runPhotoCompression: (...args: any[]) => any;
   HOUSING_CLASSIFICATIONS: any[];
   backfillUnitClassifications: (...args: any[]) => any;
   MRQ_TREE: any;
