@@ -2646,46 +2646,46 @@ button.wls-chip:focus-visible { outline: 2px solid var(--yellow); outline-offset
      persist, so nothing is lost. */
   position: fixed; top: 88px; right: 16px; z-index: 1095;
   width: 340px; max-width: calc(100vw - 24px);
-  background: #111; color: #f4f4f0; border: 1px solid #333;
-  border-radius: 10px; box-shadow: 0 8px 32px rgba(0,0,0,.5);
-  font-family: 'DM Sans', sans-serif; overflow: hidden;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: 14px; box-shadow: var(--shadow);
+  font-family: var(--sans); overflow: hidden;
 }
 #clfn_msgbox_hdr {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 8px 12px; background: #000; border-bottom: 1px solid #333;
+  padding: 11px 14px; background: var(--surface); border-bottom: 1px solid var(--border);
 }
 #clfn_msgbox_title {
-  font-size: 11px; font-weight: 700; letter-spacing: .5px;
-  text-transform: uppercase; color: var(--yellow);
+  font-size: 11px; font-weight: 700; letter-spacing: .8px;
+  text-transform: uppercase; color: var(--accent-ink);
 }
 #clfn_msgbox_clear {
-  background: none; border: none; color: #999; font-size: 11px;
+  background: none; border: none; color: var(--muted); font-size: 11px;
   font-weight: 600; cursor: pointer; font-family: inherit;
 }
-#clfn_msgbox_clear:hover { color: #fff; }
+#clfn_msgbox_clear:hover { color: var(--accent-ink); }
 #clfn_msgbox_body { max-height: 60vh; overflow-y: auto; }
 .clfn-msg-item {
   display: flex; align-items: flex-start; gap: 8px;
-  padding: 10px 12px; border-bottom: 1px solid #222;
-  border-left: 3px solid var(--yellow);
+  padding: 11px 14px; border-bottom: 1px solid var(--border);
+  border-left: 3px solid var(--yellow); color: var(--text);
   font-size: 13px; font-weight: 500; line-height: 1.4;
 }
 .clfn-msg-item:last-child { border-bottom: none; }
-.clfn-msg-default { border-left-color: var(--yellow); color: #f4f4f0; }
-.clfn-msg-error   { border-left-color: var(--danger); color: #fca5a5; background: #1a0a0a; }
-.clfn-msg-info    { border-left-color: var(--info-blue); color: #bfdbfe; background: #0a1020; }
+.clfn-msg-default { border-left-color: var(--yellow); }
+.clfn-msg-error   { border-left-color: var(--danger);    background: var(--danger-bg); }
+.clfn-msg-info    { border-left-color: var(--info-blue); background: var(--info-blue-bg); }
 .clfn-msg-text    { flex: 1 1 auto; white-space: pre-wrap; word-break: break-word; }
 .clfn-msg-count {
   flex: 0 0 auto; align-self: center;
-  background: rgba(255,255,255,.15); color: #fff;
+  background: rgba(var(--accent-rgb), .16); color: var(--accent-ink);
   border-radius: 10px; font-size: 10px; font-weight: 700; padding: 1px 7px;
 }
 .clfn-msg-x {
-  flex: 0 0 auto; background: none; border: none; color: inherit;
-  opacity: .55; font-size: 18px; line-height: 1; cursor: pointer;
+  flex: 0 0 auto; background: none; border: none; color: var(--muted);
+  opacity: .7; font-size: 18px; line-height: 1; cursor: pointer;
   padding: 0 2px; font-family: inherit;
 }
-.clfn-msg-x:hover { opacity: 1; }
+.clfn-msg-x:hover { opacity: 1; color: var(--text); }
 @media (max-width: 640px) {
   #clfn_msgbox { top: 88px; right: 8px; left: 8px; width: auto; }
 }
