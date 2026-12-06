@@ -13161,15 +13161,15 @@ function scPopulateAssessment(app){
   set('sca_rent',    app.rentPaymentHistory || 'no_history');
   set('sca_cond',    app.unitCondition      || 'no_history');
   set('sca_conduct', app.tenancyConduct     || 'no_history');
+  // Arrears standing is now a staff-verified assessment control (prefilled from
+  // the applicant's self-reported value) rather than a read-only line.
+  set('sca_arrears', app.arrearsStatus || app.arrears_status || 'none');
   scOnPriorChange();
   // Context lines (read-only inputs to the score).
   var wl = 0;
   if (app.appDate) { var yrs = (Date.now() - new Date(app.appDate).getTime()) / (365.25*24*3600*1000); wl = Math.max(0, Math.floor(yrs)); }
   var wlEl = document.getElementById('sca_waitlist_ctx');
   if (wlEl) wlEl.textContent = wl + ' year' + (wl !== 1 ? 's' : '') + ' (+' + wl + ')';
-  var arrLabels = { none:'None (+5)', cleared:'Cleared (+3)', repayment:'On repayment plan (+1)', no_repayment:'Arrears, no plan (-10)' };
-  var arrEl = document.getElementById('sca_arrears_ctx');
-  if (arrEl) arrEl.textContent = arrLabels[app.arrearsStatus || app.arrears_status || 'none'] || 'None (+5)';
   // Last-scored stamp.
   var stamp = document.getElementById('sca_stamp');
   if (stamp) stamp.textContent = app.scoringStaffCompleted
@@ -13269,9 +13269,9 @@ function _scOverlayApp(){
     unitCondition:       v('sca_cond', 'no_history'),
     tenancyConduct:      v('sca_conduct', 'no_history'),
     edAdjustment:        n('sc_ed_adj_pts'),
-    // scoreApplicationLocally reads camelCase arrearsStatus; the loaded app
-    // carries it as arrears_status (snake) — normalise so arrears is scored.
-    arrearsStatus:       (app.arrearsStatus || app.arrears_status || 'none')
+    // Arrears standing is now the staff-verified assessment control; fall back
+    // to the stored value when the control isn't present (cross-page safety).
+    arrearsStatus:       v('sca_arrears', app.arrearsStatus || app.arrears_status || 'none')
   });
 }
 function scRecomputeScore(){
@@ -13316,7 +13316,7 @@ function scApplyScoringReadOnly(){
   // sca_elder is intentionally excluded — it's auto-derived from the applicant's
   // age and always locked (handled below), never hand-editable.
   ['sca_urgent_need','sca_health_risk','sca_persons_over','sca_dependents','sca_income','sca_access',
-   'sca_lone_parent','sca_disability','sca_prior','sca_rent','sca_cond','sca_conduct'].forEach(function(id){
+   'sca_lone_parent','sca_disability','sca_prior','sca_rent','sca_cond','sca_conduct','sca_arrears'].forEach(function(id){
     var e = document.getElementById(id); if (e) e.disabled = !canScore;
   });
   var elderEl = document.getElementById('sca_elder'); if (elderEl) elderEl.disabled = true;
@@ -13354,9 +13354,12 @@ function scSaveScoring(){
   ['urgentNeed','healthRisk','personsOverStandard','dependentsUnder18','incomeStability','accessibilityNeed',
    'loneParent','elderInHousehold','householdDisability','noPriorTenancy','rentPaymentHistory','unitCondition',
    'tenancyConduct','edAdjustment'].forEach(function(k){ app[k] = overlay[k]; });
-  // Normalise arrears to the camelCase key scoreApplicationLocally reads (the
-  // loaded app may only carry arrears_status); sbSaveApplication persists it back.
-  app.arrearsStatus = app.arrearsStatus || app.arrears_status || 'none';
+  // Arrears standing is now a staff-verified control: persist the scorer's value
+  // and flag it as staff-set so a later application re-submit doesn't overwrite
+  // it with the applicant's self-report (finalSubmit preserves it).
+  app.arrearsStatus = overlay.arrearsStatus || 'none';
+  app.arrears_status = app.arrearsStatus;
+  app.arrearsStaffSet = true;
   try {
     var r = scoreApplicationLocally(app);
     if (r) { app.score = r.score; app.tier = r.tier; app.scoreBreakdown = r.breakdown; app.score_v2 = r.score; app.tier_v2 = r.tier; }

@@ -818,6 +818,15 @@
             <option value="false">Yes &mdash; has previous or current tenancy</option>
           </select>
         </div>
+        <div class="f"><label>Arrears Standing <span class="scp-badge">staff-verified</span></label>
+          <select id="sca_arrears" onchange="scRecomputeScore()">
+            <option value="none">No arrears (+5)</option>
+            <option value="cleared">Arrears cleared (+3)</option>
+            <option value="repayment">On repayment plan (+1)</option>
+            <option value="no_repayment">Arrears, no plan (&minus;10)</option>
+          </select>
+          <span class="txt-sm-muted-mt">Set by staff from the file. The applicant&rsquo;s self-report prefills it.</span>
+        </div>
       </div>
       <div class="fg c3" id="sca_hist_fields" style="margin-top:12px;display:none;">
         <div class="f"><label>Rent Payment History <span class="scp-badge">max 10</span></label>
@@ -850,8 +859,7 @@
 
       <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:12px;color:var(--muted);">
         <div>&#8987; Waitlist: <strong id="sca_waitlist_ctx" style="color:var(--text);">&mdash;</strong></div>
-        <div>&#9888;&#65039; Arrears standing: <strong id="sca_arrears_ctx" style="color:var(--text);">&mdash;</strong></div>
-        <div style="flex:1 1 200px;">Waitlist tenure and arrears come from the application record and are included in the score automatically.</div>
+        <div style="flex:1 1 200px;">Waitlist tenure comes from the application record automatically. Arrears is set here by staff &mdash; the applicant&rsquo;s self-reported standing prefills the control above.</div>
       </div>
 
       <div style="display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap;">
