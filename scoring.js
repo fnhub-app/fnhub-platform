@@ -1373,9 +1373,14 @@ function scoreApplicationLocally(app) {
   var H = M.household || {};
   var deps = Math.max(0, parseInt(app.dependentsUnder18 || '0') || 0);
   var depPts = Math.min(Number(H.max_dependents) || 0, deps * (Number(H.per_dependent_u18) || 0));
+  // Elder is auto-derived from the primary applicant's age vs the elder_age
+  // policy rule (locked on the scorecard); falls back to the stored flag when no
+  // DOB is on file. See policy-rules.js applicantIsElder().
+  var _isElder = (typeof window !== 'undefined' && typeof window.applicantIsElder === 'function')
+    ? window.applicantIsElder(app) : !!app.elderInHousehold;
   var householdPts = Math.min(Number(H.max_total) || 0,
     depPts
-    + (app.elderInHousehold   ? (Number(H.elder)       || 0) : 0)
+    + (_isElder                ? (Number(H.elder)       || 0) : 0)
     + (app.loneParent         ? (Number(H.lone_parent) || 0) : 0)
     + (app.householdDisability? (Number(H.disability)  || 0) : 0));
   var accessPts = pts('accessibility', app.accessibilityNeed || 'none', 'none');

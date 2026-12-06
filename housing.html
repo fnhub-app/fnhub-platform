@@ -801,7 +801,10 @@
         <div class="f"><label>Household Composition</label>
           <div style="display:flex;flex-wrap:wrap;gap:14px;padding-top:8px;">
             <div class="ftog"><label class="tsw"><input type="checkbox" id="sca_lone_parent" onchange="scRecomputeScore()"/><span class="tsl"></span></label><label>Lone Parent</label></div>
-            <div class="ftog"><label class="tsw"><input type="checkbox" id="sca_elder" onchange="scRecomputeScore()"/><span class="tsl"></span></label><label>Elder</label></div>
+            <div class="ftog" style="flex-direction:column;align-items:flex-start;gap:3px;">
+              <div style="display:flex;align-items:center;gap:10px;"><label class="tsw"><input type="checkbox" id="sca_elder" disabled/><span class="tsl"></span></label><label>Elder <span style="font-size:10px;color:var(--muted);font-weight:400;">(auto)</span></label></div>
+              <span id="sca_elder_note" style="font-size:10px;color:var(--muted);"></span>
+            </div>
             <div class="ftog"><label class="tsw"><input type="checkbox" id="sca_disability" onchange="scRecomputeScore()"/><span class="tsl"></span></label><label>Disability</label></div>
           </div>
         </div>
