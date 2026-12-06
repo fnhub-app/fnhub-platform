@@ -858,7 +858,7 @@
     </div>
     <div class="card sc-ed-panel">
       <div class="sc-ed-panel-hdr" onclick="var b=document.getElementById('sc_ed_panel_body');b.style.display=b.style.display==='none'?'block':'none';">
-        <div class="ctitle m-0">&#11088; ED Adjustment Factor <span class="sc-ed-panel-sub">&mdash; Executive Director only</span></div>
+        <div class="ctitle m-0">&#11088; ED Adjustment Factor <span class="sc-ed-panel-sub">&mdash; ED adjusts &middot; HM can view</span></div>
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
       </div>
       <div id="sc_ed_panel_body">
@@ -875,7 +875,7 @@
           <div class="f"><label>Adjustment Points</label><input type="number" id="sc_ed_adj_pts" placeholder="e.g. +5 or -3" step="1" min="-20" max="20" oninput="scRecomputeScore()" onchange="scRecomputeScore()"/><span class="txt-sm-muted-mt">Positive = higher priority &middot; Negative = lower priority</span></div>
           <div class="f"><label>Reason for Adjustment</label><input type="text" id="sc_ed_adj_reason" placeholder="Brief reason (visible to HM and ED)"/></div>
         </div>
-        <div class="f mt-12"><label>ED Notes <span class="sc-ed-notes-meta">&mdash; internal only</span></label><textarea id="sc_ed_adj_notes" rows="3" placeholder="Executive Director notes..."></textarea></div>
+        <div class="f mt-12"><label>ED Notes <span class="sc-ed-notes-meta">&mdash; visible to HM &amp; ED</span></label><textarea id="sc_ed_adj_notes" rows="3" placeholder="Executive Director notes..."></textarea></div>
         <div class="sc-ed-panel-actions">
           <button onclick="saveEdAdjustment()" class="btn btn-primary">Save Adjustment</button>
           <div id="sc_ed_save_msg" class="sc-ed-saved-msg">&#10003; Saved</div>
