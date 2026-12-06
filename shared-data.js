@@ -12539,7 +12539,9 @@ function udpRenderFilePreviews(unitId){
     + '<div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">'
     +   '<label style="font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:8px;">Utility Bills</label>'
     +   '<div id="udp_util_files_mount"></div>'
-    + '</div>';
+    + '</div>'
+    + '<div id="udp_custom_libs"></div>'
+    + '<div id="udp_lib_actions" style="margin-top:18px;"></div>';
   var mainMount = document.getElementById('udp_files_main_mount');
   var utilMount = document.getElementById('udp_util_files_mount');
   _udpFilesLib = window.DocLibrary.create(mainMount, {
@@ -12579,7 +12581,112 @@ function udpRenderFilePreviews(unitId){
       maxSizeMB: 25
     });
   }
+
+  // Custom per-unit file libraries — staff can add named libraries (e.g. "Reno
+  // 2026 Photos", "Insurance Claim") to organize documents on THIS unit. The
+  // definitions ride u.fileLibraries on the unit's data jsonb (no migration);
+  // each library is scoped by a unique entity (unit_lib / <unitId>::<key>) so
+  // its files never mix with the main Documents set or another library's.
+  var _u = (typeof housingUnits !== 'undefined' && housingUnits || []).filter(function(x){ return x && x.id === unitId; })[0];
+  var libs = (_u && Array.isArray(_u.fileLibraries)) ? _u.fileLibraries : [];
+  var customWrap = document.getElementById('udp_custom_libs');
+  var canEditLibs = !window._ueReadOnly;
+  if (customWrap) {
+    customWrap.innerHTML = libs.map(function(lib){
+      var mid = 'udp_lib_mount_' + lib.key;
+      var rm = canEditLibs
+        ? '<button type="button" class="btn btn-ghost btn-sm" style="color:var(--danger);" onclick="_udpRemoveFileLibrary(\'' + String(unitId).replace(/'/g,"\\'") + '\',\'' + String(lib.key).replace(/'/g,"\\'") + '\')">✕ Remove</button>'
+        : '';
+      return '<div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border);">'
+           +   '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">'
+           +     '<label style="font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;">📁 ' + escapeHtml(lib.label || lib.key) + '</label>'
+           +     rm
+           +   '</div>'
+           +   '<div id="' + mid + '"></div>'
+           + '</div>';
+    }).join('');
+    libs.forEach(function(lib){
+      var lm = document.getElementById('udp_lib_mount_' + lib.key);
+      if (!lm) return;
+      window.DocLibrary.create(lm, {
+        entityType:    'unit_lib',
+        entityId:      unitId + '::' + lib.key,
+        pathPrefix:    'units/' + unitId + '/lib/' + lib.key,
+        supabaseUrl:   SUPABASE_URL,
+        supabaseAnon:  SUPABASE_ANON,
+        storageBucket: STORAGE_BUCKET,
+        getAuthToken:  function(){ return (window.HOUSING_HEADERS && window.HOUSING_HEADERS['Authorization'] || '').replace('Bearer ',''); },
+        auditTable:    'housing_audit_log',
+        getActor:      function(){ return (window.HOUSING_SESSION && window.HOUSING_SESSION.email) || window.currentRole || 'staff'; },
+        categories: [
+          { key:'document', label:'Document', icon:'📄' },
+          { key:'image',    label:'Image',    icon:'🖼️' },
+          { key:'other',    label:'Other',    icon:'📎' }
+        ],
+        maxSizeMB: 25
+      });
+    });
+  }
+
+  // "+ New Library" — hidden for read-only (field-employee) viewers.
+  var libActions = document.getElementById('udp_lib_actions');
+  if (libActions) {
+    libActions.innerHTML = canEditLibs
+      ? '<button type="button" class="btn btn-ghost btn-sm" onclick="_udpAddFileLibrary(\'' + String(unitId).replace(/'/g,"\\'") + '\')">＋ New Library</button>'
+      : '';
+  }
 }
+
+// Add a named file library to a unit (per-unit; rides u.fileLibraries jsonb).
+window._udpAddFileLibrary = async function(unitId){
+  if (window._ueReadOnly) return;
+  var u = (typeof housingUnits !== 'undefined' && housingUnits || []).filter(function(x){ return x && x.id === unitId; })[0];
+  if (!u) { if (typeof showToast === 'function') showToast('Unit not loaded.', { type:'error' }); return; }
+  var name = window.prompt('Name this library (e.g. "Reno 2026 Photos", "Insurance Claim"):', '');
+  if (name == null) return;
+  name = String(name).trim();
+  if (!name) return;
+  u.fileLibraries = Array.isArray(u.fileLibraries) ? u.fileLibraries : [];
+  var base = ('lib_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')).slice(0, 40) || 'lib';
+  var key = base, n = 2;
+  while (u.fileLibraries.some(function(l){ return l && l.key === key; })) { key = base + '_' + (n++); }
+  u.fileLibraries.push({ key: key, label: name });
+  try {
+    await sbSaveUnit(u);
+    if (typeof auditEntry === 'function') auditEntry('UNIT:' + unitId, 'file_library_added', { label: name, key: key });
+    if (typeof showToast === 'function') showToast('Library "' + name + '" added.');
+  } catch (e) {
+    // Roll back the in-memory add so the UI doesn't show a library that never saved.
+    u.fileLibraries = u.fileLibraries.filter(function(l){ return l && l.key !== key; });
+    if (typeof showToast === 'function') showToast('Could not add library.', { type:'error' });
+  }
+  udpRenderFilePreviews(unitId);
+};
+
+// Remove a custom library from a unit. Files already in Storage are left in
+// place (the library is just unlisted); re-adding a library with the same name
+// surfaces them again.
+window._udpRemoveFileLibrary = async function(unitId, key){
+  if (window._ueReadOnly) return;
+  var u = (typeof housingUnits !== 'undefined' && housingUnits || []).filter(function(x){ return x && x.id === unitId; })[0];
+  if (!u || !Array.isArray(u.fileLibraries)) return;
+  var lib = u.fileLibraries.filter(function(l){ return l && l.key === key; })[0];
+  var label = lib ? (lib.label || lib.key) : key;
+  var go = (typeof showConfirm === 'function')
+    ? await showConfirm({ title:'Remove library?', message:'Remove the "' + label + '" library? Files already uploaded stay in storage and reappear if you add a library with the same name.', confirmText:'Remove', cancelText:'Cancel', danger:true })
+    : window.confirm('Remove the "' + label + '" library?');
+  if (!go) return;
+  var prev = u.fileLibraries.slice();
+  u.fileLibraries = u.fileLibraries.filter(function(l){ return l && l.key !== key; });
+  try {
+    await sbSaveUnit(u);
+    if (typeof auditEntry === 'function') auditEntry('UNIT:' + unitId, 'file_library_removed', { label: label, key: key });
+  } catch (e) {
+    u.fileLibraries = prev;
+    if (typeof showToast === 'function') showToast('Could not remove library.', { type:'error' });
+  }
+  udpRenderFilePreviews(unitId);
+};
 
 async function udpRenderRfqSection(unitId) {
   // RFQ module gate — hide the whole "RFQs & Contracts" section when off.

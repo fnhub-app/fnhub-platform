@@ -1,5 +1,5 @@
 {
-  "ai-assistant.js": 37,
+  "ai-assistant.js": 26,
   "apply.js": 3,
   "approval-authority.js": 0,
   "arrears.js": 0,
@@ -33,10 +33,10 @@
   "finance-utils.js": 0,
   "finance-vouchers.js": 18,
   "help-training.js": 0,
-  "housing-app.js": 10,
+  "housing-app.js": 4,
   "housing-init.js": 14,
-  "housing-modals-sow.js": 26,
-  "housing-modals.js": 30,
+  "housing-modals-sow.js": 11,
+  "housing-modals.js": 29,
   "housing-settings.js": 29,
   "housing-tic.js": 26,
   "housing-views.js": 50,
@@ -59,10 +59,11 @@
   "scoring.js": 32,
   "shared-auth.js": 0,
   "shared-contract.js": 0,
-  "shared-data.js": 198,
+  "shared-data.js": 163,
   "shared-sow.js": 0,
   "shared-ui.js": 2,
-  "shared.js": 31,
+  "shared.js": 32,
   "support-widget.js": 3,
-  "tenants-init.js": 0
+  "tenants-init.js": 0,
+  "user-agreement.js": 0
 }

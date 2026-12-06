@@ -166,6 +166,9 @@ interface Window {
   _tableRegistry: Record<string, any>;
   clfnSearchSelect: (...args: any[]) => any;
   mountPhasePicker: (...args: any[]) => any;
+  _ueReadOnly: any;
+  _udpAddFileLibrary: (...args: any[]) => any;
+  _udpRemoveFileLibrary: (...args: any[]) => any;
   HOUSING_CLASSIFICATIONS: any[];
   backfillUnitClassifications: (...args: any[]) => any;
   MRQ_TREE: any;
