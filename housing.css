@@ -2063,6 +2063,19 @@ body.is-sow-only .modal-overlay { visibility: visible; }
 #sowModal .tic-strip { grid-template-columns: repeat(4, 1fr); }
 @media (max-width: 520px) { #sowModal .tic-strip { grid-template-columns: repeat(2, 1fr); } }
 
+/* Edit Unit modal field grids — the shared .grid-c3-tight has no mobile
+   breakpoint, so the Overview "Unit Details" fields stayed 3-across on a phone:
+   labels like "Department Number" / "Account Number" wrapped, the Phase picker
+   squeezed its "+ New" button, and the Account Number tooltip floated off to
+   one side. Collapse to 2 columns on phones and 1 column on narrow phones so
+   each field (and its label, picker button, and tooltip) has room. */
+@media (max-width: 640px) {
+  #unitEditModal .grid-c3-tight { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 430px) {
+  #unitEditModal .grid-c3-tight { grid-template-columns: 1fr; }
+}
+
 /* Scroll-collapse (tablet/mobile space-saver, mirrors the MyChart hero/tile
    -> icon-row pattern): each tile carries a hidden .tic-strip-icon glyph.
    Once _initScrollCollapse (shared-ui.js) adds .is-scrolled — the user has

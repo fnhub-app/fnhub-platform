@@ -1545,6 +1545,61 @@ window.DocLibrary = (function(){
     });
   }
 
+  // Shrink a large photo before upload (iPhone shots are several MB each).
+  // "Balanced": downscale to a 2048px long edge and re-encode JPEG ~80% — a
+  // ~4MB photo becomes ~300-500KB, still sharp on screen and in PDFs, and the
+  // thumbnail film strip loads far faster. Images ONLY; PDFs/docs pass through
+  // untouched. Resolves to { blob, name, type } when it helped, or null to
+  // upload the original (not an image, already small, animated GIF/SVG, or the
+  // browser can't decode it — e.g. HEIC on desktop Chrome, which keeps the
+  // original; iOS Safari decodes HEIC to the canvas and converts it to JPEG).
+  function _compressImage(file) {
+    return new Promise(function(resolve){
+      try {
+        if (!file) return resolve(null);
+        var name = file.name || 'photo';
+        var type = (file.type || '').toLowerCase();
+        var isImg = type.indexOf('image/') === 0 ||
+          /\.(jpe?g|png|webp|heic|heif|bmp)$/i.test(name);
+        // Leave vectors and animated GIFs alone (re-encoding would wreck them),
+        // and skip tiny images that won't benefit.
+        if (!isImg) return resolve(null);
+        if (/svg/i.test(type) || /\.svg$/i.test(name)) return resolve(null);
+        if (/gif/i.test(type) || /\.gif$/i.test(name)) return resolve(null);
+        if (file.size && file.size < 300 * 1024) return resolve(null);
+        if (typeof document === 'undefined' || !document.createElement) return resolve(null);
+        var MAX = 2048, Q = 0.8;
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        var done = false;
+        var finish = function(val){ if (done) return; done = true; try { URL.revokeObjectURL(url); } catch(_e){} resolve(val); };
+        img.onload = function(){
+          try {
+            var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+            if (!w || !h) return finish(null);
+            var scale = Math.min(1, MAX / Math.max(w, h));
+            var tw = Math.max(1, Math.round(w * scale)), th = Math.max(1, Math.round(h * scale));
+            var canvas = document.createElement('canvas');
+            canvas.width = tw; canvas.height = th;
+            var ctx = canvas.getContext('2d');
+            if (!ctx) return finish(null);
+            // Flatten any transparency onto white — JPEG has no alpha channel.
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, tw, th);
+            ctx.drawImage(img, 0, 0, tw, th);
+            canvas.toBlob(function(blob){
+              // Keep the compressed copy only when it actually saved space.
+              if (!blob || (file.size && blob.size >= file.size)) return finish(null);
+              var base = name.replace(/\.[^.]+$/, '') || 'photo';
+              finish({ blob: blob, name: base + '.jpg', type: 'image/jpeg' });
+            }, 'image/jpeg', Q);
+          } catch (_e) { finish(null); }
+        };
+        img.onerror = function(){ finish(null); };
+        img.src = url;
+      } catch (_e) { resolve(null); }
+    });
+  }
+
   function _signUrl(opts, path) {
     var url = opts.supabaseUrl + '/storage/v1/object/sign/' + opts.storageBucket + '/' + path;
     return fetch(url, {
@@ -2162,27 +2217,60 @@ window.DocLibrary = (function(){
           }
         };
       });
-      // Image thumbnails — lazy-load signed URLs
-      root.querySelectorAll('[data-dl-thumb]').forEach(function(img){
-        var path = img.getAttribute('data-dl-thumb');
-        // Memoize signed URLs per path (valid 1h; cache for 45min). Without
-        // this, every render — each chip click, category change, upload, and
-        // error banner — re-signed EVERY visible thumbnail: 30 photos meant 30
-        // Storage sign requests per filter click on the slow cell connections
-        // this app is designed around.
-        state._thumbUrlCache = state._thumbUrlCache || {};
-        var hit = state._thumbUrlCache[path];
-        if (hit && hit.exp > Date.now()) {
-          img.src = hit.url; img.style.display = 'block';
-          return;
-        }
-        _signUrl(opts, path).then(function(u){
-          if (u) {
-            state._thumbUrlCache[path] = { url: u, exp: Date.now() + 45*60*1000 };
-            img.src = u; img.style.display = 'block';
+      // Image thumbnails — lazy-load signed URLs ONLY when a thumbnail scrolls
+      // into view. Loading all of them up front fired one sign request + one
+      // image fetch PER photo at once; a unit with 50+ contractor photos meant
+      // 100+ simultaneous requests to Storage, which on a cell connection timed
+      // out and left the film strip / row thumbnails blank. An Intersection
+      // Observer keeps it to the handful actually on screen (the horizontal film
+      // strip only shows ~4 at a time), and an onerror swaps in a placeholder so
+      // an undecodable image (e.g. a leftover HEIC) is never an empty box.
+      state._thumbUrlCache = state._thumbUrlCache || {};
+      function _thumbPlaceholder(img){
+        try {
+          img.style.display = 'none';
+          var p = img.parentNode;
+          if (p && !p.querySelector('.dl-thumb-ph')) {
+            var s = document.createElement('span');
+            s.className = 'dl-thumb-ph';
+            s.textContent = '🖼️';
+            s.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:100%;height:100%;min-width:36px;min-height:36px;font-size:16px;opacity:.45;';
+            p.insertBefore(s, img);
           }
-        }).catch(function(){});
-      });
+        } catch (_e) {}
+      }
+      function _loadThumb(img){
+        if (!img || img.getAttribute('data-dl-thumb-done')) return;
+        img.setAttribute('data-dl-thumb-done', '1');
+        var path = img.getAttribute('data-dl-thumb');
+        if (!path) return;
+        var apply = function(u){
+          if (!u) { _thumbPlaceholder(img); return; }
+          img.onerror = function(){ _thumbPlaceholder(img); };
+          img.onload  = function(){ img.style.display = 'block'; };
+          img.src = u;
+        };
+        var hit = state._thumbUrlCache[path];
+        if (hit && hit.exp > Date.now()) { apply(hit.url); return; }
+        _signUrl(opts, path).then(function(u){
+          if (u) { state._thumbUrlCache[path] = { url: u, exp: Date.now() + 45*60*1000 }; apply(u); }
+          else _thumbPlaceholder(img);
+        }).catch(function(){ _thumbPlaceholder(img); });
+      }
+      var _thumbEls = Array.prototype.slice.call(root.querySelectorAll('[data-dl-thumb]'));
+      if (_thumbEls.length) {
+        if (typeof IntersectionObserver === 'function') {
+          var _thumbIO = new IntersectionObserver(function(entries){
+            entries.forEach(function(en){
+              if (en.isIntersecting) { _loadThumb(en.target); _thumbIO.unobserve(en.target); }
+            });
+          }, { rootMargin: '250px' });
+          _thumbEls.forEach(function(img){ _thumbIO.observe(img); });
+        } else {
+          // No IO (very old browser): fall back to loading them all.
+          _thumbEls.forEach(_loadThumb);
+        }
+      }
       // Inline category edit
       root.querySelectorAll('[data-dl-cat-edit]').forEach(function(sel){
         sel.onchange = function(){
@@ -2283,9 +2371,6 @@ window.DocLibrary = (function(){
     function _handleFiles(fileList) {
       if (!fileList || !fileList.length) return;
       var files = Array.prototype.slice.call(fileList);
-      // Size guard
-      var tooBig = files.filter(function(f){ return f.size > opts.maxSizeMB * 1024 * 1024; });
-      if (tooBig.length) { _setError('Some files exceed the '+opts.maxSizeMB+' MB limit.'); return; }
 
       state.uploading = true; state.error = null; render();
 
@@ -2296,23 +2381,36 @@ window.DocLibrary = (function(){
           return refresh();
         }
         var f = files[i];
+        // Downscale/re-encode a large photo before upload. The size guard now
+        // runs on the COMPRESSED result, so a 20MB iPhone photo that shrinks to
+        // ~400KB uploads fine instead of being rejected up front.
+        _compressImage(f).then(function(comp){
+        var body   = comp ? comp.blob : f;
+        var upName = comp ? comp.name : f.name;   // used for the stored path + display
+        var upType = comp ? comp.type : (f.type || '');
+        var upSize = comp ? comp.blob.size : f.size;
+        if (upSize > opts.maxSizeMB * 1024 * 1024) {
+          _setError(upName + ' exceeds the ' + opts.maxSizeMB + ' MB limit.');
+          if (typeof window.showToast === 'function') window.showToast('Too large: ' + upName, { type:'error' });
+          return next(i+1);
+        }
         var ts = Date.now();
-        var path = opts.pathPrefix.replace(/\/$/,'') + '/' + ts + '_' + _safeName(f.name);
-        _uploadBytes(opts, path, f).then(function(r){
+        var path = opts.pathPrefix.replace(/\/$/,'') + '/' + ts + '_' + _safeName(upName);
+        _uploadBytes(opts, path, body).then(function(r){
           if (!r.ok) {
-            return r.text().then(function(body){
-              console.error('[DocLib] Storage upload failed:', r.status, body, 'path:', path, 'type:', _mimeType(f));
-              throw new Error('storage '+r.status+': ' + body);
+            return r.text().then(function(bodyTxt){
+              console.error('[DocLib] Storage upload failed:', r.status, bodyTxt, 'path:', path, 'type:', upType);
+              throw new Error('storage '+r.status+': ' + bodyTxt);
             });
           }
           // Storage upload succeeded — now record the metadata. If THIS step
           // fails (RLS denial on housing_audit_log), the file is in Storage but
           // invisible in the UI; the catch below surfaces that explicitly.
-          return _saveMeta(opts, path, f.name, f.size, f.type, state.uploadCategory).then(function(metaResp){
+          return _saveMeta(opts, path, upName, upSize, upType, state.uploadCategory).then(function(metaResp){
             if (metaResp && !metaResp.ok) {
-              return metaResp.text().then(function(body){
-                console.error('[DocLib] Metadata save failed:', metaResp.status, body);
-                throw new Error('metadata '+metaResp.status+': ' + body);
+              return metaResp.text().then(function(bodyTxt){
+                console.error('[DocLib] Metadata save failed:', metaResp.status, bodyTxt);
+                throw new Error('metadata '+metaResp.status+': ' + bodyTxt);
               });
             }
           });
@@ -2324,9 +2422,9 @@ window.DocLibrary = (function(){
           // read confirms it.
           var optimistic = {
             path:     path,
-            name:     f.name,
-            size:     f.size,
-            type:     f.type || '',
+            name:     upName,
+            size:     upSize,
+            type:     upType || '',
             category: state.uploadCategory || 'other',
             addedAt:  new Date().toISOString().slice(0,10),
             addedBy:  (typeof opts.getActor === 'function' && opts.getActor()) || ''
@@ -2338,21 +2436,22 @@ window.DocLibrary = (function(){
           }
           render();
           if (typeof opts.onChange === 'function') {
-            opts.onChange('upload', { path:path, name:f.name, category:state.uploadCategory });
+            opts.onChange('upload', { path:path, name:upName, category:state.uploadCategory });
           }
           next(i+1);
         }).catch(function(err){
           var msg = (err && err.message) ? err.message : 'unknown error';
-          _setError('Upload failed: ' + f.name + ' (' + msg + ')');
+          _setError('Upload failed: ' + upName + ' (' + msg + ')');
           // Also fire a toast — the in-widget banner auto-dismisses and users
           // miss it. The toast keeps the failure visible long enough to read.
           if (typeof window.showToast === 'function') {
-            window.showToast('Upload failed: ' + f.name, { type:'error' });
+            window.showToast('Upload failed: ' + upName, { type:'error' });
           }
           // CONTINUE with the remaining files — the old code aborted the whole
           // batch here, so dropping 5 files with a transient failure on #2
-          // silently never attempted #3–#5 (and skipped the final refresh).
+          // silently never attempted #3-#5 (and skipped the final refresh).
           next(i+1);
+        });
         });
       }
       next(0);
