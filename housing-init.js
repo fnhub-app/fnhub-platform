@@ -1425,7 +1425,7 @@ function showAddHousingStaff() {
         + '<span><strong>Consent to receive text notifications (SMS)</strong> &mdash; only tick this if they have agreed to be texted. They can reply STOP to any message to opt out.</span></label>'
       ) : '')
     + '<div id="hs-pwnote" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 14px;font-size:12px;color:var(--muted);">'
-    + '&#128274; A login account is created automatically. Default password: <strong>' + (window.NATION_CONFIG && NATION_CONFIG.short || '') + ' + FirstName + 2026!</strong>'
+    + '&#128274; A login account is created automatically. Default password: <strong>' + (window.NATION_CONFIG && NATION_CONFIG.short || '') + ' + FirstName + ' + (new Date().getFullYear()) + '!</strong>'
     + '</div>'
     + '<div id="hs-result" style="display:none;border-radius:8px;padding:10px 14px;font-size:12px;"></div>'
     + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;">'
@@ -1453,7 +1453,7 @@ function showAddHousingStaff() {
     if(pw){
       pw.innerHTML = ext
         ? '&#128273; Passwordless account &mdash; no password to share. After adding, click <strong>Send Sign-in Link</strong> on their row to email them a magic link, then set their features + <strong>Access Expires</strong> via Edit.'
-        : '&#128274; A login account is created automatically. Default password: <strong>' + (window.NATION_CONFIG && NATION_CONFIG.short || '') + ' + FirstName + 2026!</strong>';
+        : '&#128274; A login account is created automatically. Default password: <strong>' + (window.NATION_CONFIG && NATION_CONFIG.short || '') + ' + FirstName + ' + (new Date().getFullYear()) + '!</strong>';
     }
     if(ext){ var h = document.getElementById('hs-email-hint'); if(h) h.style.display = 'none'; }
   }
@@ -1559,7 +1559,7 @@ async function submitAddHousingStaff() {
     // Internal staff get the recognizable default; an EXTERNAL consultant gets a
     // cryptographically random password they never use (they sign in only via an
     // admin-issued magic link). Random closes the raw-token-endpoint guess hole.
-    var defaultPassword = isExternal ? _randomStrongPassword() : (nationShort()+firstName+'2026!');
+    var defaultPassword = isExternal ? _randomStrongPassword() : (nationShort()+firstName+(new Date().getFullYear())+'!');
 
     // Step 1: Create Supabase Auth account. Guard with a timeout: when a project
     // has "Confirm email" ON but no working SMTP, GoTrue STALLS here trying to
