@@ -1125,6 +1125,56 @@ bug class.
 
 ---
 
+## Phase UI-IC — Information-card unification  ✅ (done 2026-12)
+
+Goal: give the app ONE shared **information-card** primitive (entity-summary
+block: status-coloured left rail + status badge + serif title + label/value grid
++ action row — the look approved on the Rentals tab) so summary cards stop
+drifting apart, built as a reusable helper rather than hand-rolled per surface.
+
+**Why guard-railed:** the 2026 redesign caused regressions because it restyled
+cards per-file in markup (cascade collisions, unscoped selectors leaking across
+panels, mobile breakage). This phase **factored the look once** and adopted it —
+no surface was hand-restyled.
+
+### Shipped
+- `window.infoCard(opts)` + `window.kvGrid(rows)` in **shared-ui.js** (loaded
+  everywhere); a status→token map drives the rail/badge colour.
+- Scoped CSS `.info-card` / `.info-card-rail` / `.info-card-head` /
+  `.info-card-title` / `.info-card-sub` / `.info-badge` / `.info-kv` /
+  `.info-kv-label` / `.info-card-actions` in **shared.css** — token-driven,
+  additive only (no edits to existing selectors). kv-grid stacks < 560px.
+- Migrated the Rentals card (`_rentActiveCard`) to the primitive — desktop
+  render verified **pixel-identical** to the approved design; phone stacks.
+
+### Audit outcome — no further migration needed
+A full audit of the candidate surfaces (TIC, Edit-Unit, Contractor CIC, Capital
+Projects, Inspections, Finance) found **no backlog of off-pattern info cards**:
+- Those surfaces are built on the **`.tic-section` / `.tic-rows` / `.tic-field`**
+  system (borderless section-rows + editable field grids) — a different,
+  already-consistent pattern that is **forms/section-rows, not summary cards**;
+  converting them would change semantics (editable → read-only) and churn ~a
+  dozen files for no real inconsistency.
+- The kv-grid pattern (`140px 1fr`) existed **nowhere except the new Rentals
+  card**. The application-submission review modal is already on-brand (accent
+  rail, serif, tokens, `.btn` family) with a context-appropriate facts grid.
+- So the planned per-surface rollout was **dropped as unnecessary** — the win
+  (the shared primitive) is captured, and the app already shares one visual
+  language (`.tic-section`, `.std-table`, `.btn`, `_cardTile`, tokens).
+
+### Standard going forward
+New or newly-surfaced **summary/entity cards** use `window.infoCard` /
+`window.kvGrid` (don't hand-roll an inline-styled card). Leave the existing
+`.tic-section` form surfaces, `.std-table` lists, and the `_cardTile` list/cards
+view as they are. If a specific existing card is ever judged off-pattern,
+migrate just that one (harness + before/after), not the surface wholesale.
+
+### Non-goals (unchanged)
+Modal shells/tabs, `.std-table`, `_cardTile`, forms, print/PDF, section headers,
+the CIC's deliberately-kept tab chrome.
+
+---
+
 ## Rollback points
 - Pre-refactor snapshots (Phase C)
 

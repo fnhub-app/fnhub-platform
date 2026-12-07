@@ -1117,6 +1117,30 @@ tr.empty-row td { text-align: center; padding: 40px; color: var(--muted); }
   .std-table-card .std-table tr.empty-row td { white-space: normal; }
 }
 .std-row-avatar-cell  { width: 40px; padding-right: 0; }
+
+/* ── Information card (shared primitive — window.infoCard / kvGrid) ──────────
+   The standard entity-summary card: a status-coloured left rail, a status
+   badge + serif title header, a label/value grid, and an optional action row.
+   One source of truth for the look so surfaces call infoCard() rather than
+   hand-rolling inline-styled cards (which drifted apart over time). Token-driven
+   so every nation's theme flows through. .info-card-rail MUST stay after
+   .info-card so its border-left wins the override. */
+.info-card            { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; background: var(--surface); box-shadow: var(--shadow); }
+.info-card + .info-card { margin-top: 12px; }
+.info-card-rail       { border-left: 3px solid var(--info-rail, var(--border)); }
+.info-card-head       { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.info-card-title      { font-family: var(--serif); font-size: 18px; }
+.info-card-sub        { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.info-badge           { font-size: 11px; font-weight: 800; }
+.info-kv              { display: grid; grid-template-columns: 140px 1fr; gap: 6px 14px; font-size: 13px; }
+.info-kv-label        { color: var(--muted); }
+.info-card-actions    { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+/* On phones the 140px label column is too wide — stack label over value. */
+@media (max-width: 560px) {
+  .info-kv            { grid-template-columns: 1fr; gap: 2px 0; }
+  .info-kv-label      { margin-top: 8px; font-weight: 600; }
+  .info-kv-label:first-child { margin-top: 0; }
+}
 .std-row-avatar       { width: 32px; height: 32px; border-radius: 50%; background: var(--dark2); color: var(--yellow); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; }
 .std-cell-primary     { font-weight: 600; }
 .std-cell-right       { text-align: right; }
