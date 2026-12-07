@@ -157,6 +157,10 @@ var APPROVAL_AUTHORITY = (function() {
     mergeTenants:             ['housing_manager', 'ed'],
     // Who can archive (soft-hide, recoverable) and restore tenant files
     archiveTenantFiles:       ['ed', 'housing_manager'],
+    // Who can create / end rental agreements (link a tenant to a unit, generate
+    // the contract, and move a tenant out). Everyone else with housing access
+    // views the unit's Rentals tab read-only.
+    manageRentals:            ['housing_manager', 'ed'],
 
     // ── Staff management ──────────────────────────────────────────────────
     // Who can edit / deactivate an existing staff record
@@ -479,6 +483,7 @@ var APPROVAL_AUTHORITY = (function() {
       manageBcr:                'Manage BCR / ineligibility list',
       mergeTenants:             'Merge duplicate records (tenants & applications)',
       archiveTenantFiles:       'Archive / restore tenant files',
+      manageRentals:            'Create / end rental agreements',
       manageStaffRecord:        'Edit / deactivate a staff record',
       manageAllStaffRoles:      'Assign any role to staff',
       viewApplicationScore:     'View application score',
@@ -506,7 +511,7 @@ var APPROVAL_AUTHORITY = (function() {
       'Scoring':              ['scoreApplication','editScoreModel','applyScoreAdjustment','editMatchPriority'],
       'Inventory':            ['archiveUnit', 'setUnitLocation', 'managePhases'],
       'Inspections':          ['approveInspection'],
-      'Tenants':              ['manageBcr','mergeTenants','archiveTenantFiles'],
+      'Tenants':              ['manageBcr','mergeTenants','archiveTenantFiles','manageRentals'],
       'System':               ['accessSettings','editApprovalAuthority','manageStaff','manageStaffRecord','manageAllStaffRoles'],
       'Finance':              ['viewFinanceCard','recordPayment','createInvoice','createArrangement','manageLoan','reverseTransaction'],
       'Leadership Dashboard': ['accessLeadershipDashboard'],
