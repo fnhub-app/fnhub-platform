@@ -7,12 +7,21 @@
 //
 // Providers: EMAIL_PROVIDER = "graph" (default) | "resend" | "sendgrid".
 
+export type EmailAttachment = {
+  name: string;
+  contentType: string;
+  contentBytes: string;   // base64 (no data: prefix)
+  contentId?: string;     // for inline images referenced by cid:<contentId>
+  inline?: boolean;
+};
+
 export type EmailMessage = {
   to: string;
   to_name?: string;
   subject: string;
   html: string;      // complete inner HTML body (already branded/wrapped)
   replyTo?: string;
+  attachments?: EmailAttachment[];
 };
 
 const EMAIL_PROVIDER      = (Deno.env.get("EMAIL_PROVIDER") || "graph").toLowerCase();
@@ -46,12 +55,31 @@ const DEFAULT_BRAND    = "Housing";
 // branded whether it came from the staff app or a public portal -- without
 // needing per-nation email secrets. Values are validated (hex colour, https
 // logo) before use; anything missing falls back to the secret then the default.
-let _ovBrand = "", _ovColor = "", _ovLogo = "", _ovContact = "";
-export function setBrandOverrides(o: { brand?: unknown; brandColor?: unknown; logoUrl?: unknown; contactLine?: unknown }): void {
+let _ovBrand = "", _ovColor = "", _ovLogo = "", _ovContact = "", _ovLogoData = "";
+export function setBrandOverrides(o: { brand?: unknown; brandColor?: unknown; logoUrl?: unknown; contactLine?: unknown; logoData?: unknown }): void {
   const b = String((o && o.brand) ?? "").trim();          if (b) _ovBrand = b.slice(0, 80);
   const c = String((o && o.brandColor) ?? "").trim();     if (/^#[0-9a-fA-F]{6}$/.test(c)) _ovColor = c;
   const l = String((o && o.logoUrl) ?? "").trim();        if (/^https:\/\//i.test(l)) _ovLogo = l;
   const t = String((o && o.contactLine) ?? "").trim();    if (t) _ovContact = t.slice(0, 200);
+  // The nation's OWN logo is a data: URL (mail clients strip those from HTML),
+  // so it is sent as an INLINE attachment the shell references by cid: instead.
+  const d = String((o && (o as { logoData?: unknown }).logoData) ?? "").trim();
+  if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(d) && d.length <= 700 * 1024) _ovLogoData = d;
+}
+
+// The inline logo (cid:nationlogo) attachment built from the nation's data-URL
+// logo, or null when there is none / it is unusable (SVG, oversized, malformed).
+// Gmail does not render SVG <img>, so SVG is skipped (the https logo shows instead).
+const LOGO_CID = "nationlogo";
+export function brandedLogoAttachment(): EmailAttachment | null {
+  const m = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/i.exec(_ovLogoData);
+  if (!m) return null;
+  const ct = m[1].toLowerCase();
+  if (ct === "image/svg+xml" || ct === "image/svg") return null;
+  const b64 = m[2].replace(/\s+/g, "");
+  if (b64.length < 64 || b64.length > 500 * 1024) return null;
+  const ext = ct === "image/png" ? "png" : ct === "image/jpeg" ? "jpg" : ct === "image/gif" ? "gif" : "png";
+  return { name: "logo." + ext, contentType: ct, contentBytes: b64, contentId: LOGO_CID, inline: true };
 }
 
 export function emailBrand(): string  { return _ovBrand || EMAIL_BRAND || DEFAULT_BRAND; }
@@ -157,7 +185,8 @@ function contactLineHtml(text: string): string {
 export function renderBrandedEmail(subject: string, innerHtml: string): string {
   const name = escapeHtml(emailBrand());
   const rule = emailBrandColor();
-  const logo = emailLogoUrl();
+  // Prefer the nation's own logo as an inline cid image; fall back to the https logo.
+  const logo = brandedLogoAttachment() ? ("cid:" + LOGO_CID) : emailLogoUrl();
   const logoImg = logo
     ? '<img src="' + escapeHtml(logo) + '" alt="" width="42" height="42" style="display:block;border:0;outline:none;text-decoration:none;border-radius:10px;margin:0 0 10px;"/>'
     : '';
@@ -222,6 +251,13 @@ async function sendViaGraph(m: EmailMessage): Promise<void> {
     toRecipients: [{ emailAddress: { address: m.to, name: m.to_name || undefined } }],
     replyTo: [{ emailAddress: { address: m.replyTo || emailReplyTo() } }],
   };
+  if (m.attachments && m.attachments.length) {
+    graphMessage.attachments = m.attachments.map((a) => ({
+      "@odata.type": "#microsoft.graph.fileAttachment",
+      name: a.name, contentType: a.contentType, contentBytes: a.contentBytes,
+      contentId: a.contentId || undefined, isInline: !!a.inline,
+    }));
+  }
   const r = await fetch(sendUrl, {
     method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: JSON.stringify({ message: graphMessage, saveToSentItems: true }),
@@ -234,7 +270,12 @@ async function sendViaResend(m: EmailMessage): Promise<void> {
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: "Bearer " + RESEND_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to: [m.to], subject: m.subject, html: m.html, reply_to: m.replyTo || emailReplyTo() }),
+    body: JSON.stringify({
+      from, to: [m.to], subject: m.subject, html: m.html, reply_to: m.replyTo || emailReplyTo(),
+      attachments: (m.attachments && m.attachments.length)
+        ? m.attachments.map((a) => ({ filename: a.name, content: a.contentBytes, content_type: a.contentType, content_id: a.contentId || undefined }))
+        : undefined,
+    }),
   });
   if (!r.ok) throw new Error("Resend " + r.status + ": " + (await r.text()));
 }
@@ -249,6 +290,9 @@ async function sendViaSendgrid(m: EmailMessage): Promise<void> {
       reply_to: { email: m.replyTo || emailReplyTo() },
       subject: m.subject,
       content: [{ type: "text/html", value: m.html }],
+      attachments: (m.attachments && m.attachments.length)
+        ? m.attachments.map((a) => ({ content: a.contentBytes, type: a.contentType, filename: a.name, disposition: a.inline ? "inline" : "attachment", content_id: a.contentId || undefined }))
+        : undefined,
     }),
   });
   if (r.status !== 202 && !r.ok) throw new Error("SendGrid " + r.status + ": " + (await r.text()));
@@ -266,13 +310,13 @@ export async function sendEmail(m: EmailMessage): Promise<void> {
 // Never throws: returns how many sent so callers stay best-effort.
 export async function sendEmailSerially(
   recipients: Array<{ to: string; to_name?: string }>,
-  build: (r: { to: string; to_name?: string }) => { subject: string; html: string; replyTo?: string },
+  build: (r: { to: string; to_name?: string }) => { subject: string; html: string; replyTo?: string; attachments?: EmailAttachment[] },
 ): Promise<number> {
   let sent = 0;
   for (const r of recipients) {
     try {
       const parts = build(r);
-      await sendEmail({ to: r.to, to_name: r.to_name, subject: parts.subject, html: parts.html, replyTo: parts.replyTo });
+      await sendEmail({ to: r.to, to_name: r.to_name, subject: parts.subject, html: parts.html, replyTo: parts.replyTo, attachments: parts.attachments });
       sent++;
     } catch (e) {
       console.warn("[email] send failed to " + r.to + ": " + (e as Error).message);
