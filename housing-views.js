@@ -135,6 +135,20 @@ function _cardInitials(s) {
 //   o.avatar     — avatar text (else derived from title); o.avatarAlt → amber
 //   o.sub        — secondary line under the title
 //   o.stat       — {n, pill?} right-side serif number (else o.pill sits top-right)
+// Elevated list-page chrome helpers (shared by Inventory / Tenants / Waitlist).
+// _listKpiStrip renders a raised summary-tile strip; _listSectionH renders the
+// accent-underlined section header above the list. CSS: .list-kpi* / .list-section-h.
+function _listKpiStrip(tiles) {
+  return '<div class="list-kpi-strip">' + (tiles || []).map(function(t) {
+    return '<div class="list-kpi"><div class="list-kpi-n">' + (t.n == null ? '—' : t.n) + '</div>'
+      + '<div class="list-kpi-l">' + escapeHtml(t.label) + '</div></div>';
+  }).join('') + '</div>';
+}
+function _listSectionH(label, n) {
+  return '<div class="list-section-h">' + escapeHtml(label)
+    + (n != null ? ' <span class="list-section-h-c">· ' + n + '</span>' : '') + '</div>';
+}
+
 function _cardTile(o) {
   var metas = (o.metas||[]).filter(function(m){ return m && m.v != null && String(m.v) !== ''; }).map(function(m){
     return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-top:6px;">'
@@ -370,6 +384,32 @@ function renderInventoryView(){
   var el = document.getElementById('inv_count'); if(el) el.textContent = units.filter(function(u){return !u.archived;}).length;
   var ve = document.getElementById('inv_vacant_count'); if(ve) ve.textContent = String(vacantCount);
 
+  // Elevated chrome: inject a KPI strip (under the hero) + a section header
+  // (above the list) once, then fill them each render. Additive — leaves the
+  // table + its sort/filter machinery untouched.
+  (function(){
+    var hero = document.querySelector('#inventoryView .page-hero');
+    if(hero && hero.parentNode && !document.getElementById('inv_kpi_strip')){
+      var k = document.createElement('div'); k.id = 'inv_kpi_strip';
+      hero.parentNode.insertBefore(k, hero.nextSibling);
+    }
+    var toggle = document.getElementById('inv_view_toggle');
+    if(toggle && toggle.parentNode && !document.getElementById('inv_section_h')){
+      var s = document.createElement('div'); s.id = 'inv_section_h';
+      toggle.parentNode.insertBefore(s, toggle.nextSibling);
+    }
+  })();
+  var _kTotal = units.filter(function(u){ return !u.archived; }).length;
+  var _kOcc   = units.filter(function(u){ return u.status==='occupied' && !u.archived; }).length;
+  var _kRep   = units.filter(function(u){ return (u.under_renovation || u.status==='under_repair') && !u.archived; }).length;
+  var _ksEl = document.getElementById('inv_kpi_strip');
+  if(_ksEl && typeof _listKpiStrip === 'function') _ksEl.innerHTML = _listKpiStrip([
+    {n:_kTotal, label:'Total units'}, {n:_kOcc, label:'Occupied'},
+    {n:vacantCount, label:'Vacant'}, {n:_kRep, label:'Under repair'}
+  ]);
+  var _shEl = document.getElementById('inv_section_h');
+  if(_shEl && typeof _listSectionH === 'function') _shEl.innerHTML = _listSectionH('All units', filtered.length);
+
   var _invMode = _viewMode('inventory');
   var toggleEl = document.getElementById('inv_view_toggle');
   if (toggleEl) toggleEl.innerHTML = _viewToggleHtml('inventory', '_invSetView');
@@ -435,6 +475,7 @@ function renderInventoryView(){
   var _invRows = (typeof tableApplyFilterSort === 'function')
     ? tableApplyFilterSort(filtered, _invAccessors, _invState)
     : filtered;
+  if(_shEl && typeof _listSectionH === 'function') _shEl.innerHTML = _listSectionH('All units', _invRows.length);
 
   // ─────────────────────────────────────────────────────────────────────
   function _invRowHtml(u){
@@ -445,20 +486,25 @@ function renderInventoryView(){
     var type = _fmtUnitType(u.type) || '—';
     var funder = _fmtFunder(u.funder)||'—';
     var uid = u.id.replace(/'/g,"\\'");
+    var avTxt = (u.assignedName && typeof _cardInitials==='function') ? _cardInitials(u.assignedName) : (u.num || '');
     return '<tr style="border-bottom:1px solid var(--border);transition:background .12s;" onmouseover="this.style.background=\'var(--yellow-light)\'" onmouseout="this.style.background=\'\'">'
-      +'<td style="padding:9px 14px;font-size:13px;font-weight:600;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" onclick="openUnitEditModal(\''+uid+'\')">'+'<span style="text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:2px;">'+addr+'</span>'
+      +'<td style="padding:9px 14px;cursor:pointer;" onclick="openUnitEditModal(\''+uid+'\')">'
+      +'<div style="display:flex;align-items:center;gap:10px;min-width:0;">'
+      +'<div class="list-row-av">'+escapeHtml(avTxt)+'</div>'
+      +'<div style="min-width:0;overflow:hidden;">'
+      +'<div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span style="text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:2px;">'+addr+'</span>'
       +(u.unitCode?' <span style="font-family:ui-monospace,monospace;font-size:10px;font-weight:700;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:1px 5px;">'+escapeHtml(u.unitCode)+'</span>':'')
       +(u.isElders?' <span style="font-size:9px;background:var(--warn-amber-bg);color:var(--warn-amber);border:1px solid var(--warn-amber-border);padding:1px 5px;border-radius:6px;">ELDERS UNIT</span>':'')
       +' '+_assignmentTypeBadge(u)
       +(_lotBadge(u)?(' '+_lotBadge(u)):'')
-      +'</td>'
+      +'</div></div></div></td>'
       +'<td style="padding:9px 10px;text-align:center;font-size:13px;font-weight:700;color:var(--text);">'+u.bedrooms+'</td>'
       +'<td style="padding:9px 10px;text-align:center;font-size:12px;color:var(--muted);">'+bath+'</td>'
       +'<td style="padding:9px 10px;font-size:12px;color:var(--muted);text-transform:capitalize;">'+type+'</td>'
       +'<td class="col-hide-tablet" style="padding:9px 10px;font-size:12px;color:var(--muted);text-transform:capitalize;">'+fnd+'</td>'
       +'<td style="padding:9px 10px;text-align:center;font-size:14px;">'+(u.accessible?'<span title="Accessible">♿</span>':'<span style="color:var(--border);">—</span>')+'</td>'
       +'<td class="col-hide-tablet" style="padding:9px 10px;font-size:12px;color:var(--muted);">'+funder+'</td>'
-      +'<td style="padding:9px 14px;"><span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:10px;background:'+ss.bg+';color:'+ss.c+';">'+ss.label+'</span>'
+      +'<td style="padding:9px 14px;"><span class="pill" style="background:'+ss.bg+';color:'+ss.c+';"><span class="pill-dot" style="background:'+ss.c+';"></span>'+ss.label+'</span>'
       +(u.under_renovation?' <span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:8px;background:var(--warn-amber-bg);color:var(--warn-amber-text);margin-left:4px;">🔨 Reno</span>':'')
       +(u.assignedName?' <span class="js-lbl-sm">→ '+u.assignedName+'</span>':'')+'</td>'
       +(function(){
