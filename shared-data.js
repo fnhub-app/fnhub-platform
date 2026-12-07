@@ -1378,6 +1378,375 @@ async function sbPatchUnit(unitId, partial, cacheSync) {
 }
 window.sbPatchUnit = sbPatchUnit;
 
+// ── Rental agreements (housing_rentals) ─────────────────────────────────────
+// One row per tenancy term linking a tenant to a unit, with the agreed terms
+// and generated contract. A unit holds at most one ACTIVE rental (DB partial
+// unique index); turnover = end the active rental, then create a new one, so
+// both rows coexist as history. The active rental is the source of truth for
+// occupancy; creating/ending one mirrors onto housing_units (assigned_to /
+// assigned_name / status) and writes a tenant_movement_log row. Rendered as the
+// "Rentals" tab on the Edit Unit modal (udpRenderRentals). Mutating actions are
+// gated by the manageRentals approval authority; everyone else views read-only.
+var _RENT_TERM_LABEL = { month_to_month: 'Month-to-month', fixed: 'Fixed term' };
+var _RENT_DOC_OPTIONS = [
+  { k: 'residential_lease',  label: 'Residential Occupancy Agreement (Month-to-Month)' },
+  { k: 'temporary_lease',    label: 'Temporary Occupancy Agreement (Fixed Term)' },
+  { k: 'monthly_temp_lease', label: 'Month-to-Month Occupancy Agreement (All-Inclusive)' },
+  { k: 'commercial_lease',   label: 'Commercial Occupancy & Lease Agreement' },
+  { k: 'replacement_contract', label: 'Rental / Homeownership Agreement (Replacement)' }
+];
+function _rentDocLabel(k){ for(var i=0;i<_RENT_DOC_OPTIONS.length;i++){ if(_RENT_DOC_OPTIONS[i].k===k) return _RENT_DOC_OPTIONS[i].label; } return k || 'Agreement'; }
+function _rentTermLabel(t){ return _RENT_TERM_LABEL[t] || (t || 'Month-to-month'); }
+function _rentFmtDate(iso){ return _keyFmtDate(iso); }
+function _rentCanManage(){
+  var role = window.currentRole || '';
+  try {
+    if (window.APPROVAL_AUTHORITY && typeof APPROVAL_AUTHORITY.can === 'function')
+      return !!APPROVAL_AUTHORITY.can('manageRentals', role);
+  } catch(e){}
+  return !!(typeof ROLE !== 'undefined' && ROLE.isManagement && ROLE.isManagement(role));
+}
+function _rentStatusBadge(status){
+  var c = status === 'active' ? 'var(--success)' : status === 'ended' ? 'var(--muted)' : 'var(--info-blue)';
+  var lbl = status === 'active' ? 'Active' : status === 'ended' ? 'Ended' : status === 'draft' ? 'Draft' : (status || '');
+  return '<span style="font-size:11px;font-weight:800;color:' + c + ';">' + lbl + '</span>';
+}
+
+function sbLoadRentals(unitId){
+  if(!unitId) return Promise.resolve([]);
+  // status.asc puts 'active' before 'draft'/'ended'; created_at.desc newest-first within.
+  var q = SUPABASE_URL + '/rest/v1/housing_rentals?select=*&unit_id=eq.' + encodeURIComponent(unitId) + '&order=status.asc,created_at.desc';
+  return fetch(q, { headers: _keyHeaders() }).then(function(r){ return r.ok ? r.json() : []; }).catch(function(){ return []; });
+}
+window.sbLoadRentals = sbLoadRentals;
+function sbCreateRental(body){
+  return fetch(SUPABASE_URL + '/rest/v1/housing_rentals', { method:'POST', headers:_keyHeaders({ 'Prefer':'return=representation' }), body: JSON.stringify(body) })
+    .then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error(t || ('create failed (' + r.status + ')')); }); return r.json(); });
+}
+window.sbCreateRental = sbCreateRental;
+function sbUpdateRental(id, patch){
+  return fetch(SUPABASE_URL + '/rest/v1/housing_rentals?id=eq.' + encodeURIComponent(id), { method:'PATCH', headers:_keyHeaders({ 'Prefer':'return=representation' }), body: JSON.stringify(patch) })
+    .then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error(t || ('update failed (' + r.status + ')')); }); return r.json(); });
+}
+window.sbUpdateRental = sbUpdateRental;
+
+// Render the Rentals tab for a unit. Mount: #ue_rentals_mount.
+function udpRenderRentals(unitId){
+  var mount = document.getElementById('ue_rentals_mount');
+  if(!mount) return;
+  var canManage = _rentCanManage() && window.currentRole !== 'field_employee';
+  window._rentalsCtx = { unitId: unitId };
+  mount.innerHTML = '<div class="tic-pending-inline">Loading rental agreements…</div>';
+  sbLoadRentals(unitId).then(function(rentals){
+    rentals = rentals || [];
+    window._unitRentalsCache = window._unitRentalsCache || {};
+    window._unitRentalsCache[unitId] = rentals;
+    var active = rentals.filter(function(r){ return r.status === 'active'; });
+    var ended  = rentals.filter(function(r){ return r.status !== 'active'; });
+    var hasActive = active.length > 0;
+
+    var h = '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px;">'
+      + '<div style="font-weight:800;font-size:15px;">' + (hasActive ? 'Current rental' : 'No active rental') + '</div>';
+    if(canManage){
+      if(hasActive){
+        h += '<div style="margin-left:auto;font-size:12px;color:var(--muted);">End the current rental to start a new one.</div>';
+      } else {
+        h += '<div style="margin-left:auto;"><button type="button" data-rent-new class="btn btn-primary btn-sm">+ New Rental</button></div>';
+      }
+    }
+    h += '</div>';
+
+    if(hasActive){
+      h += active.map(function(r){ return _rentActiveCard(r, canManage); }).join('');
+    } else {
+      h += '<div class="tic-empty">This unit has no active rental agreement'
+        + (canManage ? '. Click “+ New Rental” to link a tenant and generate the contract.' : '.') + '</div>';
+    }
+
+    if(ended.length){
+      h += '<div class="tic-section" style="margin-top:20px;"><div class="tic-section-h">Rental History</div>';
+      h += '<div class="std-table-card"><table class="std-table"><thead><tr><th>Tenant</th><th>Term</th><th>Period</th><th>Rent</th><th>Status</th><th></th></tr></thead><tbody>';
+      ended.forEach(function(r){
+        var period = _rentFmtDate(r.start_date) + ' → ' + (r.end_date ? _rentFmtDate(r.end_date) : '—');
+        h += '<tr>'
+          + '<td><b>' + escapeHtml(r.tenant_name || '—') + '</b></td>'
+          + '<td>' + escapeHtml(_rentTermLabel(r.term_type)) + '</td>'
+          + '<td style="font-size:12px;color:var(--muted);">' + period + '</td>'
+          + '<td>' + (r.rent_amount != null ? _woMoney(r.rent_amount) : '—') + '</td>'
+          + '<td>' + _rentStatusBadge(r.status) + (r.end_reason ? ' <span style="color:var(--muted);font-size:11px;">(' + escapeHtml(r.end_reason) + ')</span>' : '') + '</td>'
+          + '<td style="text-align:right;white-space:nowrap;">' + (r.contract_path ? '<button type="button" class="btn btn-ghost btn-sm" data-rent-contract-view data-rent-id="' + escapeHtml(r.id) + '">📄 Contract</button>' : '') + '</td>'
+          + '</tr>';
+      });
+      h += '</tbody></table></div></div>';
+    }
+    mount.innerHTML = h;
+    _rentalsWire(mount, unitId, canManage);
+  }).catch(function(){ mount.innerHTML = '<div class="tic-empty">Could not load rental agreements.</div>'; });
+}
+window.udpRenderRentals = udpRenderRentals;
+
+function _rentActiveCard(r, canManage){
+  var period = _rentFmtDate(r.start_date) + ' → ' + (r.end_date ? _rentFmtDate(r.end_date) : (r.term_type === 'fixed' ? '—' : 'ongoing'));
+  var rows = ''
+    + _rentKv('Tenant', escapeHtml(r.tenant_name || '—'))
+    + _rentKv('Agreement', escapeHtml(_rentDocLabel(r.doc_key)))
+    + _rentKv('Term', escapeHtml(_rentTermLabel(r.term_type)))
+    + _rentKv('Period', period)
+    + _rentKv('Monthly rent', r.rent_amount != null ? _woMoney(r.rent_amount) : '—')
+    + _rentKv('Contract', r.contract_path
+        ? '<button type="button" class="btn btn-ghost btn-sm" data-rent-contract-view data-rent-id="' + escapeHtml(r.id) + '">📄 View</button>'
+        : '<span style="color:var(--muted);">Not generated yet</span>');
+  var actions = '';
+  if(canManage){
+    actions = '<div class="flex-gap8 flex-wrap" style="margin-top:14px;">'
+      + '<button type="button" class="btn btn-ghost btn-sm" data-rent-contract data-rent-id="' + escapeHtml(r.id) + '">📝 Generate / View Contract</button>'
+      + '<button type="button" class="btn btn-danger-ghost btn-sm" data-rent-end data-rent-id="' + escapeHtml(r.id) + '">🚪 End Rental / Move-out</button>'
+      + '</div>';
+  }
+  return '<div style="border:1px solid var(--border);border-left:3px solid var(--success);border-radius:10px;padding:14px 16px;background:var(--surface);box-shadow:var(--shadow);">'
+    + '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">' + _rentStatusBadge('active')
+    + '<span style="font-family:var(--serif);font-size:18px;">' + escapeHtml(r.tenant_name || 'Tenant') + '</span></div>'
+    + '<div style="display:grid;grid-template-columns:140px 1fr;gap:6px 14px;font-size:13px;">' + rows + '</div>'
+    + actions + '</div>';
+}
+function _rentKv(k, v){ return '<div style="color:var(--muted);">' + k + '</div><div>' + v + '</div>'; }
+
+function _rentalsWire(mount, unitId, canManage){
+  var nb = mount.querySelector('[data-rent-new]');
+  if(nb) nb.addEventListener('click', function(){ _rentalNewModal(unitId); });
+  mount.querySelectorAll('[data-rent-contract],[data-rent-contract-view]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var id = btn.getAttribute('data-rent-id');
+      var r = ((window._unitRentalsCache||{})[unitId]||[]).find(function(x){ return String(x.id)===String(id); });
+      if(r) _rentalGenContract(r);
+    });
+  });
+  if(canManage){
+    mount.querySelectorAll('[data-rent-end]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var id = btn.getAttribute('data-rent-id');
+        var r = ((window._unitRentalsCache||{})[unitId]||[]).find(function(x){ return String(x.id)===String(id); });
+        if(r) _rentalEnd(r);
+      });
+    });
+  }
+}
+function _rentalsRefresh(){ var c = window._rentalsCtx; if(c && c.unitId) udpRenderRentals(c.unitId); }
+window._rentalsRefresh = _rentalsRefresh;
+
+function _rentUnit(unitId){
+  try {
+    if(typeof housingUnits !== 'undefined' && Array.isArray(housingUnits)){
+      for(var i=0;i<housingUnits.length;i++){ if(String(housingUnits[i].id)===String(unitId)) return housingUnits[i]; }
+    }
+  } catch(e){}
+  return (window._ueCurrentUnit && String(window._ueCurrentUnit.id)===String(unitId)) ? window._ueCurrentUnit : { id: unitId };
+}
+
+// New Rental form — tenant source: an optional approved-application link
+// (prefills the name + rent), or a typed/existing tenant name. Terms + agreement
+// type + start date. Reuses the shared _keyModal shell.
+function _rentalNewModal(unitId){
+  var unit = _rentUnit(unitId);
+  var today = new Date().toISOString().slice(0,10);
+  // Approved applications available to link (scored + file updates, not archived,
+  // not already placed). Falls back to an empty list if the helper isn't loaded.
+  var apps = [];
+  try {
+    apps = (window.applications || []).filter(function(a){
+      if(!a || a.archived) return false;
+      if(a.assignedUnit) return false;
+      return (typeof appIsAssignable === 'function') ? appIsAssignable(a) : true;
+    });
+  } catch(e){ apps = []; }
+  var appOpts = '<option value="">— none (type the tenant name below) —</option>'
+    + apps.map(function(a){
+        var nm = _rentAppName(a);
+        return '<option value="' + escapeHtml(a.id) + '" data-name="' + escapeHtml(nm) + '">' + escapeHtml(nm || ('App ' + a.id)) + '</option>';
+      }).join('');
+  var docOpts = _RENT_DOC_OPTIONS.map(function(d){ return '<option value="' + d.k + '">' + escapeHtml(d.label) + '</option>'; }).join('');
+  var prefName = unit.assignedName || '';
+  var prefRent = (unit.monthlyRent != null ? unit.monthlyRent : (unit.monthly_rent != null ? unit.monthly_rent : ''));
+  var body = ''
+    + '<div><label style="' + _KEY_LBL_CSS + '">Link an approved application (optional)</label><select id="rent_app" style="' + _KEY_FIELD_CSS + '">' + appOpts + '</select></div>'
+    + '<div><label style="' + _KEY_LBL_CSS + '">Tenant name <span style="color:var(--danger);">*</span></label><input id="rent_name" type="text" value="' + escapeHtml(prefName) + '" placeholder="Full name" style="' + _KEY_FIELD_CSS + '"/></div>'
+    + '<div style="display:flex;gap:12px;"><div style="flex:1;"><label style="' + _KEY_LBL_CSS + '">Term type</label><select id="rent_term" style="' + _KEY_FIELD_CSS + '"><option value="month_to_month">Month-to-month</option><option value="fixed">Fixed term</option></select></div>'
+    + '<div style="flex:1;"><label style="' + _KEY_LBL_CSS + '">Monthly rent</label><input id="rent_amount" type="number" min="0" step="0.01" value="' + escapeHtml(String(prefRent)) + '" placeholder="0.00" style="' + _KEY_FIELD_CSS + '"/></div></div>'
+    + '<div style="display:flex;gap:12px;"><div style="flex:1;"><label style="' + _KEY_LBL_CSS + '">Start date <span style="color:var(--danger);">*</span></label><input id="rent_start" type="date" value="' + today + '" style="' + _KEY_FIELD_CSS + '"/></div>'
+    + '<div style="flex:1;" id="rent_end_wrap"><label style="' + _KEY_LBL_CSS + '">End date (fixed term)</label><input id="rent_end" type="date" style="' + _KEY_FIELD_CSS + '"/></div></div>'
+    + '<div><label style="' + _KEY_LBL_CSS + '">Agreement type</label><select id="rent_doc" style="' + _KEY_FIELD_CSS + '">' + docOpts + '</select></div>'
+    + '<div style="font-size:12px;color:var(--muted);">Creating the rental links this tenant to the unit (marks it occupied) and records the move-in. You can generate the signed agreement after saving.</div>';
+  _keyModal('New Rental Agreement', body, function(ov, close){
+    var appSel = _woEl('rent_app');
+    var appId = appSel ? appSel.value : '';
+    var name = String((_woEl('rent_name')||{}).value||'').trim();
+    if(!name){ _keyToast('Enter the tenant name.', 'error'); return; }
+    var start = String((_woEl('rent_start')||{}).value||'').trim();
+    if(!start){ _keyToast('Enter the start date.', 'error'); return; }
+    var term = (_woEl('rent_term')||{}).value || 'month_to_month';
+    var endV = String((_woEl('rent_end')||{}).value||'').trim();
+    var amtRaw = String((_woEl('rent_amount')||{}).value||'').trim();
+    var amt = amtRaw === '' ? null : Math.round(Number(amtRaw) * 100) / 100;
+    var docKey = (_woEl('rent_doc')||{}).value || 'residential_lease';
+    var btn = ov.querySelector('[data-k-save]'); if(btn){ btn.disabled = true; btn.textContent = 'Saving…'; }
+    _rentalCreate(unitId, {
+      tenant_name: name, application_id: appId || null, term_type: term,
+      rent_amount: amt, start_date: start, end_date: (term === 'fixed' && endV) ? endV : null,
+      doc_key: docKey
+    }).then(function(created){
+      close(); _rentalsRefresh();
+      _keyToast('Rental created. ' + name + ' linked to this unit.', 'info');
+      // Offer to generate the contract right away.
+      if(created && typeof showConfirm === 'function'){
+        showConfirm({ title:'Generate agreement?', message:'Open the ' + _rentDocLabel(docKey) + ' to review and sign now?', confirmText:'Generate', cancelText:'Later' }).then(function(ok){ if(ok) _rentalGenContract(created); });
+      }
+    }).catch(function(e){
+      if(btn){ btn.disabled = false; btn.textContent = 'Create'; }
+      var msg = /one_active_per_unit|duplicate key/i.test(String(e.message)) ? 'This unit already has an active rental. End it first.' : ('Could not create rental: ' + e.message);
+      _keyToast(msg, 'error');
+    });
+  }, 'Create');
+  // Wire the application picker to prefill the tenant name.
+  setTimeout(function(){
+    var sel = _woEl('rent_app');
+    if(sel) sel.addEventListener('change', function(){
+      var opt = sel.options[sel.selectedIndex];
+      var nm = opt ? opt.getAttribute('data-name') : '';
+      if(nm){ var ni = _woEl('rent_name'); if(ni) ni.value = nm; }
+    });
+  }, 30);
+}
+
+function _rentAppName(a){
+  if(!a) return '';
+  var nm = [a.fn, a.ln].filter(Boolean).join(' ').trim();
+  return nm || a.name || a.fullName || a.applicantName || ('App ' + (a.id||''));
+}
+
+// Create a rental: insert the row, then mirror it onto the unit (occupied +
+// assigned_to/name/date) and tenants lease dates, and write a move-in row to
+// tenant_movement_log. Resolves the created rental (or rejects).
+function _rentalCreate(unitId, form){
+  var unit = _rentUnit(unitId);
+  var actor = (window.HOUSING_SESSION && window.HOUSING_SESSION.email) || window.currentRole || 'staff';
+  var tenantId = null;
+  // Best-effort tenant id (find-first, never mints a duplicate here).
+  var tidP = (typeof sbResolveTenantId === 'function')
+    ? sbResolveTenantId(form.tenant_name).then(function(id){ tenantId = id || null; }).catch(function(){})
+    : Promise.resolve();
+  return tidP.then(function(){
+    var body = {
+      id: _appNoteUuid(),
+      unit_id: String(unitId),
+      tenant_id: tenantId,
+      tenant_name: form.tenant_name,
+      application_id: form.application_id || null,
+      doc_key: form.doc_key || 'residential_lease',
+      rent_amount: form.rent_amount,
+      term_type: form.term_type || 'month_to_month',
+      start_date: form.start_date || null,
+      end_date: form.end_date || null,
+      status: 'active',
+      created_by: actor
+    };
+    return sbCreateRental(body);
+  }).then(function(createdArr){
+    var created = Array.isArray(createdArr) ? createdArr[0] : createdArr;
+    // Mirror onto the unit: occupied + assignment. assigned_to carries the
+    // application id when linked (matches the app<->unit convention), else the
+    // tenant id, else null.
+    var assignTo = form.application_id || tenantId || null;
+    var cacheSync = { status:'occupied', assignedTo:assignTo, assignedName:form.tenant_name, assignedDate:form.start_date || null };
+    try {
+      sbPatchUnit(unitId, { status:'occupied', assigned_to:assignTo, assigned_name:form.tenant_name, assigned_date:form.start_date || null }, cacheSync);
+    } catch(e){}
+    // Mirror lease dates onto the tenants row (best-effort, by name).
+    try {
+      var leasePatch = { lease_start_date: form.start_date || null };
+      if(form.term_type === 'fixed' && form.end_date) leasePatch.lease_end_date = form.end_date;
+      fetch(SUPABASE_URL + '/rest/v1/tenants?full_name=eq.' + encodeURIComponent(form.tenant_name) + '&merged_into=is.null',
+        { method:'PATCH', headers:Object.assign({}, HOUSING_HEADERS, { 'Prefer':'return=minimal' }), body: JSON.stringify(leasePatch) }).catch(function(){});
+    } catch(e){}
+    // Write back onto the linked application (status assigned), reusing the
+    // shared rule when present.
+    try {
+      if(form.application_id && typeof writeTenancyToApplication === 'function'){
+        var u2 = _rentUnit(unitId); writeTenancyToApplication(u2);
+      }
+    } catch(e){}
+    // Move-in row.
+    try {
+      var addr = (unit && unit.num && unit.street) ? (unit.num + ' ' + unit.street) : '';
+      fetch(SUPABASE_URL + '/rest/v1/tenant_movement_log', {
+        method:'POST', headers:Object.assign({}, HOUSING_HEADERS, { 'Prefer':'return=minimal' }),
+        body: JSON.stringify({ unit_id:String(unitId), unit_address:addr||null, tenant_name:form.tenant_name,
+          application_id:form.application_id||null, move_in_date:form.start_date||null, move_out_date:null, recorded_by:actor })
+      }).catch(function(){});
+    } catch(e){}
+    try { if(typeof auditEntry === 'function') auditEntry('UNIT:'+unitId, 'rental_created', form.tenant_name + ' linked to unit ' + unitId + ' (rental ' + (created && created.id) + ')', actor); } catch(e){}
+    try { if(typeof renderWorklist === 'function') renderWorklist(); } catch(e){}
+    return created;
+  });
+}
+
+// End a rental (move-out): prompt for the end date + reason, mark the rental
+// ended, write a move-out row, and free the unit. Keeps the row as history.
+function _rentalEnd(rental){
+  if(!rental || typeof showConfirm !== 'function') return;
+  var unitId = rental.unit_id;
+  var unit = _rentUnit(unitId);
+  var today = new Date().toISOString().slice(0,10);
+  var body = ''
+    + '<div><label style="' + _KEY_LBL_CSS + '">Move-out date <span style="color:var(--danger);">*</span></label><input id="rent_end_date" type="date" value="' + today + '" style="' + _KEY_FIELD_CSS + '"/></div>'
+    + '<div><label style="' + _KEY_LBL_CSS + '">Reason (optional)</label><select id="rent_end_reason" style="' + _KEY_FIELD_CSS + '"><option value="">—</option><option value="moved_out">Moved out</option><option value="transfer">Transfer to another unit</option><option value="eviction">Eviction</option><option value="end_of_term">End of term</option><option value="other">Other</option></select></div>'
+    + '<div style="font-size:12px;color:var(--muted);">Ending the rental records the move-out and frees the unit. The rental stays in this unit’s history.</div>';
+  _keyModal('End Rental / Move-out', body, function(ov, close){
+    var endDate = String((_woEl('rent_end_date')||{}).value||'').trim();
+    if(!endDate){ _keyToast('Enter the move-out date.', 'error'); return; }
+    var reason = (_woEl('rent_end_reason')||{}).value || '';
+    var actor = (window.HOUSING_SESSION && window.HOUSING_SESSION.email) || window.currentRole || 'staff';
+    var btn = ov.querySelector('[data-k-save]'); if(btn){ btn.disabled = true; btn.textContent = 'Ending…'; }
+    sbUpdateRental(rental.id, { status:'ended', end_date:endDate, ended_at:new Date().toISOString(), ended_by:actor, end_reason:reason || null }).then(function(){
+      // Movement-log move-out row.
+      try {
+        var addr = (unit && unit.num && unit.street) ? (unit.num + ' ' + unit.street) : '';
+        var durationDays = null;
+        if(rental.start_date && endDate){ var d1=new Date(rental.start_date), d2=new Date(endDate); if(!isNaN(d1.getTime())&&!isNaN(d2.getTime())) durationDays = Math.round((d2.getTime()-d1.getTime())/86400000); }
+        fetch(SUPABASE_URL + '/rest/v1/tenant_movement_log', {
+          method:'POST', headers:Object.assign({}, HOUSING_HEADERS, { 'Prefer':'return=minimal' }),
+          body: JSON.stringify({ unit_id:String(unitId), unit_address:addr||null, tenant_name:rental.tenant_name,
+            application_id:rental.application_id||null, move_in_date:rental.start_date||null, move_out_date:endDate, duration_days:durationDays, recorded_by:actor })
+        }).catch(function(){});
+      } catch(e){}
+      // Free the unit (vacant + clear assignment).
+      try { sbPatchUnit(unitId, { status:'vacant', assigned_to:null, assigned_name:null, assigned_date:null }, { status:'vacant', assignedTo:null, assignedName:null, assignedDate:null }); } catch(e){}
+      try { if(typeof auditEntry === 'function') auditEntry('UNIT:'+unitId, 'rental_ended', rental.tenant_name + ' moved out of unit ' + unitId + ' (' + endDate + (reason?(', '+reason):'') + ')', actor); } catch(e){}
+      try { if(typeof notifyFinanceRentStop === 'function') notifyFinanceRentStop({ tenantName:rental.tenant_name, unitAddress:(unit&&unit.num&&unit.street)?(unit.num+' '+unit.street):String(unitId), moveOutDate:endDate }); } catch(e){}
+      try { if(typeof renderWorklist === 'function') renderWorklist(); } catch(e){}
+      close(); _rentalsRefresh();
+      _keyToast('Rental ended. Unit is now vacant.', 'info');
+    }).catch(function(e){ if(btn){ btn.disabled=false; btn.textContent='End Rental'; } _keyToast('Could not end rental: ' + e.message, 'error'); });
+  }, 'End Rental');
+}
+
+// Generate / view the rental's agreement. Reuses the TIC lease generator
+// (_ticOpenLeaseModal) via the _ticAutoLease hand-off, which auto-opens the
+// agreement once the tenant/unit resolve. Available on pages that load
+// housing-tic.js (housing.html, tenants.html); elsewhere a toast points the
+// user to the Tenants page.
+function _rentalGenContract(rental){
+  if(!rental) return;
+  if(typeof window.openTenantCard === 'function'){
+    window._ticAutoLease = rental.doc_key || 'residential_lease';
+    // Close the unit modal first so the TIC isn't stacked behind it.
+    try { if(typeof closeUnitEditModal === 'function') closeUnitEditModal(); } catch(e){}
+    window.openTenantCard(rental.unit_id);
+  } else if(typeof showToast === 'function'){
+    showToast('Open this unit from the Tenants page to generate the rental agreement.', { type:'info' });
+  }
+}
+window._rentalGenContract = _rentalGenContract;
+
 // ── sbSaveAllUnits ────────────────────────────────────────────────────────────
 async function sbSaveAllUnits(units) {
   if (!units || !units.length) return true;

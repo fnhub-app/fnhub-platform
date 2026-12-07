@@ -76,6 +76,19 @@ interface Window {
   nextUnitCode: (...args: any[]) => any;          // shared-data.js (unit-code generator)
   backfillUnitCodes: (...args: any[]) => any;     // shared-data.js (assign codes to code-less units)
 
+  // --- Rental agreements (shared-data.js) ---
+  _rentalsCtx: any;                               // current Rentals panel render context
+  _unitRentalsCache: Record<string, any[]>;       // per-unit loaded rentals
+  _ueCurrentUnit: any;                            // housing-modals.js (unit object the Edit modal is showing)
+  _ticAutoLease: any;                             // housing-tic.js hand-off: doc key to auto-open
+  openTenantCard: (...args: any[]) => any;        // housing-tic.js (open the TIC)
+  udpRenderRentals: (...args: any[]) => any;      // shared-data.js (render a unit's rentals)
+  _rentalsRefresh: (...args: any[]) => any;       // shared-data.js (re-render the rentals panel)
+  _rentalGenContract: (...args: any[]) => any;    // shared-data.js (generate/view rental agreement)
+  sbLoadRentals: (...args: any[]) => any;         // shared-data.js
+  sbCreateRental: (...args: any[]) => any;        // shared-data.js
+  sbUpdateRental: (...args: any[]) => any;        // shared-data.js
+
   // --- Misc shared-layer helpers referenced across the checked set ---
   _stashLoginReturn: (...args: any[]) => any;   // shared-auth.js (deep-link return)
   _emailLogoPng: (src: string) => Promise<string | null>; // shared-data.js (rasterize email logo to PNG)
@@ -429,6 +442,8 @@ declare var openBcrManager: any;
 declare var openCommercialApp: any;
 declare var openContractorSearch: any;
 declare var openEditModal: any;
+declare var closeUnitEditModal: any;
+declare var notifyFinanceRentStop: any;
 declare var openRenoProgress: any;
 declare var openSowModal: any;
 declare var openTenantMergeManager: any;

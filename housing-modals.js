@@ -480,6 +480,32 @@ function openUnitEditModal(unitId){
     var _ueKeysMount = document.getElementById('ue_keys_mount');
     if(_ueKeysMount) _keysRenderPanel(_ueKeysMount, u, { readOnly: (window.currentRole === 'field_employee') });
   }
+  // Rentals tab — rental agreements (tenancy terms + generated contract) for
+  // this unit. Injected once per modal (same technique as Keys above) so all
+  // three #unitEditModal copies get it without duplicating markup. Always on
+  // (core tenancy feature); gating of the mutating actions happens inside
+  // udpRenderRentals via the manageRentals authority.
+  (function(){
+    var _m = document.getElementById('unitEditModal'); if(!_m) return;
+    var _tabs = _m.querySelector('.tic-tabs');
+    if(_tabs && !_tabs.querySelector('[data-ue-tab="rentals"]')){
+      var _btn = document.createElement('button');
+      _btn.type = 'button'; _btn.className = 'tic-tab'; _btn.setAttribute('data-ue-tab','rentals');
+      _btn.setAttribute('data-ue-keep',''); _btn.setAttribute('role','tab'); _btn.textContent = 'Rentals';
+      _btn.onclick = function(){ _ueSwitchTab('rentals'); };
+      // Place right after the Tenant tab so lease records sit beside the tenant.
+      var _tenTab = _tabs.querySelector('[data-ue-tab="tenant"]');
+      if(_tenTab && _tenTab.nextSibling) _tabs.insertBefore(_btn, _tenTab.nextSibling); else _tabs.appendChild(_btn);
+    }
+    var _ovPanel = document.getElementById('ue_panel_overview');
+    var _wrap = _ovPanel && _ovPanel.parentNode;
+    if(_wrap && !document.getElementById('ue_panel_rentals')){
+      var _p = document.createElement('div'); _p.id = 'ue_panel_rentals'; _p.className = 'tic-panel';
+      _p.innerHTML = '<div class="tic-section"><div class="tic-section-h">Rental Agreements</div><div id="ue_rentals_mount"></div></div>';
+      _wrap.appendChild(_p);
+    }
+  })();
+  if(typeof udpRenderRentals === 'function') udpRenderRentals(unitId);
   _ueSwitchTab('overview');
   var _uem=document.getElementById('unitEditModal'); if(_uem){_uem.style.removeProperty('display');_uem.style.setProperty('display','flex','important');}
   try { if(_uem && typeof cardFooter === 'function') cardFooter(_uem.querySelector('.tic-footer')); } catch(_e){}
