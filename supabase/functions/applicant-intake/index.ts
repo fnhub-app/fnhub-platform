@@ -15,6 +15,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
   emailConfigured, isValidEmail, escapeHtml, renderBrandedEmail, emailBrand,
   sendEmail, sendEmailSerially, isSafeRedirect, emailButton, setBrandOverrides,
+  brandedLogoAttachment,
 } from '../_shared/email.ts'
 import { uploadMrPhotos, mrSubject, resolveStaffRecipients } from '../_shared/mr.ts'
 
@@ -60,6 +61,17 @@ async function notifySubmission(admin: any, row: any, applicantEmail: string, ap
   const brand = emailBrand()
   const kind  = TYPE_LABEL[row.submission_type] || 'application'
 
+  // Nation logo for the email header (Settings -> Themes, housing_settings key
+  // 'theme'). It is a data: URL, so the shared shell sends it as an inline cid
+  // image. Best-effort: on any read failure the header keeps the https fallback.
+  try {
+    const theme = await readNationSetting(admin, 'theme')
+    const themeLogo = (theme && typeof theme === 'object') ? String((theme as { logo?: unknown }).logo || '') : ''
+    if (themeLogo) setBrandOverrides({ logoData: themeLogo })
+  } catch (_e) { /* keep the https logo fallback */ }
+  const logoAtt = brandedLogoAttachment()
+  const atts = logoAtt ? [logoAtt] : undefined
+
   // 1) Housing team.
   const recipients = await resolveHousingRecipients(admin)
   if (recipients.length) {
@@ -73,7 +85,7 @@ async function notifySubmission(admin: any, row: any, applicantEmail: string, ap
       + '<p style="font-size:13px;color:#666;margin:0;">Reference: ' + escapeHtml(row.id) + '</p>'
       + link
     const html = renderBrandedEmail(subject, inner)
-    await sendEmailSerially(recipients, () => ({ subject, html }))
+    await sendEmailSerially(recipients, () => ({ subject, html, attachments: atts }))
   }
 
   // 2) Applicant confirmation.
@@ -85,7 +97,7 @@ async function notifySubmission(admin: any, row: any, applicantEmail: string, ap
       + '<p style="font-size:12px;color:#888;margin:14px 0 0;">Reference: ' + escapeHtml(row.id) + '</p>'
       + '<p style="font-size:13px;color:#666;margin:10px 0 0;">You can sign in to the applicant portal any time to check the status.</p>'
     const html = renderBrandedEmail(subject, inner)
-    try { await sendEmail({ to: applicantEmail, to_name: applicantName || undefined, subject, html }) }
+    try { await sendEmail({ to: applicantEmail, to_name: applicantName || undefined, subject, html, attachments: atts }) }
     catch (e) { console.warn('[applicant-intake] confirm email failed: ' + (e as Error).message) }
   }
 }
