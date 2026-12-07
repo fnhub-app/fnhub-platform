@@ -7241,7 +7241,7 @@ async function reactivateStaff(id, btn){
     // was deleted out-of-band; if it still exists, Supabase reports "already
     // registered" and we keep it. Fixes the "reactivated but can't log in"
     // orphaned-record case.
-    var pw = (typeof nationShort==='function' ? nationShort() : 'HOME') + ((name||'').split(' ')[0]||'') + '2026!';
+    var pw = (typeof nationShort==='function' ? nationShort() : 'HOME') + ((name||'').split(' ')[0]||'') + (new Date().getFullYear()) + '!';
     var newLogin = false;
     if(email){
       try {
