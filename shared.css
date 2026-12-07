@@ -1141,6 +1141,22 @@ tr.empty-row td { text-align: center; padding: 40px; color: var(--muted); }
   .info-kv-label      { margin-top: 8px; font-weight: 600; }
   .info-kv-label:first-child { margin-top: 0; }
 }
+
+/* ── Elevated list-page chrome (Inventory / Tenants / Housing Waitlist) ──────
+   A raised KPI summary strip + a section header above the list, giving the
+   list pages the layered depth of the modal panels. Additive + token-driven;
+   does not touch the existing tables' sort/filter machinery. */
+.list-kpi-strip       { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 0 0 20px; }
+.list-kpi             { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 15px 18px; }
+.list-kpi-n           { font-family: var(--serif); font-size: 28px; line-height: 1; }
+.list-kpi-l           { font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+.list-section-h       { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); padding-bottom: 8px; border-bottom: 2px solid var(--yellow); margin: 2px 0 14px; }
+.list-section-h-c     { color: var(--muted); font-weight: 600; }
+/* Identity avatar inside an existing dense-table row (Address cell). */
+.list-row-av          { width: 30px; height: 30px; border-radius: 8px; background: var(--yellow-light); color: var(--accent-ink); display: grid; place-items: center; font-weight: 700; font-size: 12px; flex-shrink: 0; }
+@media (max-width: 860px) { .list-kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 480px) { .list-kpi-strip { gap: 10px; } .list-kpi { padding: 12px 14px; } .list-kpi-n { font-size: 23px; } }
+
 .std-row-avatar       { width: 32px; height: 32px; border-radius: 50%; background: var(--dark2); color: var(--yellow); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; }
 .std-cell-primary     { font-weight: 600; }
 .std-cell-right       { text-align: right; }
