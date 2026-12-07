@@ -183,6 +183,64 @@ function _msgboxAdd(text, type) {
 window.showToast = showToast;
 
 
+// ── Information card (shared primitive) ─────────────────────────────────────
+// The standard entity-summary card used across the app (see the Rentals tab):
+// a status-coloured left rail + status badge, a serif title, a label/value grid
+// (kvGrid), and an optional action row. CSS lives in shared.css (.info-card*),
+// so this builds only structure + the status->token mapping — no inline layout,
+// one source of truth. Call it instead of hand-rolling an inline-styled card.
+//
+// opts:
+//   status      'active'|'ended'|'draft'|'pending'|'inactive'|'' -> rail+badge
+//   statusLabel override the badge text (''/null hides the badge)
+//   title       serif heading (escaped)
+//   subtitle    optional muted line under the header (escaped)
+//   rows        [{label, value}] -> kvGrid; label escaped, value is TRUSTED html
+//   bodyHtml    trusted html used instead of rows
+//   actions     trusted html for the action row (buttons), or '' for none
+//   railColor / badgeColor  optional token overrides (e.g. 'var(--success)')
+//   rail        false to omit the left rail entirely
+function _infoStatusMeta(status){
+  switch (status) {
+    case 'active':   return { rail: 'var(--success)',          color: 'var(--success)',          label: 'Active' };
+    case 'ended':    return { rail: 'var(--muted)',            color: 'var(--muted)',            label: 'Ended' };
+    case 'draft':    return { rail: 'var(--info-blue)',        color: 'var(--info-blue)',        label: 'Draft' };
+    case 'pending':  return { rail: 'var(--warn-amber-text)',  color: 'var(--warn-amber-text)',  label: 'Pending' };
+    case 'inactive': return { rail: 'var(--muted)',            color: 'var(--muted)',            label: 'Inactive' };
+    default:         return { rail: 'var(--border)',           color: 'var(--muted)',            label: '' };
+  }
+}
+function kvGrid(rows){
+  var esc = (typeof escapeHtml === 'function') ? escapeHtml : function(s){ return String(s == null ? '' : s); };
+  return '<div class="info-kv">' + (rows || []).map(function(r){
+    return '<div class="info-kv-label">' + esc(r.label) + '</div><div>' + (r.value == null ? '' : r.value) + '</div>';
+  }).join('') + '</div>';
+}
+function infoCard(opts){
+  opts = opts || {};
+  var esc  = (typeof escapeHtml === 'function') ? escapeHtml : function(s){ return String(s == null ? '' : s); };
+  var meta = _infoStatusMeta(opts.status);
+  var rail = opts.railColor || meta.rail;
+  var badgeColor = opts.badgeColor || meta.color;
+  var badgeLabel = (opts.statusLabel != null) ? opts.statusLabel : meta.label;
+  var head = '';
+  if (badgeLabel || opts.title) {
+    head = '<div class="info-card-head">'
+      + (badgeLabel ? '<span class="info-badge" style="color:' + badgeColor + ';">' + esc(badgeLabel) + '</span>' : '')
+      + (opts.title ? '<span class="info-card-title">' + esc(opts.title) + '</span>' : '')
+      + '</div>';
+  }
+  var sub     = opts.subtitle ? '<div class="info-card-sub">' + esc(opts.subtitle) + '</div>' : '';
+  var body    = opts.rows ? kvGrid(opts.rows) : (opts.bodyHtml || '');
+  var actions = opts.actions ? '<div class="info-card-actions">' + opts.actions + '</div>' : '';
+  var cls     = 'info-card' + (opts.rail === false ? '' : ' info-card-rail');
+  var style   = (opts.rail === false) ? '' : ' style="--info-rail:' + rail + ';"';
+  return '<div class="' + cls + '"' + style + '>' + head + sub + body + actions + '</div>';
+}
+window.infoCard = infoCard;
+window.kvGrid = kvGrid;
+
+
 // ── pushNav ───────────────────────────────────────────────────────────────────
 function pushNav(viewName) {
   var stack = window._navStack;

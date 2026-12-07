@@ -1125,6 +1125,50 @@ bug class.
 
 ---
 
+## Phase UI-IC — Information-card unification  ⏳ (Batch 1 shipped 2026-12)
+
+Bring every **information card** (entity-summary block: status-coloured left
+rail + status badge + serif title + label/value grid + action row — the look
+approved on the Rentals tab) onto ONE shared primitive, so the cards stop
+drifting apart. Scope is strictly the info-card *content blocks* — NOT modal
+shells, `.std-table` lists, the `_cardTile` list/cards view, forms, section
+headers (already consistent via `.tic-section-h`), or print/jsPDF output.
+
+**Why staged + guard-railed:** the 2026 redesign caused regressions because it
+restyled cards per-file in markup (cascade collisions, unscoped selectors
+leaking across panels, mobile breakage). This phase instead **factors the look
+once and adopts it** — no surface is hand-restyled.
+
+### The primitive (Batch 1 — done)
+- `window.infoCard(opts)` + `window.kvGrid(rows)` in **shared-ui.js** (loaded
+  everywhere); status→token map for the rail/badge colour.
+- Scoped CSS `.info-card` / `.info-card-rail` / `.info-card-head` /
+  `.info-card-title` / `.info-card-sub` / `.info-badge` / `.info-kv` /
+  `.info-kv-label` / `.info-card-actions` in **shared.css** — token-driven,
+  additive only (no edits to existing selectors). kv-grid stacks < 560px.
+- Dogfooded on the Rentals card (`_rentActiveCard`) — desktop render verified
+  **pixel-identical** to the approved design; phone stacks cleanly.
+
+### Rollout (one surface per PR, each independently shippable)
+Each batch: build a render harness → before/after screenshot every card touched
+→ 390px check → gates (node --check, nation-literals, color guard, tsc 0,
+eslint ratchet) → light + dark → ship. **Inventory/triage (A migrate / B leave /
+C decide) is approved before migrating.** Candidate order:
+- [ ] ② TIC cards (housing-tic.js)
+- [ ] ③ Edit-Unit cards (housing-modals.js)
+- [ ] ④ Contractor card / CIC summary (shared-data.js)
+- [ ] ⑤ RFQ award/bid/contract summaries (rfq.js)
+- [ ] ⑥ Capital-Project + grant/claim rows (projects-init.js)
+- [ ] ⑦ Inspection summary (inspections-init.js)
+- [ ] ⑧ Worklist / application sub-cards + arrears (shared-data.js, housing-views.js, arrears.js)
+- [ ] ⑨ Finance FIC / loan / arrangement cards (finance-*.js — own cluster, last)
+
+### Non-goals
+Modal shells/tabs, `.std-table`, `_cardTile`, forms, print/PDF, section headers,
+the CIC's deliberately-kept tab chrome.
+
+---
+
 ## Rollback points
 - Pre-refactor snapshots (Phase C)
 

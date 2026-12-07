@@ -89,6 +89,10 @@ interface Window {
   sbCreateRental: (...args: any[]) => any;        // shared-data.js
   sbUpdateRental: (...args: any[]) => any;        // shared-data.js
 
+  // --- Information card primitive (shared-ui.js) ---
+  infoCard: (opts: any) => string;                // standard entity-summary card
+  kvGrid: (rows: any[]) => string;                // label/value grid
+
   // --- Misc shared-layer helpers referenced across the checked set ---
   _stashLoginReturn: (...args: any[]) => any;   // shared-auth.js (deep-link return)
   _emailLogoPng: (src: string) => Promise<string | null>; // shared-data.js (rasterize email logo to PNG)

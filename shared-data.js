@@ -1487,29 +1487,23 @@ window.udpRenderRentals = udpRenderRentals;
 
 function _rentActiveCard(r, canManage){
   var period = _rentFmtDate(r.start_date) + ' → ' + (r.end_date ? _rentFmtDate(r.end_date) : (r.term_type === 'fixed' ? '—' : 'ongoing'));
-  var rows = ''
-    + _rentKv('Tenant', escapeHtml(r.tenant_name || '—'))
-    + _rentKv('Agreement', escapeHtml(_rentDocLabel(r.doc_key)))
-    + _rentKv('Term', escapeHtml(_rentTermLabel(r.term_type)))
-    + _rentKv('Period', period)
-    + _rentKv('Monthly rent', r.rent_amount != null ? _woMoney(r.rent_amount) : '—')
-    + _rentKv('Contract', r.contract_path
+  var rows = [
+    { label:'Tenant',       value: escapeHtml(r.tenant_name || '—') },
+    { label:'Agreement',    value: escapeHtml(_rentDocLabel(r.doc_key)) },
+    { label:'Term',         value: escapeHtml(_rentTermLabel(r.term_type)) },
+    { label:'Period',       value: period },
+    { label:'Monthly rent', value: r.rent_amount != null ? _woMoney(r.rent_amount) : '—' },
+    { label:'Contract',     value: r.contract_path
         ? '<button type="button" class="btn btn-ghost btn-sm" data-rent-contract-view data-rent-id="' + escapeHtml(r.id) + '">📄 View</button>'
-        : '<span style="color:var(--muted);">Not generated yet</span>');
+        : '<span style="color:var(--muted);">Not generated yet</span>' }
+  ];
   var actions = '';
   if(canManage){
-    actions = '<div class="flex-gap8 flex-wrap" style="margin-top:14px;">'
-      + '<button type="button" class="btn btn-ghost btn-sm" data-rent-contract data-rent-id="' + escapeHtml(r.id) + '">📝 Generate / View Contract</button>'
-      + '<button type="button" class="btn btn-danger-ghost btn-sm" data-rent-end data-rent-id="' + escapeHtml(r.id) + '">🚪 End Rental / Move-out</button>'
-      + '</div>';
+    actions = '<button type="button" class="btn btn-ghost btn-sm" data-rent-contract data-rent-id="' + escapeHtml(r.id) + '">📝 Generate / View Contract</button>'
+      + '<button type="button" class="btn btn-danger-ghost btn-sm" data-rent-end data-rent-id="' + escapeHtml(r.id) + '">🚪 End Rental / Move-out</button>';
   }
-  return '<div style="border:1px solid var(--border);border-left:3px solid var(--success);border-radius:10px;padding:14px 16px;background:var(--surface);box-shadow:var(--shadow);">'
-    + '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">' + _rentStatusBadge('active')
-    + '<span style="font-family:var(--serif);font-size:18px;">' + escapeHtml(r.tenant_name || 'Tenant') + '</span></div>'
-    + '<div style="display:grid;grid-template-columns:140px 1fr;gap:6px 14px;font-size:13px;">' + rows + '</div>'
-    + actions + '</div>';
+  return infoCard({ status:'active', title: r.tenant_name || 'Tenant', rows: rows, actions: actions });
 }
-function _rentKv(k, v){ return '<div style="color:var(--muted);">' + k + '</div><div>' + v + '</div>'; }
 
 function _rentalsWire(mount, unitId, canManage){
   var nb = mount.querySelector('[data-rent-new]');
