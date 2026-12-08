@@ -2679,12 +2679,16 @@ button.wls-chip:focus-visible { outline: 2px solid var(--yellow); outline-offset
    Replaces transient stacked toasts. One box in the top-right; messages stay
    until the user closes them (individually or via "Clear all"). */
 #clfn_msgbox {
-  /* Below the modal stack (overlays are 1100+, top-most 9999): a persistent,
-     un-dismissed message must never sit ON TOP of a modal and block its
-     header/close button (worst on mobile where the box is full-width).
-     Messages fired mid-modal simply surface once the modal closes — they
-     persist, so nothing is lost. */
-  position: fixed; top: 88px; right: 16px; z-index: 1095;
+  /* Below the modal stack: a persistent, un-dismissed message must never sit
+     ON TOP of a modal and block its header/close button (worst on mobile where
+     the box is full-width). Modal overlays span z-index 700–1100 (.modal-z-700…
+     .modal-z-1100, incl. the SOW/CIC at 900 and the CIC-over-SOW bump at 1000),
+     so this sits below all of them at 650; dropdowns/popovers (z 1000) that the
+     user is actively using stay above it, which is correct. Messages fired
+     mid-modal simply surface once the modal closes — they persist, nothing is
+     lost. (Was 1095, which wrongly overlapped every modal below 1100 — e.g. the
+     contractor card and the Maintenance Request modal.) */
+  position: fixed; top: 88px; right: 16px; z-index: 650;
   width: 340px; max-width: calc(100vw - 24px);
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
   border-radius: 14px; box-shadow: var(--shadow);
