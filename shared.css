@@ -2227,6 +2227,64 @@ tr.empty-row td { text-align: center; padding: 40px; color: var(--muted); }
   .app-header-v2 .header-actions { gap: 6px; padding-left: 8px; flex-shrink: 0; }
 }
 
+/* ── Light header variant (.app-header-light) ───────────────────────────────
+   Flips the app header from the dark slab to the light editorial surface used
+   everywhere else: surface background, a plain bottom border + shadow (no yellow
+   rail), serif brand, and light nav / dropdowns / action buttons. Scoped to the
+   .app-header-light modifier so the base dark rules stay intact — the change is a
+   one-class rollback. Token-driven; .app-header-v2.app-header-light (0,2,0) beats
+   the base .app-header-v2 (0,1,0) rules. */
+.app-header-v2.app-header-light { background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow); }
+.app-header-v2.app-header-light .hbrand-title { color: var(--text); font-family: var(--serif); font-weight: 400; letter-spacing: 0; }
+.app-header-v2.app-header-light .hbrand-sub   { color: var(--muted); }
+.app-header-v2.app-header-light .hlogo-v2 { background: var(--yellow-light); color: var(--accent-ink); }
+.app-header-v2.app-header-light .app-nav-item { color: var(--muted); }
+.app-header-v2.app-header-light .app-nav-item:hover { background: var(--bg); color: var(--text); }
+.app-header-v2.app-header-light .app-nav-item.active { background: var(--yellow); color: var(--dark); }
+.app-header-v2.app-header-light .nav-dropdown { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); }
+.app-header-v2.app-header-light .nav-dropdown-item { color: var(--text); }
+.app-header-v2.app-header-light .nav-dropdown-item:hover { background: var(--bg); color: var(--text); }
+.app-header-v2.app-header-light .nav-toggle { color: var(--text); }
+.app-header-v2.app-header-light .nav-toggle:hover { background: var(--bg); }
+.app-header-v2.app-header-light .header-actions { border-left-color: var(--border); }
+.app-header-v2.app-header-light .header-settings { color: var(--text); border: 1px solid var(--border); }
+.app-header-v2.app-header-light .header-settings:hover { background: var(--bg); color: var(--text); }
+.app-header-v2.app-header-light .create-menu { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); }
+.app-header-v2.app-header-light .create-menu-item { color: var(--text); }
+.app-header-v2.app-header-light .create-menu-item:hover { background: var(--bg); color: var(--text); }
+.app-header-v2.app-header-light .header-avatar { border-color: var(--border); }
+.app-header-v2.app-header-light .avatar-role-pill { background: var(--yellow-light); color: var(--accent-ink); border-color: var(--yellow-mid); }
+.app-header-v2.app-header-light .btn-export-v2 { border-color: var(--border); color: var(--text); }
+.app-header-v2.app-header-light .app-nav { background: var(--surface); }   /* mobile drawer surface */
+.app-header-v2.app-header-light .app-nav.open { border: 1px solid var(--border); border-top: none; box-shadow: var(--shadow); }
+.app-header-v2.app-header-light .nav-divider { background: var(--border); }
+/* Header search icon button (reuses .header-settings sizing; icon-only). */
+.app-header-v2 .hdr-search-btn { padding: 8px; }
+.app-header-v2 .hdr-search-btn svg { width: 16px; height: 16px; }
+@media (max-width: 1200px) {
+  /* In the light mobile drawer the nav-group submenu is a faint inset, not a card. */
+  .app-header-v2.app-header-light .nav-dropdown { background: var(--bg); border: none; box-shadow: none; }
+}
+
+/* ── Header global search overlay (command palette) ──────────────────────────
+   Opened from the header search icon or Ctrl/Cmd-K; reuses the landing lookup
+   result rows (.lookup-result*). Token-driven. */
+.hdr-search-ov { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; align-items: flex-start; justify-content: center; padding-top: 10vh; z-index: 1150; }
+.hdr-search-ov.open { display: flex; }
+.hdr-search-panel { width: 600px; max-width: 92vw; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column; max-height: 80vh; }
+.hdr-search-top { display: flex; align-items: center; gap: 12px; padding: 15px 18px; border-bottom: 1px solid var(--border); }
+.hdr-search-top-ic { width: 20px; height: 20px; color: var(--muted); flex-shrink: 0; }
+#hdr_lookup_input { flex: 1; border: none; outline: none; background: none; font-size: 16px; color: var(--text); font-family: var(--sans); min-width: 0; }
+#hdr_lookup_input::placeholder { color: var(--muted); }
+.hdr-search-esc { font-size: 11px; font-weight: 700; color: var(--muted); background: none; border: 1px solid var(--border); border-radius: 6px; padding: 3px 7px; cursor: pointer; flex-shrink: 0; }
+.hdr-search-chips { display: flex; gap: 7px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.hdr-search-chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); font-size: 12px; font-weight: 700; cursor: pointer; background: var(--surface); color: var(--muted); font-family: var(--sans); }
+.hdr-search-chip span { opacity: .7; }
+.hdr-search-chip.active { background: var(--yellow); color: var(--dark); border-color: var(--yellow); }
+.hdr-search-foot { padding: 9px 18px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+#hdr_search_overlay .lookup-results { position: static; box-shadow: none; border: none; max-height: 56vh; overflow-y: auto; padding: 6px; }
+@media (max-width: 600px) { .hdr-search-ov { padding-top: 0; } .hdr-search-panel { max-width: 100vw; border-radius: 0; height: 100vh; max-height: none; } }
+
 /* ── LANDING PAGE COMPONENTS (shared: housing + finance) ────────────────────
    KPI strip, quick row, lookup panel, quick actions, collapsible sections,
    and recent-card rows. Used on housing.html #landingView and finance.html
