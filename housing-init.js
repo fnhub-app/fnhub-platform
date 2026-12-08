@@ -2085,6 +2085,100 @@ function initHousingPage() {
 // LANDING PAGE WIRING (Stop B) — header nav, role-vis,
 // quick lookup, sections, quick actions, deep-links
 // ══════════════════════════════════════════════════════
+// ── Header global search overlay ─────────────────────────────────────────────
+// A command-palette overlay opened from the header search icon (or Ctrl/Cmd-K),
+// available on every page. Reuses the landing lookup: the same sbLookup* data
+// functions + _lookupRow result rows, and the document-delegated row-click
+// handler (which navigates via _lookupOpen). Self-injecting + idempotent, so no
+// per-page markup is needed. Uses its own ids (hdr_lookup_*) to avoid colliding
+// with the landing search bar (lookup_input / lookup_results).
+var _HDR_SEARCH_TABS = [
+  { k:'all', label:'All' }, { k:'units', label:'Units' }, { k:'tenants', label:'Tenants' },
+  { k:'sows', label:'Work Orders' }, { k:'rfqs', label:'RFQs' }, { k:'contractors', label:'Contractors' }
+];
+function _hdrSearchRenderChips(){
+  var host = document.getElementById('hdr_search_chips'); if(!host) return;
+  var counts = window._hdrSearchCounts || {};
+  var tab = window._hdrSearchTab || 'all';
+  host.innerHTML = _HDR_SEARCH_TABS.map(function(t){
+    var n = (t.k === 'all') ? (counts.all || 0) : (counts[t.k] || 0);
+    return '<button type="button" class="hdr-search-chip' + (tab === t.k ? ' active' : '') + '" data-hdr-tab="' + t.k + '">' + t.label + ' <span>' + n + '</span></button>';
+  }).join('');
+}
+function _hdrSearchRun(q){
+  q = (q || '').trim();
+  var host = document.getElementById('hdr_lookup_results'); if(!host) return;
+  var r = { units:[], tenants:[], sows:[], rfqs:[], contractors:[] };
+  if(q.length >= 1){
+    if(typeof sbLookupUnits === 'function')       r.units       = sbLookupUnits(q)       || [];
+    if(typeof sbLookupTenants === 'function')     r.tenants     = sbLookupTenants(q)     || [];
+    if(typeof sbLookupSOWs === 'function')        r.sows        = sbLookupSOWs(q)        || [];
+    if(typeof sbLookupRFQs === 'function')        r.rfqs        = sbLookupRFQs(q)        || [];
+    if(typeof sbLookupContractors === 'function') r.contractors = sbLookupContractors(q) || [];
+  }
+  window._hdrSearchCounts = {
+    units:r.units.length, tenants:r.tenants.length, sows:r.sows.length, rfqs:r.rfqs.length, contractors:r.contractors.length,
+    all: r.units.length + r.tenants.length + r.sows.length + r.rfqs.length + r.contractors.length
+  };
+  _hdrSearchRenderChips();
+  var tab = window._hdrSearchTab || 'all';
+  var rows = [];
+  function add(kind, arr){ (arr || []).forEach(function(x){ rows.push(_lookupRow(kind, x)); }); }
+  if(tab === 'all' || tab === 'units')       add('unit', r.units);
+  if(tab === 'all' || tab === 'tenants')     add('tenant', r.tenants);
+  if(tab === 'all' || tab === 'sows')        add('sow', r.sows);
+  if(tab === 'all' || tab === 'rfqs')        add('rfq', r.rfqs);
+  if(tab === 'all' || tab === 'contractors') add('contractor', r.contractors);
+  if(!q){ host.innerHTML = '<div class="lookup-empty">Start typing to search…</div>'; return; }
+  host.innerHTML = rows.length ? rows.join('') : '<div class="lookup-empty">No matches for “' + _esc(q) + '”</div>';
+}
+function _hdrSearchEnsure(){
+  if(document.getElementById('hdr_search_overlay')) return;
+  var ov = document.createElement('div');
+  ov.id = 'hdr_search_overlay'; ov.className = 'hdr-search-ov';
+  ov.innerHTML = '<div class="hdr-search-panel" role="dialog" aria-label="Search">'
+    + '<div class="hdr-search-top">'
+    +   '<svg class="hdr-search-top-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'
+    +   '<input id="hdr_lookup_input" type="text" autocomplete="off" placeholder="Search units, tenants, applications, work orders, RFQs, contractors…" />'
+    +   '<button type="button" class="hdr-search-esc" data-hdr-search-close>ESC</button>'
+    + '</div>'
+    + '<div class="hdr-search-chips" id="hdr_search_chips"></div>'
+    + '<div class="lookup-results open" id="hdr_lookup_results"></div>'
+    + '<div class="hdr-search-foot">Searches units, tenants, applications, work orders, RFQs &amp; contractors</div>'
+    + '</div>';
+  document.body.appendChild(ov);
+  ov.addEventListener('click', function(e){
+    var t = e.target;
+    if(t === ov || (t.closest && t.closest('[data-hdr-search-close]'))){ _hdrSearchClose(); return; }
+    var chip = t.closest && t.closest('[data-hdr-tab]');
+    if(chip){ window._hdrSearchTab = chip.getAttribute('data-hdr-tab'); _hdrSearchRenderChips(); _hdrSearchRun((document.getElementById('hdr_lookup_input') || {}).value || ''); return; }
+    // A result row navigates via the global delegated handler — close after it fires.
+    if(t.closest && t.closest('.lookup-result')) setTimeout(_hdrSearchClose, 0);
+  });
+  var inp = document.getElementById('hdr_lookup_input');
+  if(inp) inp.addEventListener('input', _debounce(function(e){ _hdrSearchRun(e.target.value); }, 180));
+  _hdrSearchRenderChips();
+}
+function _hdrSearchOpen(){
+  _hdrSearchEnsure();
+  var ov = document.getElementById('hdr_search_overlay'); if(!ov) return;
+  window._hdrSearchTab = window._hdrSearchTab || 'all';
+  ov.classList.add('open');
+  var inp = document.getElementById('hdr_lookup_input');
+  if(inp){ inp.value = ''; _hdrSearchRun(''); setTimeout(function(){ try { inp.focus(); } catch(e){} }, 30); }
+}
+function _hdrSearchClose(){ var ov = document.getElementById('hdr_search_overlay'); if(ov) ov.classList.remove('open'); }
+window._hdrSearchOpen = _hdrSearchOpen;
+window._hdrSearchClose = _hdrSearchClose;
+// Keyboard: Ctrl/Cmd-K opens, Esc closes. Wired once.
+if(!window._hdrSearchKeyWired){
+  window._hdrSearchKeyWired = true;
+  document.addEventListener('keydown', function(e){
+    if((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')){ e.preventDefault(); _hdrSearchOpen(); }
+    else if(e.key === 'Escape'){ var ov = document.getElementById('hdr_search_overlay'); if(ov && ov.classList.contains('open')) _hdrSearchClose(); }
+  });
+}
+
 function renderAppHeader(){
   var host = document.getElementById('app_header_host');
   if(!host) return;
@@ -2106,7 +2200,7 @@ function renderAppHeader(){
     try { return sessionStorage.getItem('clfn_logo_transparent') === '1'; } catch(e) { return false; }
   })();
   host.outerHTML = ''
-    + '<header class="app-header app-header-v2">'
+    + '<header class="app-header app-header-v2 app-header-light">'
     +   '<div class="hbrand" id="app_hbrand" title="Return to Home">'
     +     '<img src="'+_logoSrc+'" alt="" class="hlogo hlogo-v2'+(_logoTransparent?' logo-transparent':'')+'" />'
     +     '<div>'
@@ -2131,6 +2225,9 @@ function renderAppHeader(){
     +         '<button class="export-menu-item-v2" data-export="pdf"><span>PDF</span></button>'
     +       '</div>'
     +     '</div>'
+    +     '<button id="header_search_btn" class="header-settings hdr-search-btn" title="Search (Ctrl/Cmd K)" aria-label="Search">'
+    +       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'
+    +     '</button>'
     +     '<button id="header_settings_btn" class="header-settings" data-roles="ed,housing_manager,super_user">'
     +       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'
     +       '<span>Settings</span>'
@@ -2847,6 +2944,9 @@ document.addEventListener('DOMContentLoaded', function(){
       setHeaderNavActive(key);
       return;
     }
+
+    // Header search button — opens the global search overlay
+    if(t.closest('#header_search_btn')){ e.preventDefault(); _hdrSearchOpen(); return; }
 
     // Header settings button (right-side)
     if(t.closest('#header_settings_btn')){ e.preventDefault(); if(typeof showSettings==='function') showSettings(); setHeaderNavActive('settings'); return; }
