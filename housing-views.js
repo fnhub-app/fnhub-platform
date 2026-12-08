@@ -1580,6 +1580,15 @@ function _hubFindByKey(key){
   });
   return found;
 }
+// One-line descriptions under each hub tile (keyed by nav key). A tile with no
+// entry here just shows its name (graceful). An item may override via it.hubSub.
+var _HUB_SUBS = {
+  inventory:'Units & lots', match:'Rank & place applicants', tenants:'Tenancies & files',
+  renovations:'SOWs & progress', rfq:'Tenders & contracts', contractors:'Registry & portal',
+  inspections:'Condition reports', projects:'Lots & builds', mail:'Forward-to-file',
+  custom:'Bespoke feature', datahealth:'Cleanup tools', leadership:'Leadership KPIs',
+  res_help:'SOP library', res_sheets:'Shareable docs', gethelp:'Report an issue'
+};
 function renderHub(mount){
   if (!mount || !window.HEADER_NAV || !window.HUB_SECTIONS) return;
   // Group section-tagged items (flattening group children). Finance is the hero.
@@ -1622,8 +1631,10 @@ function renderHub(mount){
       var roles = roleList ? ' data-roles="' + roleList + '"' : '';
       var feat  = (it.key && window.FEATURE_KEYS && FEATURE_KEYS.indexOf(it.key) !== -1) ? ' data-feature="' + it.key + '"' : '';
       var cls   = 'hub-tile' + (it.help ? ' hub-tile-help' : '');
+      var sub   = it.hubSub || _HUB_SUBS[it.key] || '';
       html += '<button type="button" class="' + cls + '" data-hubnav="' + (it.key || '') + '"' + roles + feat + '>'
-            + '<span class="hub-tile-ic">' + (it.svg || '') + '</span><span class="hub-tile-nm">' + (it.label || '') + '</span></button>';
+            + '<span class="hub-tile-ic">' + (it.svg || '') + '</span><span class="hub-tile-nm">' + (it.label || '') + '</span>'
+            + (sub ? '<span class="hub-tile-sub">' + sub + '</span>' : '') + '</button>';
     });
     html += '</div></div>';
   });
