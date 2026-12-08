@@ -1090,6 +1090,7 @@ function renderTenantsView(){
     ? housingUnits.slice()
     : getAllUnits();
   var units = allUnits.filter(function(u){return (u.status==='occupied'||u.status==='reserved') && !u.archived;});
+  var _tenBase = units.slice();   // stable (pre-search) tenancy set for the KPI strip
   var search = ((document.getElementById('tenant_search')||{}).value||'').toLowerCase().trim();
   if(search) units = units.filter(function(u){
     // Scan every visible column on the Tenants row.
@@ -1100,6 +1101,29 @@ function renderTenantsView(){
     return hay.indexOf(search) !== -1;
   });
   setText('tenant_count',units.length);
+
+  // Elevated chrome: inject a KPI strip (under the hero) + a section header
+  // (above the list) once, then fill them. Additive — the table already uses
+  // the polished .std-id identity cells + status pills, so rows are untouched.
+  (function(){
+    var hero = document.querySelector('#tenantsView .page-hero');
+    if(hero && hero.parentNode && !document.getElementById('ten_kpi_strip')){
+      var k = document.createElement('div'); k.id = 'ten_kpi_strip';
+      hero.parentNode.insertBefore(k, hero.nextSibling);
+    }
+    var toggle = document.getElementById('ten_view_toggle');
+    if(toggle && toggle.parentNode && !document.getElementById('ten_section_h')){
+      var s = document.createElement('div'); s.id = 'ten_section_h';
+      toggle.parentNode.insertBefore(s, toggle.nextSibling);
+    }
+  })();
+  var _ksEl = document.getElementById('ten_kpi_strip');
+  if(_ksEl && typeof _listKpiStrip === 'function') _ksEl.innerHTML = _listKpiStrip([
+    {n:_tenBase.length, label:'Tenancies'},
+    {n:_tenBase.filter(function(u){return u.status==='occupied';}).length, label:'Occupied'},
+    {n:_tenBase.filter(function(u){return u.status==='reserved';}).length, label:'Reserved'},
+    {n:_tenBase.filter(function(u){return u.isElders;}).length, label:'Elders units'}
+  ]);
 
   // Default sort — address ascending. Preserved when no column-menu sort
   // is active (tableApplyFilterSort leaves order alone when state.sort.key
@@ -1134,6 +1158,9 @@ function renderTenantsView(){
   units = (typeof tableApplyFilterSort === 'function')
     ? tableApplyFilterSort(units, _tenAccessors, _tenState)
     : units;
+
+  var _shEl = document.getElementById('ten_section_h');
+  if(_shEl && typeof _listSectionH === 'function') _shEl.innerHTML = _listSectionH('All tenants', units.length);
 
   var _tenMode = _viewMode('tenants');
   var _tenToggleEl = document.getElementById('ten_view_toggle');
