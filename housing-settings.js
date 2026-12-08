@@ -42,7 +42,7 @@ function renderApprovalAuthorityPanel() {
   // Groups where Field Employee is a selectable role. Documents & Files is
   // included because the maintenance crew handles inspection / work-order photos,
   // so the ED may want to let (or stop) them deleting those.
-  var FIELD_GROUPS = ['Housing Application', 'Maintenance Request & Renovation', 'Contractors', 'Inspections', 'Documents & Files'];
+  var FIELD_GROUPS = ['Housing Application', 'Maintenance Request & Renovation', 'Contractors & Professional Services', 'Inspections', 'Documents & Files'];
 
   var groups   = APPROVAL_AUTHORITY.groups;
   var labels   = APPROVAL_AUTHORITY.labels;
