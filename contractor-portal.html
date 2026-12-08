@@ -173,6 +173,36 @@
                    background:var(--cp-accent); color:var(--cp-accent-ink); border:0; border-radius:8px; cursor:pointer; }
     .cp-signout { width:auto; margin-top:22px; padding:9px 16px; font-size:13px; }
     .hidden { display:none; }
+
+    /* ---- 2026 design-language alignment with the staff app ----
+       Adopts the product-wide warm-paper neutrals, self-hosted DM Sans/Serif,
+       shadow elevation, a lighter header, and a corrected button hierarchy
+       (neutral ghost for secondary; yellow fill reserved for true primaries).
+       The accent stays nation-driven (--cp-accent, set from NATION_CONFIG), so
+       this is brand-neutral. Fonts are same-origin (/fonts), allowed by the
+       portal CSP's font-src 'self'. */
+    @font-face{font-family:'DM Sans';font-style:normal;font-weight:300 800;font-display:swap;src:url('/fonts/dm-sans.woff2') format('woff2')}
+    @font-face{font-family:'DM Serif Display';font-style:normal;font-weight:400;font-display:swap;src:url('/fonts/dm-serif-display.woff2') format('woff2')}
+    :root{
+      --ink:#26221C; --muted:#57503F; --line:#D8CFC0; --bg:#FAF7F2; --card:#FFFDF9;
+      --shadow:0 1px 3px rgba(0,0,0,0.05), 0 4px 14px rgba(0,0,0,0.07);
+      --serif:'DM Serif Display', Georgia, serif;
+      --sans:'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    body { font-family:var(--sans); color:var(--ink); background:var(--bg); }
+    /* Lighter header: a hairline border instead of the heavy 4px accent rule. */
+    .cp-head { border-bottom:1px solid var(--line); padding:16px 0 16px; margin-bottom:20px; }
+    .cp-logo { box-shadow:var(--shadow); }
+    /* Serif page/card titles, matching the staff app. */
+    h1 { font-family:var(--serif); font-weight:400; letter-spacing:-.01em; }
+    /* Raised cards (2026 elevation). */
+    .cp-card { box-shadow:var(--shadow); border-radius:14px; background:var(--card); }
+    .cp-wo, .cp-doc, .cp-scope, .cp-dropzone { box-shadow:var(--shadow); background:var(--card); }
+    /* Button hierarchy: secondary actions become neutral ghost (not an accent-
+       coloured outline). Yellow fill is reserved for true primaries (.cp-primary). */
+    .cp-upbtn, .cp-refresh, .cp-back { background:transparent; color:var(--ink); border:1px solid var(--line); }
+    .cp-upbtn:hover, .cp-refresh:hover, .cp-back:hover { background:var(--bg); border-color:var(--muted); }
+    .cp-primary { background:var(--cp-accent); color:var(--cp-accent-ink); border:0; }
   </style>
 </head>
 <body>

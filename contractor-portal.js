@@ -694,7 +694,7 @@
           : (d.completionRequested
               ? '<div class="cp-note" style="margin-top:12px;">&#10003; You marked this job complete. It&rsquo;s with the housing office for their final sign-off.</div>'
               : '<h3 class="cp-h3">Finished?</h3>'
-                + '<div class="cp-upload-row"><button type="button" class="cp-upbtn" data-cp-complete="1">&#9989; Mark work complete</button></div>'
+                + '<div class="cp-upload-row"><button type="button" class="cp-upbtn cp-primary" data-cp-complete="1">&#9989; Mark work complete</button></div>'
                 + '<div class="cp-note">When the work is done, mark it complete to send it to the housing office for their final sign-off &mdash; they approve it to close the job.</div>'
                 + '<div class="cp-msg" id="cp_complete_msg"></div>'))
       + messagesHtml
@@ -710,7 +710,7 @@
       + (_canSeeInv()
           ? ('<div class="cp-upload-row">'
             +   '<input id="cp_inv_amount" type="text" inputmode="decimal" placeholder="Invoice amount $" class="cp-inv-amt"/>'
-            +   '<button type="button" class="cp-upbtn" data-cp-upload="invoice">&#129534; Submit invoice</button>'
+            +   '<button type="button" class="cp-upbtn cp-primary" data-cp-upload="invoice">&#129534; Submit invoice</button>'
             + '</div>'
             + '<div class="cp-note">Invoices are sent to the housing office for review. Once approved, they are added to this job\'s payment schedule.</div>')
           : '')
