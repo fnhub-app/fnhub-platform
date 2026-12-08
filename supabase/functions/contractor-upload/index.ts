@@ -119,6 +119,7 @@ const REVIEW_KIND_DOC: Record<string, string> = {
   insurance:  "an insurance certificate",
   add_person: "a request to add a team member",
   completion: "a request to sign off the completed job",
+  note:       "a message",
 };
 
 function normRole(r: string): string {
@@ -201,9 +202,13 @@ async function notifyStaffOfSubmission(admin: any, info: {
     const amtTxt = (info.kind === "invoice" && info.amount && info.amount > 0)
       ? " for $" + Number(info.amount).toFixed(2) : "";
     const where = info.address ? (" at " + info.address) : "";
+    // A note is a message to read, not a submission to approve -- word it so.
+    const isMsg = info.kind === "note";
+    const verb  = isMsg ? "sent" : "submitted";
+    const cta   = isMsg ? "Read it in the housing app" : "Review/approve in the housing app";
     const body = (brand ? brand + ": " : "")
-      + contractorName + " submitted " + docType + amtTxt + where
-      + ". Review/approve in the housing app" + (link ? ": " + link : "")
+      + contractorName + " " + verb + " " + docType + amtTxt + where
+      + ". " + cta + (link ? ": " + link : "")
       + ". Reply STOP to opt out.";
 
     for (const r of recipients) {
@@ -636,6 +641,9 @@ serve(async (req: Request) => {
     } catch (_e) { /* best-effort; the audit row above is the authoritative record */ }
     // Flag it on the staff worklist (no approval needed for notes).
     await recordSubmission({ kind: "note", status: "new", text: noteText });
+    // Text staff that the contractor replied (same gating/recipients as other
+    // submissions; best-effort, never fails the note).
+    await notifyStaffOfSubmission(admin, { kind: "note", contractorId, address: woAddress, amount: null });
     return jsonResponse({ ok: true, kind: "note" });
   }
 
