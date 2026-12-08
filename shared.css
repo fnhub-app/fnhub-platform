@@ -2240,14 +2240,14 @@ tr.empty-row td { text-align: center; padding: 40px; color: var(--muted); }
 .hub            { margin: 4px 0 8px; }
 .hub-sec        { margin-top: 20px; }
 .hub-sec:first-child { margin-top: 4px; }
-.hub-sec-h      { display: flex; align-items: baseline; gap: 11px; margin: 0 0 12px; }
-.hub-sec-t      { font-weight: 700; font-size: 13px; letter-spacing: .05em; text-transform: uppercase; color: var(--text); }
-.hub-sec-rule   { flex: 1; height: 1px; background: var(--border); }
+.hub-sec-h      { display: flex; align-items: baseline; gap: 11px; margin: 0 0 14px; padding-bottom: 8px; border-bottom: 2px solid var(--yellow); }
+.hub-sec-t      { font-weight: 800; font-size: 13px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.hub-sec-rule   { display: none; }   /* replaced by the .hub-sec-h accent underline */
 .hub-tiles      { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .hub-tile       {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 15px 14px; display: flex; flex-direction: column; gap: 10px; min-height: 96px;
-  position: relative; text-align: left; color: var(--text); cursor: pointer;
+  position: relative; text-align: left; color: var(--text); cursor: pointer; box-shadow: var(--shadow);
   font-family: var(--sans); transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
 }
 .hub-tile:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--yellow); }
