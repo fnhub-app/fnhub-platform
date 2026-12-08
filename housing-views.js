@@ -839,6 +839,25 @@ function renderMatchView(){
   var _matchMode = _viewMode('match');
   var _matchToggleHtml = _viewToggleHtml('match', '_matchSetView');
 
+  // Elevated chrome: inject a KPI strip under the hero (filled every render,
+  // outside the #match_content rewrite); the section header is prepended into
+  // the content after the view toggle (below). Additive — rows untouched.
+  (function(){
+    var hero = document.querySelector('#matchView .page-hero');
+    if(hero && hero.parentNode && !document.getElementById('match_kpi_strip')){
+      var k = document.createElement('div'); k.id = 'match_kpi_strip';
+      hero.parentNode.insertBefore(k, hero.nextSibling);
+    }
+  })();
+  var _ksEl = document.getElementById('match_kpi_strip');
+  if(_ksEl && typeof _listKpiStrip === 'function') _ksEl.innerHTML = _listKpiStrip([
+    {n:eligibleApps.length, label:'On waitlist'},
+    {n:eligibleApps.filter(function(a){return _allocatedUnit(a);}).length, label:'Ready to match'},
+    {n:eligibleApps.filter(function(a){return a.reserve==='On Reserve';}).length, label:'On reserve'},
+    {n:eligibleApps.filter(function(a){return a.appType==='transfer_request';}).length, label:'Transfers'}
+  ]);
+  var _matchSecH = (typeof _listSectionH === 'function') ? _listSectionH('Waitlist', _matchRows.length) : '';
+
   if(!_matchRows.length){
     content.innerHTML = _matchToggleHtml + '<div class="card" style="text-align:center;padding:40px;color:var(--muted);">No applicants match the current filters.</div>';
     return;
@@ -988,9 +1007,9 @@ function renderMatchView(){
   }
 
   if (_matchMode === 'cards') {
-    content.innerHTML = _matchToggleHtml + _cardGrid(_matchRows.map(_matchCardHtml).join(''));
+    content.innerHTML = _matchToggleHtml + _matchSecH + _cardGrid(_matchRows.map(_matchCardHtml).join(''));
   } else {
-    content.innerHTML = _matchToggleHtml + '<div class="std-table-card">'
+    content.innerHTML = _matchToggleHtml + _matchSecH + '<div class="std-table-card">'
       +'<div class="doclib-table-wrap">'
       +'<table class="std-table" style="min-width:650px;">'
       +'<thead id="match_thead"><tr>'
