@@ -176,6 +176,20 @@ var EMAIL_EVENT_REGISTRY = [
     }
   },
   {
+    key:                   'contractor_message',
+    label:                 'Message to Contractor (Text Alert)',
+    emailChannel:          false,   // SMS-only -- the message text + full history live on the request and the portal
+    description:           'Texts the assigned contractor when staff send them a message from the "Messages with Contractor" box on a maintenance request. The message and the whole conversation are kept on the request and shown in the Contractor Portal. Staff choose per message whether to text (a checkbox on the composer). Requires the SMS / Text Notifications module and the contractor having a mobile on file; texts the account owner(s) if set, otherwise the company and key-contact mobiles.',
+    recipientType:         'contractor',
+    defaultRecipientRoles: [],
+    defaultCcRoles:        [],
+    wired:                 true,
+    smsCapable:            true,
+    smsDefault:            true,
+    sms:                   '{nationShort} Housing: new message about {projectAddress} - "{messagePreview}" Open your portal: {portalLink} Reply STOP to opt out.',
+    placeholders:          ['nationShort','projectAddress','messagePreview','portalLink']
+  },
+  {
     key:                   'application_confirmation_to_applicant',
     label:                 'Applicant Confirmation (PDF Copy)',
     description:           'Sent to the applicant (and co-applicant if a separate email) on every submit, with a PDF copy of the application attached.',

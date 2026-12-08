@@ -644,9 +644,19 @@
     // matches the staff chat box exactly.
     var officeName = ((window.NATION_CONFIG && (window.NATION_CONFIG.short || window.NATION_CONFIG.display_name)) || 'Housing') + ' office';
     var cnotes = Array.isArray(d.contractorNotes) ? d.contractorNotes : [];
+    var omsgs  = Array.isArray(d.officeMessages) ? d.officeMessages : [];
     var _thread = [];
-    if (d.notes) _thread.push({ author: officeName, text: d.notes, at: '' });
+    // Office side: the staff "Messages with Contractor" composer appends to
+    // officeMessages[]; fall back to the legacy single notes string only when
+    // there are no structured office messages yet (old work orders).
+    if (omsgs.length) {
+      omsgs.forEach(function (m) { _thread.push({ author: officeName, text: (m && m.text) || '', at: (m && m.at) || '' }); });
+    } else if (d.notes) {
+      _thread.push({ author: officeName, text: d.notes, at: '' });
+    }
     cnotes.forEach(function (n) { _thread.push({ author: 'You', text: (n && n.text) || '', at: (n && n.at) || '' }); });
+    // Interleave by timestamp so office and contractor messages read in order.
+    _thread.sort(function (a, b) { return String(a.at || '').localeCompare(String(b.at || '')); });
     var messagesHtml = '<h3 class="cp-h3">Messages</h3>' + (typeof window.notesThreadHtml === 'function'
       ? window.notesThreadHtml(_thread, { order: 'asc', emptyText: 'No messages yet. Add a note below to start the conversation.' })
       : (_thread.length

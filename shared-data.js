@@ -3347,6 +3347,10 @@ function _cwoDetailFromSow(sow, unit){
     contactName:      sow.preparedBy || '',
     contactPhone:     nc.phone || nc.contact_phone || '',
     documents:        docs,
+    // Office -> contractor messages (newest last), posted by staff via the
+    // "Messages with Contractor" composer on the request. Shown as the office
+    // side of the portal's Messages thread. Capped so the projection stays small.
+    officeMessages:   Array.isArray(sow.officeMessages) ? sow.officeMessages.slice(-200) : [],
     // Notes the contractor has posted on this work order (newest last). Capped
     // so the projection row stays small; written by the contractor-upload fn.
     contractorNotes:  Array.isArray(sow.contractorNotes) ? sow.contractorNotes.slice(-200) : [],   // was -20: hid older notes in the portal/preview while the SOW Overview showed all
@@ -3620,6 +3624,52 @@ async function _ctSendInvites(ct, invitees){
   return true;
 }
 window._ctSendInvites = _ctSendInvites;
+
+// Text the assigned contractor when staff post an office message on a maintenance
+// request (fired from sowSendOfficeMessage). SMS-only: the message text and its
+// history live on the SOW + ride the portal projection, so this is just the
+// "you have a new message" nudge with a portal link. Gated by the
+// sms_notifications module + a mobile on file. Texts the account owner(s) if any
+// are designated, else the company phone + key-people mobiles (deduped by E.164).
+// Returns the number of texts attempted so the caller can report it. Fire-and-
+// forget safe (never throws into the save path).
+window.notifyContractorMessage = function(sow, unit, text){
+  try {
+    if(!sow || !text) return 0;
+    var ctId = sow.contractorId || sow.contractor_id;
+    if(!ctId) return 0;
+    var ct = (window._contractors || []).find(function(c){ return c && String(c.id) === String(ctId); });
+    if(!ct) return 0;
+    var smsReady = ((typeof moduleOn !== 'function') || moduleOn('sms_notifications')) && typeof window.sendSms === 'function';
+    if(!smsReady) return 0;
+    var people  = Array.isArray(ct.people) ? ct.people : [];
+    var owners  = people.filter(function(p){ return p && p.isOwner && p.phone; });
+    var sources = owners.length
+      ? owners.map(function(p){ return p.phone; })
+      : (ct.phone ? [ct.phone] : []).concat(people.filter(function(p){ return p && p.phone; }).map(function(p){ return p.phone; }));
+    var seen = {}, nums = [];
+    sources.forEach(function(raw){
+      var e = (raw && typeof _toE164 === 'function') ? _toE164(raw) : '';
+      if(e && !seen[e]){ seen[e] = 1; nums.push(e); }
+    });
+    if(!nums.length) return 0;
+    var short   = (window.NATION_CONFIG && NATION_CONFIG.short) || 'Housing';
+    var addr    = (unit && (unit.address || unit.id)) || sow.address || '';
+    var link    = ((window.NATION_CONFIG && window.NATION_CONFIG.portal_base) || (window.location && window.location.origin) || '') + '/contractor-portal.html';
+    var preview = (text.length > 90) ? (text.slice(0, 87) + '…') : text;
+    var pn      = sow.project_number || sow.sow_project_number || '';
+    nums.forEach(function(to){
+      try {
+        window.sendSms({
+          to:   to,
+          body: short + ' Housing: new message' + (addr ? ' about ' + addr : '') + ' — "' + preview + '" Open your portal: ' + link,
+          event: 'contractor_message', entity_type: 'sow', entity_id: String(pn)
+        }).catch(function(e){ console.warn('[msg] contractor message SMS failed:', e); });
+      } catch(e){ console.warn('[msg] contractor message SMS threw:', e); }
+    });
+    return nums.length;
+  } catch(e){ console.warn('[msg] notifyContractorMessage threw:', e); return 0; }
+};
 
 // Invite a SINGLE Key Person row (Overview tab) to the portal + text the link.
 // One-tap version of inviteContractorToPortal for the per-row button -- no pick

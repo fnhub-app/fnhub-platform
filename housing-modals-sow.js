@@ -390,8 +390,17 @@ function _buildSowModalHTML() {
           // Read-only; hidden when there are none. Populated on open from the
           // saved SOW's contractorNotes[] (written by the contractor-upload fn).
           '<div class="tic-section" id="sow_contractor_notes_section" style="display:none;">' +
-            '<div class="tic-section-h">Contractor Notes</div>' +
+            '<div class="tic-section-h">Messages with Contractor</div>' +
             '<div id="sow_contractor_notes"></div>' +
+            // Office -> contractor composer. Shown only for contractor-assigned,
+            // saved jobs (needs a portal recipient). The message is appended to
+            // sow.officeMessages[] (history on the request) and, with the box
+            // ticked, texts the contractor a portal link.
+            '<div id="sow_office_msg_box" style="margin-top:10px;display:none;">' +
+              '<textarea id="sow_office_msg" rows="2" placeholder="Message the contractor (access details, a question, an update)…"></textarea>' +
+              '<label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin:7px 0;"><input type="checkbox" id="sow_office_msg_sms" checked style="width:auto;"/> Text the contractor a link to the portal</label>' +
+              '<button type="button" class="btn btn-primary btn-sm" onclick="sowSendOfficeMessage()">Send message</button>' +
+            '</div>' +
           '</div>' +
           // Read-only log of emails/texts the app has sent for THIS request,
           // pulled live from the audit trail. Hidden until the request is saved
@@ -1087,24 +1096,76 @@ function _applySowSeed(seed){
 }
 window._applySowSeed = _applySowSeed;
 
-// Render the read-only "Contractor Notes" panel on the SOW Overview from the
-// saved record's contractorNotes[] (posted by the contractor in the portal).
-// Hidden when there are none. Newest note first.
+// Render the two-way "Messages with Contractor" thread on the SOW Overview.
+// It merges the office's own messages (saved.officeMessages[], posted via the
+// composer below) with the contractor's replies (saved.contractorNotes[], posted
+// in the portal), in time order. The composer is shown only for a saved,
+// contractor-assigned job (an in-house / unassigned request has no portal
+// recipient). The section is hidden only when there's nothing to show and no
+// contractor to message.
 function _sowRenderContractorNotes(saved){
   var sec  = document.getElementById('sow_contractor_notes_section');
   var body = document.getElementById('sow_contractor_notes');
+  var box  = document.getElementById('sow_office_msg_box');
   if(!sec || !body) return;
-  var notes = (saved && Array.isArray(saved.contractorNotes)) ? saved.contractorNotes : [];
-  if(!notes.length){ sec.style.display = 'none'; body.innerHTML = ''; return; }
-  // Shared chat-style thread (newest at the bottom). All of these come from the
-  // contractor in the portal, so they're attributed "Contractor".
-  var threadNotes = notes.map(function(n){ return { author:'Contractor', role:'from the portal', text:(n && n.text) || '', at:(n && n.at) || '' }; });
-  body.innerHTML = (typeof window.notesThreadHtml === 'function')
-    ? window.notesThreadHtml(threadNotes, { order:'asc' })
-    : '';
+  var isContractorJob = !!(saved && saved.assignedTeam === 'contractor' && saved.contractorId);
+  var office = (saved && Array.isArray(saved.officeMessages)) ? saved.officeMessages : [];
+  var cnotes = (saved && Array.isArray(saved.contractorNotes))  ? saved.contractorNotes  : [];
+  var short  = (window.NATION_CONFIG && (NATION_CONFIG.short || NATION_CONFIG.display_name)) || 'Housing';
+  var thread = [];
+  // Legacy: before officeMessages[] existed, the single sow.notes string was the
+  // office message. Surface it as the first office bubble when there are no
+  // structured office messages yet, so old requests keep showing their note.
+  if(!office.length && saved && saved.notes){
+    thread.push({ author: short + ' office', text: saved.notes, at: '' });
+  }
+  office.forEach(function(m){ thread.push({ author: short + ' office', text:(m && m.text) || '', at:(m && m.at) || '' }); });
+  cnotes.forEach(function(n){ thread.push({ author:'Contractor', role:'from the portal', text:(n && n.text) || '', at:(n && n.at) || '' }); });
+  // Interleave by timestamp where available (entries without `at` keep their
+  // relative position at the top as the oldest).
+  thread.sort(function(a,b){ return String(a.at||'').localeCompare(String(b.at||'')); });
+  if(!thread.length && !isContractorJob){ sec.style.display = 'none'; body.innerHTML = ''; if(box) box.style.display = 'none'; return; }
   sec.style.display = '';
+  body.innerHTML = thread.length
+    ? ((typeof window.notesThreadHtml === 'function') ? window.notesThreadHtml(thread, { order:'asc' }) : '')
+    : '<div style="font-size:12px;color:var(--muted);padding:4px 0;">No messages yet. Send the first message below — it appears in the contractor’s portal.</div>';
+  if(box) box.style.display = isContractorJob ? '' : 'none';
 }
 window._sowRenderContractorNotes = _sowRenderContractorNotes;
+
+// Post an office -> contractor message: append it to the request's
+// officeMessages[] (history on the SOW), sync the portal projection so it shows
+// in the contractor's portal, and (when the box is ticked) text the contractor a
+// portal link. Management/field staff with a writable modal only — the shared
+// read-only lock already disables the composer for view-only roles.
+function sowSendOfficeMessage(){
+  var pn = window._sowEditingProjectNumber;
+  if(!_sowUnitId || !pn){ showToast('Save the request before messaging the contractor.', {type:'info'}); return; }
+  var ta = document.getElementById('sow_office_msg');
+  var text = ta ? (ta.value || '').trim() : '';
+  if(!text){ if(ta) ta.focus(); return; }
+  var sow = (typeof getSowByProjectNumber === 'function') ? getSowByProjectNumber(_sowUnitId, pn) : null;
+  if(!sow){ showToast('Request not found', {type:'error'}); return; }
+  if(sow.assignedTeam !== 'contractor' || !sow.contractorId){ showToast('Assign this request to a contractor first.', {type:'info'}); return; }
+  if(!Array.isArray(sow.officeMessages)) sow.officeMessages = [];
+  var by = (window.HOUSING_SESSION && HOUSING_SESSION.email) || (typeof _realRoleForPermissions === 'function' ? _realRoleForPermissions() : 'staff');
+  sow.officeMessages.push({ text: text, by: by, at: new Date().toISOString() });
+  if(typeof upsertSowInList === 'function') upsertSowInList(_sowUnitId, sow);
+  _sowSyncPortalProjection(sow);   // pushes officeMessages into the portal projection row
+  if(typeof auditEntry === 'function') auditEntry('SOW:'+_sowUnitId, 'sow_contractor_message', 'Message to contractor on ' + pn + ': ' + text.slice(0,120), by);
+  var smsBox = document.getElementById('sow_office_msg_sms');
+  var texted = 0;
+  if(smsBox && smsBox.checked && typeof window.notifyContractorMessage === 'function'){
+    var u = (typeof housingUnits !== 'undefined' ? housingUnits : []).find(function(x){ return x.id === _sowUnitId; });
+    texted = window.notifyContractorMessage(Object.assign({}, sow, { unitId:_sowUnitId }), u, text) || 0;
+  }
+  if(ta) ta.value = '';
+  _sowRenderContractorNotes(sow);
+  showToast(texted
+    ? ('Message sent — texted ' + texted + ' mobile' + (texted > 1 ? 's' : '') + ' and saved to the portal.')
+    : 'Message sent — it appears in the contractor’s portal.', {type:'info'});
+}
+window.sowSendOfficeMessage = sowSendOfficeMessage;
 
 // Read-only "Messages Sent" log for THIS request — pulled live from the audit
 // trail (keyed entity_type 'sow' + project number). Hidden until the request is
