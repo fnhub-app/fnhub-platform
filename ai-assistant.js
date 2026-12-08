@@ -1068,11 +1068,36 @@ window.aiDraftNoteInline = function(target, ctx) {
   var el = (typeof target === 'string') ? document.getElementById(target) : target;
   if (!el) return;
   ctx = ctx || {};
-  var rough = (el.value || '').trim();
-  if (!rough) {
-    rough = (typeof window.prompt === 'function') ? ((window.prompt('What should this note say? A few words is fine — the AI will write it up.') || '').trim()) : '';
-    if (!rough) return;
+  var _seed = (el.value || '').trim();
+  // Empty box: capture a short seed via the app's OWN branded prompt (showPrompt,
+  // token-styled) instead of window.prompt — the browser's native, unbrandable
+  // chrome. showPrompt is async, so defer the AI call until it resolves; a box
+  // that already has text runs immediately.
+  if (!_seed) {
+    if (typeof window.showPrompt === 'function') {
+      window.showPrompt({
+        title: '✦ Draft note with AI',
+        message: 'What should this note say? A few words is fine — the AI will write it up.',
+        placeholder: 'e.g. approved, in good standing, follow up in 30 days',
+        confirmText: 'Draft it',
+        required: true
+      }).then(function(v){
+        v = (v || '').trim();
+        if (v) _aiRunDraftNote(el, ctx, v);
+      });
+    } else if (typeof window.prompt === 'function') {   // fallback if the helper isn't loaded
+      var typed = (window.prompt('What should this note say? A few words is fine — the AI will write it up.') || '').trim();
+      if (typed) _aiRunDraftNote(el, ctx, typed);
+    }
+    return;
   }
+  _aiRunDraftNote(el, ctx, _seed);
+};
+
+// Run the AI draft-note call for a resolved seed string. Shared by the
+// empty-box branded-prompt path and the has-text path in aiDraftNoteInline.
+function _aiRunDraftNote(el, ctx, rough) {
+  ctx = ctx || {};
   var resolve = function(v){ return (typeof v === 'function') ? v() : v; };
   var btn = ctx.btnId ? document.getElementById(ctx.btnId) : null;
   var prev = btn ? btn.innerHTML : '';
@@ -1102,7 +1127,7 @@ window.aiDraftNoteInline = function(target, ctx) {
   }).finally(function(){
     if (btn) { btn.disabled = false; btn.innerHTML = prev; }
   });
-};
+}
 
 // Insert a "✦ Draft with AI" button right after a notes textarea and wire it.
 // Idempotent per target id; no-op when the box is absent or the AI "notes"
