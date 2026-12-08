@@ -10794,6 +10794,11 @@ function renderWorklist() {
   if (ctSubItems.length) {
     var _csKindLbl = { invoice:'Invoice', photo:'Photo', note:'Note', wsib:'WSIB proof', insurance:'Insurance proof', completion:'Completion request' };
     var _csKindIcon = { invoice:'🧾', note:'📝', photo:'📷', wsib:'🛡️', insurance:'🛡️', completion:'✅' };
+    // Resolve the submitting contractor's business name from the in-memory
+    // contractor cache (submissions carry contractor_id, not the name).
+    function _csContractorName(sub){
+      try { var ct = (window._contractors || []).find(function(c){ return c && String(c.id) === String(sub && sub.contractor_id); }); return (ct && ct.name) ? ct.name : ''; } catch(e){ return ''; }
+    }
     var csRows = '', csCards = '';
     function csBtnHtml(b){
       var bg = b.primary ? 'var(--yellow)' : 'var(--surface)';
@@ -10829,6 +10834,7 @@ function renderWorklist() {
       // ── Multi-photo group -> film strip + a single "Mark all read" ────────
       if (s._photoGroup && s.items.length > 1) {
         var gWho = s.address || s.unit_id || '';
+        var gCt = _csContractorName(s.items[0]);
         var gN = s.items.length;
         var gIdsJs = esc(s.items.map(function(x){ return x.id; }).join(',')).replace(/'/g, "\\'");
         var openSowG = s.unit_id ? ('_wlOpenContractorSubSow(\'' + esc(s.items[0].id).replace(/'/g,"\\'") + '\')') : '';
@@ -10838,7 +10844,10 @@ function renderWorklist() {
           return '<div class="wl-ctthumb" data-ctthumb-path="' + esc(x.file_path) + '" onclick="_wlThumbClick(this)" title="' + esc(x.file_name||'photo') + '" style="height:58px;width:58px;flex-shrink:0;border-radius:6px;border:1px solid var(--border);background:var(--bg) center center/cover no-repeat;cursor:pointer;"></div>';
         }).join('');
         var gHead = '<span style="font-size:14px;flex-shrink:0;">📷</span>'
-          + '<span style="flex:1;font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(gWho) + '</span>'
+          + '<div style="flex:1;min-width:0;overflow:hidden;">'
+          +   '<div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(gWho) + '</div>'
+          +   (gCt ? '<div style="font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(gCt) + '</div>' : '')
+          + '</div>'
           + '<span style="font-size:11px;color:var(--muted);flex-shrink:0;">' + gN + ' photos</span>'
           + '<span style="font-size:10px;font-weight:800;color:var(--muted);width:50px;flex-shrink:0;text-align:right;">NEW</span>';
         var gHeadWrap = openSowG
@@ -10849,7 +10858,7 @@ function renderWorklist() {
           + _wlPhotoReel(strip)
           + '</div>';
         csCards += wlCard({ title: gWho, pill:{ text:(gN + ' photos'), color:'var(--muted)' }, open: openSowG,
-          metas:[{k:'Type',v:'Photos'},{k:'Project',v:s.sow_project_number||''}],
+          metas:[{k:'Contractor',v:gCt||'—'},{k:'Type',v:'Photos'},{k:'Project',v:s.sow_project_number||''}],
           bodyHtml: _wlPhotoReel(strip),
           actions:[{text:'✓ Mark all read', onclick:'_wlMarkContractorPhotosRead(\'' + gIdsJs + '\')'}] });
         return;
@@ -10863,6 +10872,7 @@ function renderWorklist() {
       var money = (s.amount != null && s.amount !== '') ? ((typeof formatCurrency==='function') ? formatCurrency(Number(s.amount)||0) : ('$'+(Number(s.amount)||0).toFixed(2))) : '';
       var subtitle = isInvoice ? (money || (s.file_name||'')) : ((s.kind==='note' || isCompletion) ? (s.text||'') : (s.file_name||''));
       var who = s.address || s.unit_id || '';
+      var ctName = _csContractorName(s);
       var pillTxt = needsDecision ? 'PENDING' : 'NEW';
       var pillColor = needsDecision ? 'var(--warn-amber-text)' : 'var(--muted)';
       // "Open" affordances so staff can review before deciding: the linked SOW
@@ -10893,7 +10903,10 @@ function renderWorklist() {
         return '<button type="button" onclick="' + b.fn + '" style="flex-shrink:0;background:' + bg + ';color:' + col + ';border:' + bd + ';border-radius:6px;padding:5px 12px;font-size:11px;font-weight:700;font-family:var(--sans);cursor:pointer;white-space:nowrap;">' + b.t + '</button>';
       }
       var info = '<span style="font-size:14px;flex-shrink:0;">' + (_csKindIcon[s.kind] || '📷') + '</span>'
-               + '<span style="flex:1;font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(who) + '</span>'
+               + '<div style="flex:1;min-width:0;overflow:hidden;">'
+               +   '<div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(who) + '</div>'
+               +   (ctName ? '<div style="font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(ctName) + '</div>' : '')
+               + '</div>'
                + '<span style="font-size:11px;color:var(--muted);width:150px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(kindLbl + (subtitle ? ' · ' + subtitle : '')) + '</span>'
                + '<span style="font-size:10px;font-weight:800;color:' + pillColor + ';width:66px;flex-shrink:0;">' + pillTxt + '</span>';
       var infoWrap = openSowFn
@@ -10904,7 +10917,7 @@ function renderWorklist() {
         + acts.map(btnHtml).join('')
         + '</div>';
       csCards += wlCard({ title: who, pill:{ text: pillTxt, color: pillColor }, open: openTap,
-        metas:[{k:'Type',v:kindLbl},{k:(isInvoice?'Amount':'Detail'),v:(subtitle ? String(subtitle).slice(0,60) : '—')},{k:'Project',v:s.sow_project_number||''}],
+        metas:[{k:'Contractor',v:ctName||'—'},{k:'Type',v:kindLbl},{k:(isInvoice?'Amount':'Detail'),v:(subtitle ? String(subtitle).slice(0,60) : '—')},{k:'Project',v:s.sow_project_number||''}],
         actions: acts.map(function(a){ return { text:a.t, ghost:!a.primary, onclick:a.fn }; }) });
     });
     html += sectionWrap('🛠️', 'Contractor Submissions', ctSubItems.length, '', _view === 'cards' ? wlGrid(csCards) : csRows, 0);

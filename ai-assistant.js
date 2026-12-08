@@ -1137,7 +1137,9 @@ window.aiAttachNoteButton = function(targetId, ctx, moduleKey) {
     b.innerHTML = '✦';
     b.title = 'Draft this note with AI from what you typed (or a short prompt)';
     b.setAttribute('aria-label', 'Draft this note with AI');
-    b.style.cssText = 'position:absolute;bottom:8px;right:8px;width:30px;height:30px;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--yellow);font-size:16px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:2;';
+    // Soft accent chip (yellow-light bg + accent-ink glyph) so the sparkle reads
+    // clearly on the light note box -- the old surface+yellow glyph was washed out.
+    b.style.cssText = 'position:absolute;bottom:8px;right:8px;width:30px;height:30px;padding:0;border:1px solid var(--yellow-mid);border-radius:8px;background:var(--yellow-light);color:var(--accent-ink);font-size:16px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:2;';
     b.onclick = function(){ var c = (typeof ctx === 'function') ? ctx() : (ctx || {}); c.btnId = id; window.aiDraftNoteInline(el, c); };
     wrap.appendChild(b);
   } catch(e) { /* never break the host render */ }
