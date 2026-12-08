@@ -2675,6 +2675,10 @@ body.tic-modal-open       { overflow: hidden; }
 
 /* ── Chief & Council (leadership) dashboard ─────────────────────────────────── */
 .ld-kpis { margin-bottom: 18px; }
+/* Elevated dashboard: raise the KPI + chart cards so they float on the ground
+   (scoped to the Reports view so no other .kpi-card usage is affected). */
+#leadershipDashView .kpi-card   { box-shadow: var(--shadow); }
+#leadershipDashView .ld-chart-card { box-shadow: var(--shadow); }
 .ld-chart-grid {
   display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px;
 }

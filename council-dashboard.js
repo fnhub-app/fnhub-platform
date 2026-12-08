@@ -292,10 +292,11 @@
     var nation = (window.NATION_CONFIG && (NATION_CONFIG.short || NATION_CONFIG.display_name)) || '';
 
     var html = ''
-      + '<div class="page-header-bar" style="margin-bottom:14px;">'
-      +   '<div><h1 style="margin:0;">Reports</h1>'
-      +   '<p style="margin:2px 0 0;color:var(--muted);font-size:13px;">' + _esc(nation ? nation + ' — ' : '') + 'Housing at a glance · read-only</p></div>'
-      +   '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+      + '<div class="page-hero">'
+      +   '<div class="page-hero-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></div>'
+      +   '<div class="page-hero-tx"><div class="page-hero-eyebrow">Leadership</div><h1>Reports</h1>'
+      +   '<div style="margin:4px 0 0;color:var(--muted);font-size:13px;">' + _esc(nation ? nation + ' — ' : '') + 'Housing at a glance · read-only</div></div>'
+      +   '<div class="page-hero-actions" style="display:flex;gap:8px;flex-wrap:wrap;">'
       +     '<button class="btn btn-ghost" onclick="if(typeof arrearsCouncilReport===\'function\')arrearsCouncilReport(\'pdf\')" title="Rental arrears report for Chief & Council">&#128196; A/R Report (PDF)</button>'
       +     '<button class="btn btn-ghost" onclick="if(typeof arrearsCouncilReport===\'function\')arrearsCouncilReport(\'csv\')">A/R CSV</button>'
       +     '<button class="btn btn-ghost" onclick="if(typeof arrearsNoHouseReport===\'function\')arrearsNoHouseReport(\'pdf\')" title="People with arrears and NO current housing — former tenancies and unhoused applicants. These balances block a new unit assignment until a repayment arrangement is approved.">&#127962; A/R No-House (PDF)</button>'
@@ -307,6 +308,7 @@
       + '</div>';
 
     // KPI strip
+    html += '<div class="list-section-h">At a glance</div>';
     html += '<div class="kpi-strip ld-kpis">'
       + _kpiCard('Total Units', k.totalUnits, 'Active housing stock')
       + _kpiCard('Occupancy Rate', k.occupancyRate + '%', k.occSubtitle, 'kpi-accent-success')
@@ -335,6 +337,7 @@
       + '</div>';
 
     // Charts grid
+    html += '<div class="list-section-h" style="margin-top:22px;">Trends &amp; breakdowns</div>';
     html += '<div class="ld-chart-grid">'
       + _chartCard('Unit Occupancy', 'ld_chart_occupancy')
       + _chartCard('Waitlist by Priority', 'ld_chart_tier', 'scored & unplaced')
