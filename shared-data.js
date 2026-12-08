@@ -4480,6 +4480,12 @@ async function _wlApproveContractorInvoice(id){
         submittedAt: s.created_at || new Date().toISOString(),
         approvedBy: (window.HOUSING_SESSION && HOUSING_SESSION.email) || '', approvedAt: new Date().toISOString()
       });
+      // Roll the approved invoice into the request's Amount/total (adds on top of
+      // the estimate). This only runs when a NEW draw was added — the _already
+      // guard above returns early on retries — so a re-approval never double-counts.
+      var _newAmt = Math.round(((Number(sow.amount) || 0) + amt) * 100) / 100;
+      sow.amount = _newAmt;
+      sow.totalCost = String(_newAmt);
       // Refresh the stored paid-vs-PO mirror so it isn't left stale after a draw.
       if(typeof sowPaymentInfo === 'function'){
         try { var _pi = sowPaymentInfo(sow); sow.paymentProgress = { percent: _pi.percent, paid: _pi.paid, po: _pi.po, updatedAt: new Date().toISOString() }; } catch(_pe){}
@@ -4487,8 +4493,8 @@ async function _wlApproveContractorInvoice(id){
       return true;
     });
     await _sbResolveContractorSub(id, 'approved');
-    if(typeof auditEntry === 'function') auditEntry('SOW:' + unitId, 'contractor_invoice_approved', 'Approved contractor invoice ' + money + ' on ' + pn, window.currentRole || 'staff');
-    if(typeof showToast === 'function') showToast('Invoice approved — a ' + money + ' draw was added to ' + pn + '.', {type:'info'});
+    if(typeof auditEntry === 'function') auditEntry('SOW:' + unitId, 'contractor_invoice_approved', 'Approved contractor invoice ' + money + ' on ' + pn + ' (added to the request total)', window.currentRole || 'staff');
+    if(typeof showToast === 'function') showToast('Invoice approved — a ' + money + ' draw was added to ' + pn + ' and rolled into its total.', {type:'info'});
   } catch(e){
     console.warn('[contractor-sub] approve failed:', e);
     if(typeof showToast === 'function') showToast('Could not approve: ' + (e && e.message || e), {type:'error'});
