@@ -4968,6 +4968,8 @@
       + '<input class="inv-qty" type="number" step="0.01" value="' + qty + '" title="Quantity" style="font-size:14px;padding:8px 10px;"/>'
       + '<input class="inv-price" type="number" step="0.01" value="' + price + '" placeholder="Unit $" title="Unit price" style="font-size:14px;padding:8px 10px;"/>'
       + '<button class="btn sm danger" type="button" data-act="inv-del-line" title="Remove line" style="padding:6px 0;">&times;</button>';
+    // Carry the project label (if any) so _collectInvLines can group the PDF by it.
+    if (prefill.project) row.dataset.project = prefill.project;
     host.appendChild(row);
   };
   // Add the selected fee-schedule item as a prefilled invoice line.
@@ -5287,23 +5289,25 @@
   // Compose an invoice line from a time entry.
   function _timeEntryLine(e){
     var cat = (e.category_path && e.category_path.length) ? e.category_path[e.category_path.length - 1] : (e.category_key || 'Service');
-    var proj = _projById(e.project_id), projTxt = proj ? _projNumbers(proj) : '';
+    // projTxt = short numbers for the description tail; pLbl = full "#num - name"
+    // label carried on the line so the invoice PDF can group + subtotal by project.
+    var proj = _projById(e.project_id), projTxt = proj ? _projNumbers(proj) : '', pLbl = proj ? _projLabel(proj) : '';
     var tail = (projTxt ? ' — ' + projTxt : '') + (e.description ? ' — ' + e.description : '');
     if (e.kind === 'mileage'){
       var jur = (e.data && e.data.jurisdiction) ? e.data.jurisdiction + ' — ' : '';
       var km = Number(e.hours) || 0;
-      return { d: cat + tail + ' (' + jur + km + ' km @ ' + feeFmt(Number(e.rate) || 0) + '/km, NJC Travel Directive' + (e.entry_date ? ', ' + e.entry_date : '') + ')', q: km, p: Number(e.rate) || 0 };
+      return { d: cat + tail + ' (' + jur + km + ' km @ ' + feeFmt(Number(e.rate) || 0) + '/km, NJC Travel Directive' + (e.entry_date ? ', ' + e.entry_date : '') + ')', q: km, p: Number(e.rate) || 0, project: pLbl };
     }
     if (e.kind === 'meal_per_diem'){
       var dys = Number(e.hours) || 0;
       var mealTxt = (e.data && Array.isArray(e.data.meals) && e.data.meals.length && e.data.meals.length < 4)
         ? ' (' + e.data.meals.map(_mealLabel).join(', ') + ')' : '';
-      return { d: cat + tail + ' (' + dys + ' day' + (dys === 1 ? '' : 's') + mealTxt + ' @ ' + feeFmt(Number(e.rate) || 0) + '/day per-diem, NJC Travel Directive' + (e.entry_date ? ', ' + e.entry_date : '') + ')', q: dys, p: Number(e.rate) || 0 };
+      return { d: cat + tail + ' (' + dys + ' day' + (dys === 1 ? '' : 's') + mealTxt + ' @ ' + feeFmt(Number(e.rate) || 0) + '/day per-diem, NJC Travel Directive' + (e.entry_date ? ', ' + e.entry_date : '') + ')', q: dys, p: Number(e.rate) || 0, project: pLbl };
     }
     if (e.kind === 'atcost' || e.kind === 'fixed'){
-      return { d: cat + tail + (e.entry_date ? ' (' + e.entry_date + ')' : ''), q: 1, p: Math.round((Number(e.amount) || 0) * 100) / 100 };
+      return { d: cat + tail + (e.entry_date ? ' (' + e.entry_date + ')' : ''), q: 1, p: Math.round((Number(e.amount) || 0) * 100) / 100, project: pLbl };
     }
-    return { d: cat + tail + ' (' + _fmtHoursMin(e.hours) + ' @ ' + feeFmt(Number(e.rate) || 0) + '/hr' + (e.entry_date ? ', ' + e.entry_date : '') + ')', q: Number(e.hours) || 0, p: Number(e.rate) || 0 };
+    return { d: cat + tail + ' (' + _fmtHoursMin(e.hours) + ' @ ' + feeFmt(Number(e.rate) || 0) + '/hr' + (e.entry_date ? ', ' + e.entry_date : '') + ')', q: Number(e.hours) || 0, p: Number(e.rate) || 0, project: pLbl };
   }
   window.addUnbilledTimeToInvoice = function(sub){
     var rows = window._nicTime || [];
@@ -5355,7 +5359,8 @@
       var desc = (row.querySelector('.inv-desc') || {}).value || '';
       var qty  = parseFloat((row.querySelector('.inv-qty') || {}).value || '0') || 0;
       var price = parseFloat((row.querySelector('.inv-price') || {}).value || '0') || 0;
-      if (desc.trim() && (qty || price)) out.push({ description: desc.trim(), qty: qty, unit_price: price });
+      var proj  = (row.dataset && row.dataset.project) || '';
+      if (desc.trim() && (qty || price)) { var _o = { description: desc.trim(), qty: qty, unit_price: price }; if (proj) _o.project = proj; out.push(_o); }
     });
     return out;
   }
@@ -5748,16 +5753,49 @@
     t('Unit', cUnit, y, { style: 'bold', size: 9, align: 'right', color: [90, 90, 90] });
     t('Amount', cAmt, y, { style: 'bold', size: 9, align: 'right', color: [90, 90, 90] });
     y += 20;
-    (inv.line_items || []).forEach(function(l){
-      var amt = (Number(l.qty) || 0) * (Number(l.unit_price) || 0);
+    // Line items. When any line is tagged to a project, GROUP by project (ordered
+    // by project number -- the label starts with the number) with a per-group
+    // subtotal; lines with no project fall into a trailing "General / no project"
+    // group. A subscription-only / untagged invoice renders flat as before.
+    function _lineAmt(l){ return (Number(l.qty) || 0) * (Number(l.unit_price) || 0); }
+    function _drawLine(l){
       var lines = doc.splitTextToSize(String(l.description), cQty - cX - 16);
       for (var i = 0; i < lines.length; i++){ t(lines[i], cX, y + i * 13, { size: 10 }); }
       t(String(l.qty), cQty, y, { size: 10, align: 'right' });
       t(_money(l.unit_price), cUnit, y, { size: 10, align: 'right' });
-      t(_money(amt), cAmt, y, { size: 10, align: 'right' });
+      t(_money(_lineAmt(l)), cAmt, y, { size: 10, align: 'right' });
       y += Math.max(lines.length * 13, 16) + 4;
       if (y > H - 140) { doc.addPage(); y = M; }
-    });
+    }
+    var _items = inv.line_items || [];
+    var _anyProj = _items.some(function(l){ return l.project && String(l.project).trim(); });
+    if (!_anyProj){
+      _items.forEach(_drawLine);
+    } else {
+      var GEN = 'General / no project', _grp = {}, _keys = [];
+      _items.forEach(function(l){
+        var k = (l.project && String(l.project).trim()) || GEN;
+        if (!_grp[k]){ _grp[k] = []; _keys.push(k); }
+        _grp[k].push(l);
+      });
+      _keys = _keys.filter(function(k){ return k !== GEN; }).sort();   // by project number (label starts with it)
+      if (_grp[GEN]) _keys.push(GEN);                                   // untagged lines last
+      _keys.forEach(function(k){
+        if (y > H - 160){ doc.addPage(); y = M; }
+        // Group header (warm shaded band + bold project label).
+        doc.setFillColor(250, 246, 234); doc.rect(M - 6, y - 11, W - M * 2 + 12, 20, 'F');
+        t(k, cX, y, { style: 'bold', size: 10, color: [60, 60, 60] });
+        y += 20;
+        var _gs = 0;
+        _grp[k].forEach(function(l){ _gs += _lineAmt(l); _drawLine(l); });
+        // Per-group subtotal (short project ref: the numbers before the name).
+        doc.setDrawColor(230); doc.line(cQty - 10, y - 2, cAmt, y - 2);
+        var _ref = (k === GEN) ? GEN : (k.indexOf(' - ') !== -1 ? k.split(' - ')[0] : k);
+        t('Subtotal — ' + _ref, cUnit, y + 10, { size: 9, style: 'bold', align: 'right', color: [90, 90, 90] });
+        t(_money(_gs), cAmt, y + 10, { size: 9, style: 'bold', align: 'right' });
+        y += 24;
+      });
+    }
     doc.setDrawColor(225); doc.line(cQty - 10, y, cAmt, y); y += 16;
     function totalRow(label, val, bold){ t(label, cUnit, y, { size: bold ? 11 : 10, align: 'right', style: bold ? 'bold' : 'normal' }); t(val, cAmt, y, { size: bold ? 11 : 10, align: 'right', style: bold ? 'bold' : 'normal' }); y += bold ? 18 : 15; }
     totalRow('Subtotal', _money(inv.subtotal));
