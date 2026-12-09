@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-09', change: 'Finance: approval of <strong>journal entries, tenant loans, payment arrangements and balance write-offs</strong> is now configurable in Settings &rarr; Approval Authority (default: the Executive Director, unchanged).' },
     { date: '2026-12-09', change: 'Approval Authority clean-up: the unused Maintenance Request dollar-threshold row was removed (the single threshold is the box at the top of the tab, also on Reno Budget); <strong>Reopen a completed or cancelled Maintenance Request</strong>, <strong>Decline contractor</strong>, <strong>Reverse posted transactions</strong> and <strong>View Financial Information Card</strong> are now enforced as configured.' },
     { date: '2026-12-09', change: 'Inventory: a unit&rsquo;s renovation budget is now approved by <strong>either the Housing Manager or the Executive Director</strong> &mdash; one sign-off completes it (configurable in Settings &rarr; Approval Authority &rarr; Inventory &rarr; <strong>Approve unit renovation budget</strong>). The worklist&rsquo;s Inventory Approvals open the unit on its Approvals tab.' },
     { date: '2026-12-06', change: 'Renamed the <strong>Match</strong> page to <strong>Housing Waitlist</strong> (the ranked list of approved applicants without a home, matched against vacant units); the hand-off after approval now reads <strong>Housing Waitlist &rarr;</strong>. Internal feature names &mdash; Match Priority, the unit <strong>Matches</strong> tab, and the <strong>Ready to Match</strong> status &mdash; are unchanged.' },
@@ -942,6 +943,7 @@
     <li><strong>Do not create tenant rows by hand</strong> &mdash; tenancy flows from the housing side (assigning a unit).</li>
     <li>Saves are resilient: a failure shows a red message; success is silent. Work is not lost on a slow connection (it queues).</li>
     <li>Ledger entries use a <strong>void</strong> pattern, not deletion; entity records are soft-deleted (archived).</li>
+    <li><strong>Final approvals are configurable.</strong> Journal entries, tenant loans, payment arrangements and balance write-offs wait as <em>Pending ED</em> until approved. Who can approve each is set in Settings &rarr; Approval Authority (Finance; arrangements under Arrears &amp; Policy) &mdash; the Executive Director by default. Approvers see an <strong>Approve</strong> button on the Finance dashboard; others see the item as pending.</li>
     <li>Finance has its <strong>own</strong> append-only audit trail, separate from the housing Audit Log.</li>
     <li>The Finance module must be enabled.</li>
     </ul>`;

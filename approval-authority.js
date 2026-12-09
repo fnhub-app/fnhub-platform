@@ -196,6 +196,13 @@ var APPROVAL_AUTHORITY = (function() {
     // arrangement payment, invoice, journal entry). Defaults to every role
     // with finance access -- the access they had before this was enforced.
     reverseTransaction:       ['housing_manager', 'ed', 'housing_employee_l2', 'cfo', 'finance_l1'],
+    // Final approval of finance items that wait in the "pending ED" state.
+    // Default ED only (unchanged); the ED can delegate e.g. to the CFO.
+    // Payment arrangements use approveArrangement (Arrears & Policy group).
+    approveJournalEntry:      ['ed'],
+    approveLoan:              ['ed'],
+    // Approve or decline a tenant balance write-off recommendation.
+    approveWriteOff:          ['ed'],
 
     // ── Leadership / reporting ────────────────────────────────────────────
     // Who can open the Chief & Council (leadership) KPI dashboard. Read-only
@@ -469,7 +476,7 @@ var APPROVAL_AUTHORITY = (function() {
       editRentAgeFactors:       'Edit rent age-adjustment schedule',
       editPolicyRules:          'Edit Policy Rules parameters',
       manageArrears:            'Manage repayment arrangements & arrears reviews',
-      approveArrangement:       'Approve repayment arrangements',
+      approveArrangement:       'Approve repayment / payment arrangements',
       authorizeEviction:        'Authorize arrears eviction (Policy 12.4 gate)',
       unlockSignatures:         'Unlock applicant signatures after submission',
       approveSowUnderThreshold: 'Approve Maintenance Request under threshold',
@@ -506,6 +513,9 @@ var APPROVAL_AUTHORITY = (function() {
       createArrangement:        'Create payment arrangements',
       manageLoan:               'Create and manage loans',
       reverseTransaction:       'Reverse posted transactions',
+      approveJournalEntry:      'Approve / decline journal entries',
+      approveLoan:              'Final approval &mdash; tenant loans',
+      approveWriteOff:          'Approve / decline balance write-offs',
       accessLeadershipDashboard:'Access the Chief &amp; Council dashboard',
       manageProjects:           'Create / edit capital projects',
       allocateProjectCosts:     'Allocate project costs to units',
@@ -525,7 +535,7 @@ var APPROVAL_AUTHORITY = (function() {
       'Inspections':          ['approveInspection'],
       'Tenants':              ['manageBcr','mergeTenants','archiveTenantFiles','manageRentals'],
       'System':               ['accessSettings','editApprovalAuthority','manageStaff','manageStaffRecord','manageAllStaffRoles'],
-      'Finance':              ['viewFinanceCard','recordPayment','createInvoice','createArrangement','manageLoan','reverseTransaction'],
+      'Finance':              ['viewFinanceCard','recordPayment','createInvoice','createArrangement','manageLoan','reverseTransaction','approveJournalEntry','approveLoan','approveWriteOff'],
       'Leadership Dashboard': ['accessLeadershipDashboard'],
       'Capital Projects':     ['manageProjects','allocateProjectCosts'],
       'Documents & Files':    ['deleteDocuments'],

@@ -1193,6 +1193,18 @@ function _makeReversalEntry(collectionKey, original, reversalId, reason, actor) 
 
 // Void a single ledger entry by ID. Marks original status='void', inserts a
 // sign-reversed entry with voidsId pointing back, writes an audit entry, saves.
+// Finance approval check against the configurable Approval Authority
+// (Settings -> Approval Authority). Reads the role fresh from the restored
+// session. Falls back to the ED tier when the registry isn't loaded.
+function finCan(action) {
+  var role = (typeof HOUSING_SESSION !== 'undefined' && HOUSING_SESSION && HOUSING_SESSION.role)
+    ? (window.CLFN_PERMS ? window.CLFN_PERMS.normalizeRole(HOUSING_SESSION.role) : HOUSING_SESSION.role)
+    : (window.currentRole || '');
+  if (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) return APPROVAL_AUTHORITY.can(action, role);
+  return role === 'ed' || role === 'super_user';
+}
+window.finCan = finCan;
+
 function voidLedgerEntry(collectionKey, originalId, reason) {
   // Gate: the reverseTransaction approval authority (Settings -> Approval
   // Authority -> Finance). Every void/reverse path funnels through here or

@@ -6065,7 +6065,13 @@ var _WRITEOFF_REASONS = [
 function _writeOffReasonLabel(k){ for(var i=0;i<_WRITEOFF_REASONS.length;i++){ if(_WRITEOFF_REASONS[i].k===k) return _WRITEOFF_REASONS[i].label; } return k||'—'; }
 function _woMoney(n){ try { return (typeof window.formatCurrency==='function') ? window.formatCurrency(Number(n||0)) : ('$'+Number(n||0).toFixed(2)); } catch(e){ return '$'+Number(n||0).toFixed(2); } }
 function _woFmtDate(iso){ if(!iso) return '—'; try { return new Date(iso).toLocaleDateString('en-CA'); } catch(e){ return String(iso).slice(0,10); } }
-function _woIsEd(){ var r = window.currentRole; var ed = (typeof ROLE!=='undefined') ? ROLE.ED : 'ed'; return r===ed || r==='super_user'; }
+// Who may approve / decline a write-off: the approveWriteOff authority
+// (Settings -> Approval Authority -> Finance, default ED).
+function _woIsEd(){
+  var r = window.currentRole || '';
+  if (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) return APPROVAL_AUTHORITY.can('approveWriteOff', r);
+  var ed = (typeof ROLE!=='undefined') ? ROLE.ED : 'ed'; return r===ed || r==='super_user';
+}
 function _woEl(id){ return /** @type {any} */ (document.getElementById(id)); }
 function _woHeaders(extra){ return Object.assign({}, (window.HOUSING_HEADERS||{}), { 'Content-Type':'application/json' }, extra||{}); }
 function _woNation(){ try { return (window.NATION_CONFIG && window.NATION_CONFIG.id) || ''; } catch(e){ return ''; } }
@@ -6142,7 +6148,7 @@ function openWriteOffModal(name, tenantId, balance){
 window.openWriteOffModal = openWriteOffModal;
 
 function writeOffApproveSend(id){
-  if(!_woIsEd()){ if(typeof showToast==='function') showToast('Only the Executive Director can approve a write-off.', {type:'error'}); return; }
+  if(!_woIsEd()){ if(typeof showToast==='function') showToast('You do not have authority to approve write-offs.', {type:'error'}); return; }
   var doIt = function(){
     fetch(SUPABASE_URL+'/rest/v1/finance_writeoffs?select=*&id=eq.'+encodeURIComponent(id), { headers:_woHeaders() }).then(function(r){ return r.json(); }).then(function(rows){
       var wo = rows && rows[0]; if(!wo){ if(typeof showToast==='function') showToast('Write-off not found.', {type:'error'}); return; }
@@ -6164,7 +6170,7 @@ function writeOffApproveSend(id){
 window.writeOffApproveSend = writeOffApproveSend;
 
 function writeOffDecline(id){
-  if(!_woIsEd()){ if(typeof showToast==='function') showToast('Only the Executive Director can decline a write-off.', {type:'error'}); return; }
+  if(!_woIsEd()){ if(typeof showToast==='function') showToast('You do not have authority to decline write-offs.', {type:'error'}); return; }
   var finish = function(reason){
     var now = new Date().toISOString();
     var edName = (window.HOUSING_SESSION && HOUSING_SESSION.name) || 'Executive Director';
