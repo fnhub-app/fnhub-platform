@@ -2092,12 +2092,12 @@ tr.empty-row td { text-align: center; padding: 40px; color: var(--muted); }
 /* Role badge inside the Create dropdown */
 .role-gate {
   display: inline-flex; align-items: center; gap: 3px;
-  /* Light neutral on the dark pill — --muted (#57503F) read as a low-contrast
-     brown on the dark badge. */
-  font-size: 9px; font-weight: 700; color: var(--txt-on-dark);
+  /* Light on-brand chip (was a dark pill). Pale-yellow fill + accent-ink text
+     matches the create-menu glyph chips and reads clearly on the white card. */
+  font-size: 9px; font-weight: 700; color: var(--accent-ink);
   text-transform: uppercase; letter-spacing: .4px;
   padding: 1px 5px; border-radius: 3px;
-  background: var(--dark3); border: 1px solid var(--dark3);
+  background: var(--yellow-light); border: 1px solid var(--yellow-mid);
   margin-left: auto;
 }
 
