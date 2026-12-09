@@ -161,7 +161,7 @@ var EMAIL_EVENT_REGISTRY = [
     key:                   'contractor_submission',
     label:                 'Contractor Submission Needs Review (Text Alert)',
     emailChannel:          false,   // server-side SMS only -- no email is sent
-    description:           'Texts staff when a contractor uploads something that needs review/approval in the Contractor Portal -- an invoice, a WSIB or insurance certificate, or a request to add a team member. Fired server-side from the contractor-upload function. Use the recipients below to choose WHO is texted (default Housing Manager) and the Text channel to turn it on/off; the message wording (contractor name, property address, document type, app link) is composed by the system. Requires the SMS / Text Notifications module and a recipient who has opted in with a mobile. Photos, notes, and progress updates do NOT text -- they are flagged on the worklist.',
+    description:           'Texts staff when a contractor submits something in the Contractor Portal that needs attention -- an invoice, a WSIB or insurance certificate, a request to add a team member, or a message/reply to the housing office. Fired server-side from the contractor-upload function. Use the recipients below to choose WHO is texted (default Housing Manager) and the Text channel to turn it on/off; the message wording (contractor name, property address, document type, app link) is composed by the system. Requires the SMS / Text Notifications module and a recipient who has opted in with a mobile. Photos and progress updates do NOT text -- they are flagged on the worklist.',
     defaultRecipientRoles: ['housing_manager'],
     defaultCcRoles:        [],
     wired:                 true,
@@ -174,6 +174,20 @@ var EMAIL_EVENT_REGISTRY = [
       bodyHtml: '<p>A contractor submitted something that needs review in the Contractor Portal. Open {nationShort} Housing to review and approve it.</p>'
               + '<p style="margin:22px 0 4px;"><a href="{appLink}" style="{brandBtnStyle}">Open {nationShort} Housing &rarr;</a></p>'
     }
+  },
+  {
+    key:                   'contractor_message',
+    label:                 'Message to Contractor (Text Alert)',
+    emailChannel:          false,   // SMS-only -- the message text + full history live on the request and the portal
+    description:           'Texts the assigned contractor when staff send them a message from the "Messages with Contractor" box on a maintenance request. The message and the whole conversation are kept on the request and shown in the Contractor Portal. Staff choose per message whether to text (a checkbox on the composer). Requires the SMS / Text Notifications module and the contractor having a mobile on file; texts the account owner(s) if set, otherwise the company and key-contact mobiles.',
+    recipientType:         'contractor',
+    defaultRecipientRoles: [],
+    defaultCcRoles:        [],
+    wired:                 true,
+    smsCapable:            true,
+    smsDefault:            true,
+    sms:                   '{nationShort} Housing: new message about {projectAddress} - "{messagePreview}" Open your portal: {portalLink} Reply STOP to opt out.',
+    placeholders:          ['nationShort','projectAddress','messagePreview','portalLink']
   },
   {
     key:                   'application_confirmation_to_applicant',

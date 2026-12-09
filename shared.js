@@ -287,6 +287,20 @@ window._applyTheme = function(theme) {
   // Header / dark surfaces follow the brand accent unless the ED has explicitly
   // overridden the header colour (theme.dark set to something other than stock).
   window._applyBrandDark(theme.yellow || (window.THEME_DEFAULTS||{}).yellow, theme.dark);
+  // _applyBrandDark (above) re-derives --accent-ink from the accent it is handed.
+  // A nation that brands via NATION_CONFIG.primary_color has no saved theme.yellow,
+  // so the call above fell back to the platform-default accent and reset
+  // --accent-ink to the default terracotta ink -- overwriting the correct,
+  // nation-accent-derived ink that boot (shared-config.js) set. Re-derive it from
+  // the nation's own accent so it stays the right hue instead of a leftover
+  // terracotta brown. An explicit theme.accentInk override below still wins.
+  if (!theme.yellow) {
+    try {
+      var _natAcc = (window.NATION_CONFIG && window.NATION_CONFIG.primary_color) || '';
+      var _natInk = _natAcc && window._accentInk(_natAcc);
+      if (_natInk) root.style.setProperty('--accent-ink', _natInk);
+    } catch (_e) { /* keep whatever was set */ }
+  }
   // Explicit tint override (Themes editor "Tint / highlight") wins over the
   // value derived from the accent. Handled here, not in the THEME_KEYS loop,
   // so leaving it unset doesn't wipe the derived/default --yellow-light.

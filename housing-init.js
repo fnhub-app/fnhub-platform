@@ -2082,6 +2082,17 @@ function initHousingPage() {
       setTimeout(_rqWait, 300);
     })();
   }
+  else if(view==='batch-mr'){
+    // Create-menu "Batch Maintenance Requests" from a sub-page lands here: show
+    // the landing page, then open the importer once its module script is ready.
+    if(typeof showLanding==='function') showLanding();
+    var _bmTries = 0;
+    (function _bmWait(){
+      if(typeof window.openBatchMrModal==='function'){ window.openBatchMrModal(); return; }
+      if(_bmTries++ >= 20) return;
+      setTimeout(_bmWait, 300);
+    })();
+  }
   else {
     // Fallback when view doesn't match any branch. The Applications
     // dashboard (#dashView) was retired, so every role now lands on the
@@ -2255,6 +2266,7 @@ function renderAppHeader(){
     +         '<button class="create-menu-item" data-create="contractor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> New Contractor</button>'
     +         '<button class="create-menu-item" data-create="tenant" data-roles="ed,housing_manager,housing_employee_l2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg> New Tenant <span class="role-gate">ED &middot; HM &middot; L2</span></button>'
     +         (window.moduleOn && moduleOn('renovations') ? '<button class="create-menu-item" data-create="reno-questionnaire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Renovation Questionnaire</button>' : '')
+    +         (window.moduleOn && moduleOn('renovations') ? '<button class="create-menu-item" data-create="batch-mr" data-roles="ed,housing_manager,housing_employee_l2,super_user"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Batch Maintenance Requests <span class="role-gate">ED &middot; HM &middot; L2</span></button>' : '')
     +       '</div>'
     +     '</div>'
     +     '<div class="avatar-wrap" id="header_user_pill" title="Account">'
@@ -2309,7 +2321,7 @@ window.HEADER_NAV = [
     children: [
       { key:'renovations', label:'Renovations', module:'renovations', svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>', run:function(){ if(typeof showRenos==='function') showRenos(); else window.location.href='renos.html'; } },
       { key:'rfq',         label:'RFQ',         module:'renovations', svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>', run:function(){ window.location.href='rfq.html'; } },
-      { key:'contractors', label:'Contractors', module:'contractors',  svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>', run:function(){ if(typeof showContractorsForRole==='function') showContractorsForRole(); else if(typeof showContractors==='function') showContractors(); else window.location.href='contractors.html'; } },
+      { key:'contractors', label:'Contractors & Professional Services', module:'contractors',  svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>', run:function(){ if(typeof showContractorsForRole==='function') showContractorsForRole(); else if(typeof showContractors==='function') showContractors(); else window.location.href='contractors.html'; } },
       { key:'inspections', label:'Inspections', module:'inspections',  svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>', run:function(){ window.location.href='inspections.html'; } },
     ]
   },
@@ -2825,6 +2837,11 @@ function _runCreateAction(action){
     // only loads on housing.html — deep-link there from any other page.
     if(typeof window.openRenoQuestionnaire === 'function') window.openRenoQuestionnaire();
     else window.location.href = 'housing.html?view=reno-questionnaire';
+  } else if(action === 'batch-mr'){
+    // Batch Maintenance Request importer — self-injecting modal, but its script
+    // (batch-mr.js) only loads on housing.html, so deep-link there from elsewhere.
+    if(typeof window.openBatchMrModal === 'function') window.openBatchMrModal();
+    else window.location.href = 'housing.html?view=batch-mr';
   }
 }
 function _toggleCreateMenu(){

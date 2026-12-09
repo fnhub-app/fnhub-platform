@@ -644,9 +644,19 @@
     // matches the staff chat box exactly.
     var officeName = ((window.NATION_CONFIG && (window.NATION_CONFIG.short || window.NATION_CONFIG.display_name)) || 'Housing') + ' office';
     var cnotes = Array.isArray(d.contractorNotes) ? d.contractorNotes : [];
+    var omsgs  = Array.isArray(d.officeMessages) ? d.officeMessages : [];
     var _thread = [];
-    if (d.notes) _thread.push({ author: officeName, text: d.notes, at: '' });
+    // Office side: the staff "Messages with Contractor" composer appends to
+    // officeMessages[]; fall back to the legacy single notes string only when
+    // there are no structured office messages yet (old work orders).
+    if (omsgs.length) {
+      omsgs.forEach(function (m) { _thread.push({ author: officeName, text: (m && m.text) || '', at: (m && m.at) || '' }); });
+    } else if (d.notes) {
+      _thread.push({ author: officeName, text: d.notes, at: '' });
+    }
     cnotes.forEach(function (n) { _thread.push({ author: 'You', text: (n && n.text) || '', at: (n && n.at) || '' }); });
+    // Interleave by timestamp so office and contractor messages read in order.
+    _thread.sort(function (a, b) { return String(a.at || '').localeCompare(String(b.at || '')); });
     var messagesHtml = '<h3 class="cp-h3">Messages</h3>' + (typeof window.notesThreadHtml === 'function'
       ? window.notesThreadHtml(_thread, { order: 'asc', emptyText: 'No messages yet. Add a note below to start the conversation.' })
       : (_thread.length
@@ -694,7 +704,7 @@
           : (d.completionRequested
               ? '<div class="cp-note" style="margin-top:12px;">&#10003; You marked this job complete. It&rsquo;s with the housing office for their final sign-off.</div>'
               : '<h3 class="cp-h3">Finished?</h3>'
-                + '<div class="cp-upload-row"><button type="button" class="cp-upbtn" data-cp-complete="1">&#9989; Mark work complete</button></div>'
+                + '<div class="cp-upload-row"><button type="button" class="cp-upbtn cp-primary" data-cp-complete="1">&#9989; Mark work complete</button></div>'
                 + '<div class="cp-note">When the work is done, mark it complete to send it to the housing office for their final sign-off &mdash; they approve it to close the job.</div>'
                 + '<div class="cp-msg" id="cp_complete_msg"></div>'))
       + messagesHtml
@@ -710,7 +720,7 @@
       + (_canSeeInv()
           ? ('<div class="cp-upload-row">'
             +   '<input id="cp_inv_amount" type="text" inputmode="decimal" placeholder="Invoice amount $" class="cp-inv-amt"/>'
-            +   '<button type="button" class="cp-upbtn" data-cp-upload="invoice">&#129534; Submit invoice</button>'
+            +   '<button type="button" class="cp-upbtn cp-primary" data-cp-upload="invoice">&#129534; Submit invoice</button>'
             + '</div>'
             + '<div class="cp-note">Invoices are sent to the housing office for review. Once approved, they are added to this job\'s payment schedule.</div>')
           : '')

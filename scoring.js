@@ -628,6 +628,7 @@ function renderNationPanel(){
     return '<span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;background:'+bg+';color:'+c+';">'+label+'</span>';
   };
   var MODULE_LABELS = {
+    contractors:  'Contractors & Professional Services',
     rfq:          'RFQ (Request for Quotes)',
     mapping:      'Mapping (Unit Location & Photo)',
     ai_assistant: 'AI Assistant (Chat + Draft Notes)',

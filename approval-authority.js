@@ -620,7 +620,7 @@ var APPROVAL_AUTHORITY = (function() {
       'Unit Assignment':      ['assignUnit','overrideMatch','overrideArrears','assignTiedBand','assignRentAmount','overrideRent','editRentAgeFactors'],
       'Arrears & Policy':     ['editPolicyRules','manageArrears','approveArrangement','authorizeEviction','overrideRepaymentMinimum'],
       'Maintenance Request & Renovation': ['approveSowUnderThreshold','approveSowOverThreshold','lockSow','cancelSow','manageSowPayments','assignWorkOrder','editRenoProgress'],
-      'Contractors':          ['recommendContractor','approveContractor','declineContractor','unlockEmailAttachments'],
+      'Contractors & Professional Services': ['recommendContractor','approveContractor','declineContractor','unlockEmailAttachments'],
       'RFQs & Tendering':     ['editRfq','unlockRfq'],
       'Scoring':              ['scoreApplication','editScoreModel','applyScoreAdjustment','editMatchPriority'],
       'Inventory':            ['approveUnitBudget', 'archiveUnit', 'setUnitLocation', 'managePhases'],

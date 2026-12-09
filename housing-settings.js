@@ -42,7 +42,7 @@ function renderApprovalAuthorityPanel() {
   // Groups where Field Employee is a selectable role. Documents & Files is
   // included because the maintenance crew handles inspection / work-order photos,
   // so the ED may want to let (or stop) them deleting those.
-  var FIELD_GROUPS = ['Housing Application', 'Maintenance Request & Renovation', 'Contractors', 'Inspections', 'Documents & Files'];
+  var FIELD_GROUPS = ['Housing Application', 'Maintenance Request & Renovation', 'Contractors & Professional Services', 'Inspections', 'Documents & Files'];
 
   var groups   = APPROVAL_AUTHORITY.groups;
   var labels   = APPROVAL_AUTHORITY.labels;
@@ -78,6 +78,34 @@ function renderApprovalAuthorityPanel() {
     html += '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;'
           + 'color:var(--yellow);padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:4px;">'
           + groupName + '</div>';
+
+    // Contractor approval is a two-step chain where "any step off = the whole
+    // contractor auto-approves on submit" (chainDisabled). Presenting a toggle on
+    // each step (as the generic loop would) is misleading — turning off EITHER
+    // one makes it a one-step auto-approve. So inject a SINGLE "Contractor
+    // approval" switch for the chain here; the two step rows below keep only
+    // their role pickers (for configuring WHO signs off when approval is on).
+    var _isCtGroup = keys.indexOf('recommendContractor') !== -1 && keys.indexOf('approveContractor') !== -1
+                   && typeof APPROVAL_AUTHORITY.chainDisabled === 'function';
+    if (_isCtGroup) {
+      var _ctReqd = !APPROVAL_AUTHORITY.chainDisabled('contractor'); // chain off => auto-approve ON
+      html += '<div style="display:grid;grid-template-columns:220px 1fr auto;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid var(--border);">'
+        + '<div class="js-txt-bold">Contractor approval'
+        +   '<div style="font-size:11px;font-weight:500;color:var(--muted);margin-top:3px;">'
+        +     (_ctReqd ? 'Routes through the sign-off steps below.' : 'One-step add — approved on submit as System.') + '</div>'
+        + '</div>'
+        + '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">'
+        +   '<button onclick="aaToggleContractorChain()" title="Turn contractor approval on (sign-off required) or off (auto-approve, one-step add)"'
+        +     ' style="padding:5px 12px;border-radius:20px;font-size:11px;font-weight:800;cursor:pointer;font-family:var(--sans);white-space:nowrap;'
+        +     'background:' + (_ctReqd ? 'var(--success-bg)' : 'var(--warn-amber-bg)') + ';'
+        +     'color:'      + (_ctReqd ? 'var(--success)' : 'var(--warn-amber-text)') + ';'
+        +     'border:1.5px solid ' + (_ctReqd ? 'var(--success)' : 'var(--warn-amber-text)') + ';">'
+        +     (_ctReqd ? '&#10003; Approval required' : '&#9889; Auto-approve (1-step add)') + '</button>'
+        +   (_ctReqd ? '' : '<span style="font-size:11px;color:var(--muted);font-style:italic;">New contractors are approved automatically (recorded as System).</span>')
+        + '</div>'
+        + '<span></span>'
+        + '</div>';
+    }
 
     keys.forEach(function(key) {
       var cur = APPROVAL_AUTHORITY.get(key);
@@ -120,6 +148,12 @@ function renderApprovalAuthorityPanel() {
       } else {
         var toggleable = (typeof APPROVAL_AUTHORITY.isToggleable === 'function') && APPROVAL_AUTHORITY.isToggleable(key);
         var reqd = !toggleable || APPROVAL_AUTHORITY.required(key);
+        // The two contractor chain gates are governed by the single "Contractor
+        // approval" switch injected above this group, so hide their per-gate
+        // toggle and reflect the chain's on/off state instead.
+        var _ctChainGate = (key === 'recommendContractor' || key === 'approveContractor')
+          && typeof APPROVAL_AUTHORITY.chainDisabled === 'function';
+        if (_ctChainGate) { toggleable = false; reqd = !APPROVAL_AUTHORITY.chainDisabled('contractor'); }
         html += '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">';
         // On/off (auto-approve) switch for the sign-off gates.
         if (toggleable) {
@@ -165,7 +199,9 @@ function renderApprovalAuthorityPanel() {
               + '</button>';
           });
         } else {
-          html += '<span style="font-size:11px;color:var(--muted);font-style:italic;">Auto-approved on submit &mdash; recorded as System.</span>';
+          html += (_ctChainGate
+            ? '<span style="font-size:11px;color:var(--muted);font-style:italic;">Not used while auto-approve is on (set above).</span>'
+            : '<span style="font-size:11px;color:var(--muted);font-style:italic;">Auto-approved on submit &mdash; recorded as System.</span>');
         }
         html += '</div>';
       }
@@ -292,6 +328,54 @@ function _aaPersistApprovalAuthority() {
   }
 }
 window.aaToggleApproval = aaToggleApproval;
+
+// Single on/off switch for the WHOLE contractor approval chain (both the
+// recommend and final-approval steps at once), surfaced as one "Contractor
+// approval" toggle in Settings. Turning it OFF makes adding a contractor a
+// one-step process: a submitted contractor is auto-approved on submit (System).
+// Mirrors aaToggleApproval's confirm + retroactive-sweep behaviour, but operates
+// on both chain gates so the two never drift into a confusing half-state.
+function aaToggleContractorChain() {
+  if (typeof APPROVAL_AUTHORITY === 'undefined' || typeof APPROVAL_AUTHORITY.chainDisabled !== 'function') return;
+  var role = window._realRole || window.currentRole;
+  if (!APPROVAL_AUTHORITY.can('editApprovalAuthority', role)) {
+    if (typeof showToast === 'function') showToast('Only the Executive Director can change approvals.', {type:'error'});
+    return;
+  }
+  var autoNow = APPROVAL_AUTHORITY.chainDisabled('contractor'); // true => auto-approve already ON
+  if (autoNow) { _aaApplyContractorChainToggle(true); return; }  // turning approval back ON — no confirm/sweep
+  // Turning auto-approve ON — confirm + sweep the current queue (both pending_review
+  // and hm_recommended contractors get approved).
+  var pending = (typeof approvalSweepCount === 'function') ? approvalSweepCount('approveContractor') : 0;
+  var msg = 'Turn ON auto-approve for contractors?\n\nAdding a contractor becomes a one-step process — each submitted contractor is approved automatically (recorded as System). The recommend and final-approval steps are skipped.';
+  if (pending > 0) msg += '\n\n' + pending + ' contractor(s) currently waiting for approval will be auto-approved right now.';
+  if (typeof showConfirm === 'function') {
+    showConfirm({ title:'Auto-approve contractors?', message: msg, confirmText:'Turn on auto-approve', danger:true }).then(function(r){
+      var ok = (typeof r === 'object' && r !== null) ? !!r.ok : !!r;
+      if (ok) _aaApplyContractorChainToggle(false);
+    });
+  } else if (window.confirm(msg)) {
+    _aaApplyContractorChainToggle(false);
+  }
+}
+
+function _aaApplyContractorChainToggle(isRequired) {
+  APPROVAL_AUTHORITY.setRequired('recommendContractor', isRequired);
+  APPROVAL_AUTHORITY.setRequired('approveContractor',  isRequired);
+  _aaPersistApprovalAuthority();
+  var role = window._realRole || window.currentRole || 'ed';
+  if (typeof auditEntry === 'function') {
+    auditEntry('SETTINGS', 'approval_toggle',
+      'Contractor approval — ' + (isRequired ? 'turned ON (sign-off required)' : 'turned OFF (auto-approve, one-step add)'),
+      role);
+  }
+  if (!isRequired && typeof applyApprovalDisabledSweep === 'function') {
+    applyApprovalDisabledSweep('approveContractor'); // retroactively approve the current contractor queue
+  }
+  if (typeof renderApprovalAuthorityPanel === 'function') renderApprovalAuthorityPanel();
+  if (typeof renderWorklist === 'function') renderWorklist();
+}
+window.aaToggleContractorChain = aaToggleContractorChain;
 
 // Save the approval threshold (HM budget limit) from the Approval Authority
 // panel. Writes the single _appSettings.hmBudgetLimit value, keeps the

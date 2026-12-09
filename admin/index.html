@@ -203,6 +203,11 @@
     .dash-kpis{grid-template-columns:repeat(2,1fr)}
   }
   @media(max-width:560px){.dash-kpis{grid-template-columns:1fr}.page-hero{flex-wrap:wrap}.page-hero-actions{justify-content:flex-start}}
+  /* Nation-detail form rows (invoice builder, recurring billing, time log, etc.)
+     use fixed-column inline grids that crushed on phones -- collapse every inline
+     grid inside a nation-detail card to one column, so fields stack like the main
+     app's mobile forms. Scoped to .nic-panel .card so KPI/table grids are untouched. */
+  @media(max-width:560px){.nic-panel .card [style*="grid-template-columns"]{grid-template-columns:1fr !important}}
   /* Finance tab — status filter chips, overdue flag, collapsible create */
   .fin-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
   .fin-chip{font-size:12px;font-weight:700;border:1px solid var(--hair);background:var(--surface);color:var(--muted);border-radius:999px;padding:4px 12px;cursor:pointer;font-family:inherit;transition:var(--tr)}

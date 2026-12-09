@@ -965,8 +965,15 @@ function saveUnitEdit(){
   if(mryRaw !== '' && mryRaw != null){
     mryN = parseInt(mryRaw, 10);
     if(isNaN(mryN) || mryN < 1800 || mryN > 2200){
-      showToast('Major Renovation Year must be a valid year (e.g. 2015)', {type:'error'});
-      return;
+      // Do NOT abort the whole save for a bad year. A hard return here silently
+      // swallowed every OTHER edit on the form -- including recording a unit
+      // renovation-budget approval decision -- so an approver could set the HM/ED
+      // decision to Approved, Save, and have it quietly dropped, leaving the unit
+      // stuck forever in the landing-page "Inventory Approvals" queue. Warn,
+      // keep the prior stored year, and let the rest of the save (the approval
+      // decision included) go through.
+      showToast('Major Renovation Year looks invalid (e.g. 2015) - leaving it unchanged.', {type:'error'});
+      mryN = (u.majorRenoYear != null ? u.majorRenoYear : null);
     }
   }
   u.street=get('ue_street')||u.street; u.num=get('ue_num')||u.num;
@@ -1167,6 +1174,11 @@ function saveUnitEdit(){
   // hand-off buttons call closeUnitEditModal() directly, so they're unaffected.
   renderInventoryView();
   if(typeof updateDashStats==='function') updateDashStats();
+  // Also refresh the landing-page action queue so a unit whose budget approval
+  // was just recorded drops out of "Inventory Approvals" right away. Previously
+  // this only refreshed the inventory list + dashboard, so the worklist stayed
+  // stale until a full page reload (part of why approvals "wouldn't clear").
+  if(typeof renderWorklist==='function') renderWorklist();
   var _ueStripStatus = { vacant:'Vacant', occupied:'Occupied', reserved:'Reserved', condemned:'Condemned' };
   setText('ue_strip_status',    _ueStripStatus[u.status] || (u.status || '—'));
   setText('ue_strip_bedrooms',  (u.bedrooms != null && u.bedrooms !== '') ? String(u.bedrooms) : '—');

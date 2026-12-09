@@ -137,6 +137,7 @@ interface Window {
   inviteContractorToPortal: (...args: any[]) => any;  // shared-data.js (write a contractor_invites row)
   inviteContractorPersonFromRow: (...args: any[]) => any; // shared-data.js (per-Key-Person portal invite)
   _ctSendInvites: (...args: any[]) => any;        // shared-data.js (write invites + fire SMS/email link)
+  notifyContractorMessage: (...args: any[]) => any; // shared-data.js (text contractor on a new office message)
   _setAppFormScore: (...args: any[]) => any;     // housing-app.js (internal score stat on app form header)
   _openScoreSheetFromForm: (...args: any[]) => any; // housing-app.js (click score -> scorecard)
   _appFormScoreAppId: any;                       // housing-app.js (app id backing the form score stat)
