@@ -1197,8 +1197,8 @@ function renderNosTable() {
 
 
 function saveNosTable() {
-  if(!APPROVAL_AUTHORITY.can('editScoreModel', window.currentRole)) {
-    showToast('Only the Executive Director can update the NOS table.', { type: 'error' });
+  if(!APPROVAL_AUTHORITY.can('editOccupancyStandards', window._realRole || window.currentRole)) {
+    showToast('You do not have authority to update the occupancy standards.', { type: 'error' });
     return;
   }
   var nos = {};

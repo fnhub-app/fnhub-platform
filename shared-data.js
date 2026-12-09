@@ -9538,7 +9538,7 @@ async function renderHousingUserTable(){
             ? '<button onclick="sendStaffMagicLink(\''+escapeHtml(u.email)+'\',this)">&#9993;&#65039; Send Sign-in Link</button>'
             : '<button onclick="sendStaffPasswordReset(\''+escapeHtml(u.email)+'\',this)">&#9993;&#65039; Send Reset</button>';
           // Reset 2FA: ED/super_user only (lost-device safety net before enforcement).
-          var _reset2faItem = (window.currentRole === 'ed' || window.currentRole === 'super_user')
+          var _reset2faItem = ((typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) ? APPROVAL_AUTHORITY.can('manageTwoFactor', window._realRole || window.currentRole || '') : (window.currentRole === 'ed' || window.currentRole === 'super_user'))
             ? '<button onclick="adminResetUserMfa(\''+escapeHtml(u.email)+'\',this)">&#128260; Reset 2FA</button>'
             : '';
           actionsHtml = '<div class="flex-end gap-8">'
@@ -9611,8 +9611,8 @@ async function renderHousingUserTable(){
 // when someone loses their phone/authenticator and -- once 2FA is enforced --
 // would otherwise be locked out. ED-only; audited server-side and client-side.
 async function adminResetUserMfa(email, btn) {
-  if (!(window.currentRole === 'ed' || window.currentRole === 'super_user')) {
-    if (typeof showToast === 'function') showToast('Only the Executive Director can reset two-factor.', { type: 'error' });
+  if (!((typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) ? APPROVAL_AUTHORITY.can('manageTwoFactor', window._realRole || window.currentRole || '') : (window.currentRole === 'ed' || window.currentRole === 'super_user'))) {
+    if (typeof showToast === 'function') showToast('You do not have authority to reset two-factor.', { type: 'error' });
     return;
   }
   var msg = 'Reset two-factor for ' + email + '? They will sign in with just their password until they set it up again.';

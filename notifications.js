@@ -4649,7 +4649,7 @@ function _ntfSanitizeNode(node) {
 // Uses the existing PostgREST upsert pattern from saveScoringModelED.
 // ED-only: same gate as the rest of the editable settings surfaces.
 function saveNotificationTemplate() {
-  if (!_cfgEdGuard('Only the Executive Director can edit notification templates')) return;
+  if (!_cfgEdGuard('You do not have authority to edit notification templates', 'manageNotifications')) return;
   var ed = _ntfReadEditorState();
   if (!ed) return;
   var all  = (window._appSettings && window._appSettings.email_templates) || {};
@@ -5089,7 +5089,7 @@ async function renderConfigPanel() {
     +       '</div>'
     +     '</div>'
     +   '</div>'
-    +   '<div style="font-size:11px;color:var(--muted);margin-top:8px;padding:0 0 4px;">Only the Executive Director can change this. Support sessions always appear in the Audit Log (action &ldquo;support_session_started&rdquo;).</div>'
+    +   '<div style="font-size:11px;color:var(--muted);margin-top:8px;padding:0 0 4px;">Only staff with the Config authority can change this. Support sessions always appear in the Audit Log (action &ldquo;support_session_started&rdquo;).</div>'
     + '</div>'
 
     + '<div class="cfg-section">'
@@ -5144,17 +5144,22 @@ function _cfgCopyValue(btn) {
 // ED-tier gate for the Settings > Config save handlers (super_user inherits
 // ED authority platform-wide). One definition — six hand-copies drifted
 // before (one had even dropped super_user).
-function _cfgEdGuard(msg){
-  var role = window.currentRole || window._realRole;
-  if (role !== 'ed' && role !== 'super_user') {
-    showToast(msg || 'Only the Executive Director can change this setting', {type:'error'});
+function _cfgEdGuard(msg, action){
+  // Configurable via Settings -> Approval Authority -> Settings & Administration
+  // (default ED; super_user inherits). `action` picks the authority key.
+  var role = window._realRole || window.currentRole || '';
+  var ok = (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can)
+    ? APPROVAL_AUTHORITY.can(action || 'manageConfig', role)
+    : (role === 'ed' || role === 'super_user');
+  if (!ok) {
+    showToast(msg || 'You do not have authority to change this setting', {type:'error'});
     return false;
   }
   return true;
 }
 
 function saveRfqThreshold() {
-  if (!_cfgEdGuard('Only the Executive Director can change the RFQ threshold')) return;
+  if (!_cfgEdGuard('You do not have authority to change the RFQ threshold', 'manageConfig')) return;
   var inp = document.getElementById('cfg_rfq_threshold');
   if (!inp) return;
   var val = parseFloat(inp.value);
@@ -5167,7 +5172,7 @@ function saveRfqThreshold() {
 }
 
 function saveToastTimeout() {
-  if (!_cfgEdGuard('Only the Executive Director can change this setting')) return;
+  if (!_cfgEdGuard('You do not have authority to change this setting', 'manageConfig')) return;
   var inp = document.getElementById('cfg_toast_timeout');
   if (!inp) return;
   var val = parseInt(inp.value, 10);
@@ -5182,7 +5187,7 @@ window.saveToastTimeout = saveToastTimeout;
 
 // Applicant portal master switch (external self-serve applications).
 function saveExternalAppsEnabled() {
-  if (!_cfgEdGuard('Only the Executive Director can change this setting')) return;
+  if (!_cfgEdGuard('You do not have authority to change this setting', 'manageConfig')) return;
   var cb = document.getElementById('cfg_external_apps');
   if (!cb) return;
   var on = !!cb.checked;
@@ -5200,7 +5205,7 @@ window.saveExternalAppsEnabled = saveExternalAppsEnabled;
 // band-number verification: registry numbers must be 10 digits starting with
 // this prefix. Blank clears the setting and disables the check.
 function saveNationBandNumber() {
-  if (!_cfgEdGuard('Only the Executive Director can change this setting')) return;
+  if (!_cfgEdGuard('You do not have authority to change this setting', 'manageConfig')) return;
   var inp = document.getElementById('cfg_nation_band');
   if (!inp) return;
   var val = (inp.value || '').trim();
@@ -5219,7 +5224,7 @@ window.saveNationBandNumber = saveNationBandNumber;
 // updated_by }; the PDF lives at a fixed path in the nation's OWN bucket.
 var HOUSING_POLICY_PDF_PATH = 'policy/housing-policy.pdf';
 async function saveHousingPolicy() {
-  if (!_cfgEdGuard('Only the Executive Director can change the housing policy')) return;
+  if (!_cfgEdGuard('You do not have authority to change the housing policy', 'manageConfig')) return;
   var ta = document.getElementById('cfg_policy_text');
   var fi = document.getElementById('cfg_policy_pdf');
   var text = ta ? (ta.value || '').trim() : '';
@@ -5272,7 +5277,7 @@ async function viewHousingPolicyPdf() {
 window.viewHousingPolicyPdf = viewHousingPolicyPdf;
 
 function saveEldersAgeMin() {
-  if (!_cfgEdGuard('Only the Executive Director can change this setting')) return;
+  if (!_cfgEdGuard('You do not have authority to change this setting', 'manageConfig')) return;
   var inp = document.getElementById('cfg_elders_age_min');
   if (!inp) return;
   var val = parseInt(inp.value, 10);
@@ -5287,7 +5292,7 @@ function saveEldersAgeMin() {
 // Toggle whether the platform operator may open a support session on this
 // nation (OCAP consent switch; read server-side by the support-login function).
 function saveSupportLoginEnabled() {
-  if (!_cfgEdGuard('Only the Executive Director can change platform support access')) return;
+  if (!_cfgEdGuard('You do not have authority to change platform support access', 'manageConfig')) return;
   var inp = document.getElementById('cfg_support_login');
   if (!inp) return;
   var enabled = !!inp.checked;
@@ -5710,7 +5715,7 @@ function _termsWireEditor() {
 }
 
 function saveTermsDoc() {
-  if (!_cfgEdGuard('Only the Executive Director can edit terms & conditions')) return;
+  if (!_cfgEdGuard('You do not have authority to edit terms & conditions', 'editTermsContracts')) return;
   if (!_termsSelectedDoc) { showToast('Select a document first', {type:'error'}); return; }
 
   var bodyEl = document.getElementById('terms_body');
@@ -6657,7 +6662,7 @@ function _contractsReadClauses() {
 }
 
 function saveContractsDoc() {
-  if (!_cfgEdGuard('Only the Executive Director can edit contracts')) return;
+  if (!_cfgEdGuard('You do not have authority to edit contracts', 'editTermsContracts')) return;
   if (!_contractsSelectedDoc) { showToast('Select a document first', {type:'error'}); return; }
 
   var bodyEl = document.getElementById('contracts_body');
@@ -6745,7 +6750,7 @@ function _rfqDocEditorHtml() {
     + '</div>';
 }
 function saveRfqDocumentStrings() {
-  if (!_cfgEdGuard('Only the Executive Director can edit contracts')) return;
+  if (!_cfgEdGuard('You do not have authority to edit contracts', 'editTermsContracts')) return;
   var g = function(id){ var e = document.getElementById(id); return e ? e.value.trim() : ''; };
   var obj = {};
   _RFQDOC_EDIT_KEYS.forEach(function(grp){
@@ -6779,7 +6784,7 @@ window.saveRfqDocumentStrings  = saveRfqDocumentStrings;
 window.resetRfqDocumentStrings = resetRfqDocumentStrings;
 
 function toggleHideSignatures(el) {
-  if (!_cfgEdGuard('Only the Executive Director can change this')) { if (el) el.checked = _docSigsHidden(); return; }
+  if (!_cfgEdGuard('You do not have authority to change this', 'editTermsContracts')) { if (el) el.checked = _docSigsHidden(); return; }
   var on = !!(el && el.checked);
   persistSetting('hide_signatures', on, {
     auditAction: 'contracts_hide_signatures',

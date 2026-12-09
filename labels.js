@@ -33,7 +33,13 @@
         || (window.NATION_CONFIG && NATION_CONFIG.logo)
         || window.HLH_LOGO_DATA_URL || window.CLFN_LOGO_DATA_URL || '';
   }
-  function isAdmin() { var r = window.currentRole || ''; return r === 'ed' || r === 'super_user'; }
+  // Configurable: Settings -> Approval Authority -> Settings & Administration
+  // -> Unit Labels (default ED; super_user inherits).
+  function isAdmin() {
+    var r = window._realRole || window.currentRole || '';
+    if (window.APPROVAL_AUTHORITY && typeof APPROVAL_AUTHORITY.can === 'function') return APPROVAL_AUTHORITY.can('manageUnitLabels', r);
+    return r === 'ed' || r === 'super_user';
+  }
   // Default untyped calls to 'info' so confirmations are visible; callers
   // passing {type:'error'} keep their type.
   function toast(m, o) { if (typeof showToast === 'function') showToast(m, (o && o.type) ? o : Object.assign({type:'info'}, o || {})); }
@@ -379,7 +385,7 @@
   }
 
   window._lblSaveConfig = async function () {
-    if (!isAdmin()) { toast('Only the ED can change label settings'); return; }
+    if (!isAdmin()) { toast('You do not have authority to change label settings'); return; }
     if (!_lblNation()) { toast('Nation is not configured — cannot save label settings', { type: 'error' }); return; }
     var g = function (id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
     var row = {
@@ -412,7 +418,7 @@
   };
 
   window._lblSaveContacts = async function () {
-    if (!isAdmin()) { toast('Only the ED can change contacts'); return; }
+    if (!isAdmin()) { toast('You do not have authority to change contacts'); return; }
     var clean = S.contacts.map(function (c) { return { label: (c.label || '').trim(), phone: (c.phone || '').trim() }; })
       .filter(function (c) { return c.label || c.phone; });
     if (clean.length < 2 || clean.length > 3) { toast('Enter 2 or 3 emergency contacts', { type: 'error' }); return; }

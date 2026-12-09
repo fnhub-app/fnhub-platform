@@ -162,6 +162,18 @@ var APPROVAL_AUTHORITY = (function() {
     // approval -- e.g. either the HM or the ED. The HM can still choose
     // "Deferred to ED" to hand a specific unit up.
     approveUnitBudget:        ['housing_manager', 'ed'],
+    // ── Settings & administration pages (all default ED; super_user inherits)
+    manageNotifications:      ['ed'],   // Settings -> Notifications (templates, recipients)
+    viewAuditLog:             ['ed'],   // Settings -> Audit Log
+    editTermsContracts:       ['ed'],   // Settings -> Terms & Conditions + Contracts
+    manageConfig:             ['ed'],   // Settings -> Config (integrations, policy text, thresholds)
+    manageUnitLabels:         ['ed'],   // Settings -> Unit Labels (maintenance QR)
+    editOccupancyStandards:   ['ed'],   // Settings -> Occupancy
+    editRentModel:            ['ed'],   // Settings -> Rent Model
+    manageTwoFactor:          ['ed'],   // 2FA policy per role + reset a user's 2FA
+    manageAiFeatures:         ['ed'],   // Settings -> Nation -> AI features
+    editSupportFaq:           ['ed'],   // Settings -> Nation -> Support FAQ + data sharing
+    signOffPriceReference:    ['ed'],   // Settings -> Reno Budget -> External Price Reference
     // Who can archive a unit (soft-delete from Inventory)
     archiveUnit:              ['ed'],
     // Who can set a unit's GPS coordinates and house photo
@@ -518,6 +530,17 @@ var APPROVAL_AUTHORITY = (function() {
       editApprovalAuthority:    'Edit approval authorities',
       manageStaff:              'Add / edit staff',
       approveUnitBudget:        'Approve unit renovation budget (any one listed role completes it)',
+      manageNotifications:      'Notifications &mdash; templates &amp; recipients',
+      viewAuditLog:             'View the Audit Log',
+      editTermsContracts:       'Edit Terms &amp; Conditions and Contracts',
+      manageConfig:             'Config &amp; nation settings &mdash; integrations, policy text, thresholds',
+      manageUnitLabels:         'Unit Labels (maintenance QR)',
+      editOccupancyStandards:   'Edit occupancy standards',
+      editRentModel:            'Edit the rent model',
+      manageTwoFactor:          'Two-factor policy &amp; reset a user&rsquo;s 2FA',
+      manageAiFeatures:         'Turn AI features on / off',
+      editSupportFaq:           'Edit the Support FAQ &amp; data-sharing page',
+      signOffPriceReference:    'Sign off the External Price Reference',
       archiveUnit:              'Archive a unit',
       setUnitLocation:          'Set unit GPS location &amp; house photo',
       managePhases:             'Add / manage unit &amp; project phases',
@@ -559,6 +582,7 @@ var APPROVAL_AUTHORITY = (function() {
       'Inventory':            ['approveUnitBudget', 'archiveUnit', 'setUnitLocation', 'managePhases'],
       'Inspections':          ['approveInspection'],
       'Tenants':              ['issueEvictionNotice','manageBcr','mergeTenants','archiveTenantFiles','manageRentals'],
+      'Settings & Administration': ['manageNotifications','viewAuditLog','editTermsContracts','manageConfig','manageUnitLabels','editOccupancyStandards','editRentModel','manageTwoFactor','manageAiFeatures','editSupportFaq','signOffPriceReference'],
       'System':               ['accessSettings','editApprovalAuthority','manageStaff','manageStaffRecord','manageAllStaffRoles'],
       'Finance':              ['viewFinanceCard','recordPayment','createInvoice','createArrangement','manageLoan','reverseTransaction','approveJournalEntry','approveLoan','approveWriteOff'],
       'Leadership Dashboard': ['accessLeadershipDashboard'],
