@@ -245,14 +245,14 @@
     wrap.innerHTML =
       '<div class="tic-shell" style="max-width:1000px;">' +
         '<div class="tic-hero">' +
-          '<div>' +
-            '<div class="tic-eyebrow">OPERATIONS</div>' +
-            '<div class="tic-hero-title" style="font-family:var(--serif);">Batch Maintenance Requests</div>' +
-            '<div class="txt-xs-muted">Import a schedule and create one draft request per unit.</div>' +
+          '<div class="tic-hero-main">' +
+            '<div class="lbl-uppercase-sm">Operations</div>' +
+            '<h2 class="tic-name">Batch Maintenance Requests</h2>' +
+            '<div class="tic-hero-sub">Import a schedule and create one draft request per unit.</div>' +
           '</div>' +
-          '<button type="button" class="tic-close" onclick="closeBatchMrModal()" aria-label="Close">&times;</button>' +
+          '<button type="button" class="tic-close-btn" onclick="closeBatchMrModal()" aria-label="Close">✕</button>' +
         '</div>' +
-        '<div class="tic-body" style="padding:16px;">' +
+        '<div class="tic-body">' +
           '<div id="bmr_step_upload">' +
             '<div class="tic-section-h">1 &middot; Upload or paste the schedule</div>' +
             '<div class="f" style="margin:10px 0;">' +
@@ -270,6 +270,7 @@
               '<button type="button" class="btn btn-primary" id="bmr_parse_btn" onclick="_bmrParse()">Read schedule &rarr;</button>' +
               '<span id="bmr_parse_status" class="txt-xs-muted" style="margin-left:10px;"></span>' +
             '</div>' +
+            '<div id="bmr_existing_drafts" style="margin-top:16px;"></div>' +
           '</div>' +
           '<div id="bmr_step_preview" style="display:none;">' +
             '<div class="tic-section-h">2 &middot; Review &amp; match</div>' +
@@ -278,7 +279,7 @@
                 '<select id="bmr_contractor" style="width:100%;"></select></div>' +
               '<div class="f" style="min-width:200px;"><label>Category</label>' +
                 '<input type="text" id="bmr_category" value="Other" readonly style="width:100%;background:var(--surface);"/></div>' +
-              '<div class="txt-xs-muted" style="padding-bottom:8px;">Created as <strong>drafts</strong>. Target date = each row’s assessment date.</div>' +
+              '<label class="txt-xs-muted" style="display:flex;align-items:center;gap:6px;padding-bottom:9px;cursor:pointer;"><input type="checkbox" id="bmr_submit_now" style="accent-color:var(--yellow);"/> Submit immediately (skip draft — send to the approval queue)</label>' +
             '</div>' +
             '<div id="bmr_counts" class="txt-xs-muted" style="margin:6px 0;"></div>' +
             '<div class="std-scroll" style="max-height:46vh;overflow:auto;">' +
@@ -291,12 +292,11 @@
           '</div>' +
         '</div>' +
         '<div class="tic-footer">' +
-          '<div id="bmr_saved_indicator" class="txt-xs-muted"></div>' +
-          '<div class="flex-gap8">' +
-            '<button type="button" class="btn btn-ghost" onclick="closeBatchMrModal()">Cancel</button>' +
-            '<button type="button" class="btn btn-ghost" id="bmr_back_btn" style="display:none;" onclick="_bmrBack()">&larr; Back</button>' +
-            '<button type="button" class="btn btn-primary" id="bmr_create_btn" style="display:none;" onclick="_bmrCreate()">Create draft requests</button>' +
-          '</div>' +
+          '<span id="bmr_saved_indicator" class="txt-xs-muted"></span>' +
+          '<span class="tic-footer-spacer"></span>' +
+          '<button type="button" class="btn btn-ghost" id="bmr_back_btn" style="display:none;" onclick="_bmrBack()">← Back</button>' +
+          '<button type="button" class="btn btn-ghost" onclick="closeBatchMrModal()">Cancel</button>' +
+          '<button type="button" class="btn btn-primary" id="bmr_create_btn" style="display:none;" onclick="_bmrCreate()">Create draft requests</button>' +
         '</div>' +
       '</div>';
     document.body.appendChild(wrap);
@@ -338,6 +338,7 @@
     var ps = document.getElementById('bmr_parse_status'); if (ps) ps.textContent = '';
     var fs = document.getElementById('bmr_file_status'); if (fs) fs.textContent = '';
     var pa = document.getElementById('bmr_paste'); if (pa) pa.value = '';
+    _bmrRenderExistingDrafts();
     document.getElementById('batchMrModal').classList.add('is-open');
   };
   window.closeBatchMrModal = function () {
@@ -453,7 +454,7 @@
   };
 
   // ---- Create ------------------------------------------------------------------
-  function _buildSow(unit, row, ct) {
+  function _buildSow(unit, row, ct, submitNow) {
     var pn = (typeof nextProjectNumber === 'function') ? nextProjectNumber(unit.id) : ('SOW-' + new Date().getFullYear() + '-01');
     var today = new Date().toISOString().slice(0, 10);
     var who = (window.HOUSING_SESSION && (HOUSING_SESSION.name || HOUSING_SESSION.email)) || '';
@@ -490,7 +491,9 @@
       project_number: pn,
       created_at: today,
       amount: 0,
-      approval_status: ''   // DRAFT - does not enter the approval queue
+      // '' = draft (stays out of the approval queue); 'submitted' = enters the
+      // "Renovations Waiting Approval" queue for HM/ED sign-off.
+      approval_status: submitNow ? 'submitted' : ''
     };
   }
 
@@ -501,6 +504,7 @@
     if (!sel.length) { _toast('Select at least one matched row to create.', { type: 'error' }); return; }
     if (!ct) { _toast('Choose the contractor to assign these to.', { type: 'error' }); return; }
 
+    var submitNow = !!(document.getElementById('bmr_submit_now') || {}).checked;
     var proceed = function () {
       if (typeof upsertSowInList !== 'function') { _toast('Maintenance Request engine not loaded on this page.', { type: 'error' }); return; }
       var units = _units();
@@ -509,15 +513,16 @@
         var unit = units.find(function (u) { return u && u.id === r.unitId; });
         if (!unit) { failed++; return; }
         try {
-          var sow = _buildSow(unit, r, ct);
+          var sow = _buildSow(unit, r, ct, submitNow);
           upsertSowInList(unit.id, sow);
-          // NOTE: deliberately do NOT sync the contractor_work_orders projection
-          // here. These are drafts; the portal projection (and any contractor
-          // visibility) happens when staff open + submit each request via
-          // saveSOW, keeping drafts invisible to the contractor until then.
+          // A draft stays out of the contractor portal; a submitted request syncs
+          // the contractor_work_orders projection just like a normal submit does.
+          if (submitNow && typeof window.sbSyncContractorWorkOrder === 'function') {
+            try { window.sbSyncContractorWorkOrder(sow, unit); } catch (e) {}
+          }
           if (typeof auditEntry === 'function') {
-            auditEntry('SOW:' + unit.id, 'sow_created',
-              'Batch mould-inspection request ' + sow.project_number + ' (contractor: ' + (ct.name || '') + ')',
+            auditEntry('SOW:' + unit.id, submitNow ? 'sow_submitted' : 'sow_created',
+              'Batch mould-inspection request ' + sow.project_number + ' (contractor: ' + (ct.name || '') + (submitNow ? '; submitted' : '; draft') + ')',
               window.currentRole || 'staff');
           }
           made++;
@@ -525,18 +530,91 @@
       });
       if (typeof renderWorklist === 'function' && document.getElementById('worklist_body')) renderWorklist();
       if (typeof renderInventoryView === 'function' && document.getElementById('inventoryView')) renderInventoryView();
-      _toast('Created ' + made + ' draft Maintenance Request' + (made === 1 ? '' : 's')
+      _toast('Created ' + made + (submitNow ? ' Maintenance Request' : ' draft Maintenance Request') + (made === 1 ? '' : 's')
+        + (submitNow ? ' and sent them to the approval queue' : '')
         + (failed ? ' (' + failed + ' could not be created)' : '') + '.', { type: failed ? 'error' : 'info' });
       window.closeBatchMrModal();
     };
 
+    _bmrDoCreate(submitNow, sel, ct, proceed);
+  };
+
+  // ---- Bulk-submit requests this importer already created as drafts ------------
+  // Precisely targets ONLY the importer's own drafts (via the requestSource
+  // marker), so it never touches unrelated hand-made drafts.
+  var _BMR_SOURCE = 'Assessment schedule (batch import)';
+  function _bmrFindMyBatchDrafts() {
+    var out = [];
+    var cache = window._sowCache || {};
+    Object.keys(cache).forEach(function (uid) {
+      var list = (typeof getUnitSowList === 'function') ? getUnitSowList(uid) : [];
+      list.forEach(function (sow) {
+        if (!sow || sow.archived || sow.cancelled) return;
+        var st = sow.approval_status || '';
+        if (st !== '' && st !== 'draft') return;
+        if ((sow.requestSource || '') !== _BMR_SOURCE) return;
+        out.push({ uid: uid, sow: sow });
+      });
+    });
+    return out;
+  }
+  function _bmrRenderExistingDrafts() {
+    var mount = document.getElementById('bmr_existing_drafts');
+    if (!mount) return;
+    var found = _bmrFindMyBatchDrafts();
+    if (!found.length) { mount.innerHTML = ''; return; }
+    var n = found.length;
+    mount.innerHTML =
+      '<div class="tic-section-h" style="margin-top:4px;">Already imported</div>' +
+      '<div class="txt-xs-muted" style="margin:8px 0;">You have <strong>' + n + '</strong> batch-imported draft request' + (n === 1 ? '' : 's') +
+        ' not yet submitted. Submit them to send them to the approval queue for sign-off.</div>' +
+      '<button type="button" class="btn btn-ghost" onclick="_bmrSubmitExistingDrafts()">⏫ Submit ' + n + ' draft' + (n === 1 ? '' : 's') + ' to the approval queue</button>';
+  }
+  window._bmrSubmitExistingDrafts = function () {
+    var found = _bmrFindMyBatchDrafts();
+    if (!found.length) { _toast('No batch-imported draft requests to submit.', { type: 'info' }); return; }
+    var go = function () {
+      var units = _units(), n = 0;
+      found.forEach(function (f) {
+        try {
+          f.sow.approval_status = 'submitted';
+          upsertSowInList(f.uid, f.sow);
+          if (typeof window.sbSyncContractorWorkOrder === 'function') {
+            var unit = units.find(function (u) { return u && u.id === f.uid; });
+            try { window.sbSyncContractorWorkOrder(f.sow, unit || null); } catch (e) {}
+          }
+          if (typeof auditEntry === 'function') {
+            auditEntry('SOW:' + f.uid, 'sow_submitted',
+              'Batch submit of imported mould-inspection request ' + (f.sow.project_number || ''),
+              window.currentRole || 'staff');
+          }
+          n++;
+        } catch (e) {}
+      });
+      if (typeof renderWorklist === 'function' && document.getElementById('worklist_body')) renderWorklist();
+      _toast('Submitted ' + n + ' request' + (n === 1 ? '' : 's') + ' to the approval queue.', { type: 'info' });
+      window.closeBatchMrModal();
+    };
     if (typeof showConfirm === 'function') {
       showConfirm({
-        title: 'Create draft requests?',
-        message: 'Create ' + sel.length + ' draft Maintenance Request' + (sel.length === 1 ? '' : 's')
-          + ', each assigned to ' + _esc(ct.name || 'the contractor')
-          + '? They will be drafts - nothing enters approval or notifies anyone until you submit each one.',
-        confirmText: 'Create drafts'
+        title: 'Submit imported drafts?',
+        message: 'Submit <strong>' + found.length + '</strong> batch-imported draft Maintenance Request' + (found.length === 1 ? '' : 's') +
+          ' into the approval queue for sign-off? (These are the requests this importer created.)',
+        confirmText: 'Submit all'
+      }).then(function (ok) { if (ok) go(); });
+    } else { go(); }
+  };
+
+  function _bmrDoCreate(submitNow, sel, ct, proceed) {
+    if (typeof showConfirm === 'function') {
+      showConfirm({
+        title: submitNow ? 'Create & submit requests?' : 'Create draft requests?',
+        message: 'Create ' + sel.length + ' Maintenance Request' + (sel.length === 1 ? '' : 's')
+          + ', each assigned to ' + _esc(ct.name || 'the contractor') + '. '
+          + (submitNow
+            ? 'They will be <strong>submitted</strong> straight into the approval queue for sign-off.'
+            : 'They will be <strong>drafts</strong> - nothing enters approval or notifies anyone until you submit each one.'),
+        confirmText: submitNow ? 'Create & submit' : 'Create drafts'
       }).then(function (ok) { if (ok) proceed(); });
     } else {
       proceed();
