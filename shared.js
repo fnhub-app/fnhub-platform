@@ -111,7 +111,7 @@ window.showAlert = function(opts) {
         '</div>' +
       '</div>';
     document.body.appendChild(ov);
-    function close(){ if (ov.parentNode) ov.parentNode.removeChild(ov); resolve(); }
+    function close(){ if (ov.parentNode) ov.parentNode.removeChild(ov); resolve(undefined); }
     ov.querySelectorAll('[data-al-close]').forEach(function(b){ b.onclick = close; });
     ov.addEventListener('click', function(e){ if (e.target === ov) close(); });
   });
@@ -409,14 +409,14 @@ window.loadJsPdf = function loadJsPdf(opts) {
       // Dedupe: reuse an in-flight/loaded tag rather than injecting twice.
       var existing = document.querySelector('script[src="' + src + '"]');
       if (existing) {
-        if (existing.dataset.jspdfLoaded) return resolve();
-        existing.addEventListener('load',  function(){ resolve(); });
+        if (existing.dataset.jspdfLoaded) return resolve(undefined);
+        existing.addEventListener('load',  function(){ resolve(undefined); });
         existing.addEventListener('error', function(){ reject(new Error('script load failed: ' + src)); });
         return;
       }
       var s = document.createElement('script');
       s.src = src;
-      s.onload  = function(){ s.dataset.jspdfLoaded = '1'; resolve(); };
+      s.onload  = function(){ s.dataset.jspdfLoaded = '1'; resolve(undefined); };
       // Remove the tag on failure: a <script> that already fired `error` never
       // re-dispatches it, so a left-behind stale tag made the NEXT loadJsPdf call
       // attach listeners that never fire and the retry promise hung forever.
@@ -472,7 +472,7 @@ window._posHookJsPdf = function(){
   window.addEventListener('load', hook);
   // Print windows: translate the HTML written into a new blank window.
   try {
-    var _open = window.open;
+    var _open = /** @type {any} */ (window.open);
     if (typeof _open === 'function' && !_open.__posWrapped) {
       var wrapped = function(){
         var w = _open.apply(window, arguments);
@@ -1002,7 +1002,43 @@ window._compressBlobToJpeg = function(blob, maxEdge, quality){
   //   2. NATION_CONFIG.role_labels     — build-time per-nation override
   //   3. ROLE_LABELS                   — system default
   // The role *key* itself is never overridden; only the display string changes.
+  // ── Custom positions ────────────────────────────────────────────────
+  // Nation-defined positions (e.g. "Director of Housing") stored in
+  // housing_settings.custom_positions as [{key:'pos_…', title, short, base}].
+  // Each is BUILT ON a base role: staff.role keeps the base role (data access,
+  // RLS and every capability check), the position only changes the title and
+  // the person's approvals. Keys always start with "pos_".
+  var _BASE_ALLOWED = ['housing_manager','housing_employee_l2','housing_employee_l1','field_employee','cfo','finance_l1'];
+  function customPositions(){
+    var raw = (window._appSettings && window._appSettings.custom_positions) || [];
+    if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch(e){ raw = []; } }
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(function(p){
+      return p && typeof p.key === 'string' && p.key.indexOf('pos_') === 0
+          && p.title && _BASE_ALLOWED.indexOf(p.base) !== -1;
+    });
+  }
+  function customPosition(key){
+    if (!key || String(key).indexOf('pos_') !== 0) return null;
+    var list = customPositions();
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i];
+    return null;
+  }
+  function isCustomPosition(key){ return !!customPosition(key); }
+  // The signed-in person's custom position, when it is valid and active:
+  // defined, built on their actual base role, and not overridden by "view as".
+  function sessionPosition(){
+    var key = window.currentPosition || (window.HOUSING_SESSION && window.HOUSING_SESSION.position) || null;
+    if (!key || window._viewAsRole) return null;
+    var def = customPosition(key);
+    if (!def) return null;
+    var real = normalizeRole(window._realRole || window.currentRole || '');
+    return (def.base === real) ? def : null;
+  }
+
   function roleLabel(role){
+    var _cp = customPosition(role);
+    if (_cp) return _cp.title;
     var r = normalizeRole(role);
     var db = (window._appSettings && window._appSettings.role_labels) || null;
     if (db && r && db[r]) return db[r];
@@ -1013,6 +1049,8 @@ window._compressBlobToJpeg = function(blob, maxEdge, quality){
 
   // Short name for a position (badges / avatars). Same 3-layer fallback.
   function roleShort(role){
+    var _cp = customPosition(role);
+    if (_cp) return _cp.short || String(_cp.title).split(/\s+/).map(function(w){ return w.charAt(0); }).join('').toUpperCase().slice(0, 8);
     var r = normalizeRole(role);
     var db = (window._appSettings && window._appSettings.role_short) || null;
     if (db && r && db[r]) return db[r];
@@ -1140,6 +1178,11 @@ window._compressBlobToJpeg = function(blob, maxEdge, quality){
     assertRole:             assertRole,
     roleLabel:              roleLabel,
     roleShort:              roleShort,
+    customPositions:        customPositions,
+    customPosition:         customPosition,
+    isCustomPosition:       isCustomPosition,
+    sessionPosition:        sessionPosition,
+    BASE_ROLES_FOR_POSITIONS: _BASE_ALLOWED,
     positionTokens:         positionTokens,
     ROLE_SHORTS:            ROLE_SHORTS,
     effectiveRole:          effectiveRole,

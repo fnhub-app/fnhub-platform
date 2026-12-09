@@ -53,20 +53,45 @@ serve(async (req) => {
 
     // --- Caller must be active ed / super_user ---
     const callerEmail = (user.email || '').toLowerCase()
-    const { data: callerRows } = await admin.from('staff').select('role').eq('email', callerEmail).eq('is_active', true).limit(1)
-    const callerRole = (callerRows && callerRows.length) ? normRole((callerRows[0] as { role?: string }).role || '') : ''
+    // select=* so a nation that hasn't added staff.position yet still works.
+    const { data: callerRows } = await admin.from('staff').select('*').eq('email', callerEmail).eq('is_active', true).limit(1)
+    const callerRow = (callerRows && callerRows.length) ? (callerRows[0] as { role?: string; position?: string | null }) : null
+    const callerRole = callerRow ? normRole(callerRow.role || '') : ''
+    // Custom position (housing_settings.custom_positions) built on the
+    // caller's base role: an explicit grant ("pos_x") or block ("!pos_x") in
+    // the authority list wins; otherwise the base role's answer stands.
+    let callerPos = ''
+    if (callerRow && callerRow.position && String(callerRow.position).indexOf('pos_') === 0) {
+      try {
+        const { data: cpRows } = await admin.from('housing_settings').select('value').eq('key', 'custom_positions').limit(1)
+        let cp: any = cpRows && cpRows[0] ? cpRows[0].value : null
+        if (typeof cp === 'string') { try { cp = JSON.parse(cp) } catch { cp = null } }
+        if (Array.isArray(cp)) {
+          const def = cp.find((p: any) => p && p.key === callerRow.position)
+          if (def && normRole(String(def.base || '')) === callerRole) callerPos = String(def.key)
+        }
+      } catch (_) { /* no position -> base role only */ }
+    }
     // Who may reset is the nation's manageTwoFactor approval authority
     // (Settings -> Approval Authority), read server-side so a tampered client
     // can't widen it. Default ED; super_user inherits whatever ED holds.
     let allowed: string[] = ['ed']
+    let rawAllowed: string[] = []
     try {
       const { data: aaRows } = await admin.from('housing_settings').select('value').eq('key', 'approval_authority').limit(1)
       let aa: any = aaRows && aaRows[0] ? aaRows[0].value : null
       if (typeof aa === 'string') { try { aa = JSON.parse(aa) } catch { aa = null } }
       if (aa && typeof aa === 'object' && 'value' in aa && typeof aa.value === 'object') aa = aa.value
-      if (aa && Array.isArray(aa.manageTwoFactor)) allowed = aa.manageTwoFactor.map((r: unknown) => normRole(String(r)))
+      if (aa && Array.isArray(aa.manageTwoFactor)) {
+        rawAllowed = aa.manageTwoFactor.map((r: unknown) => String(r))
+        allowed = rawAllowed.map((r) => normRole(r))
+      }
     } catch (_) { /* fall back to the ED default */ }
-    const callerOk = allowed.indexOf(callerRole) !== -1 || (callerRole === 'super_user' && allowed.indexOf('ed') !== -1)
+    let callerOk = allowed.indexOf(callerRole) !== -1 || (callerRole === 'super_user' && allowed.indexOf('ed') !== -1)
+    if (callerPos) {
+      if (rawAllowed.indexOf(callerPos) !== -1) callerOk = true
+      else if (rawAllowed.indexOf('!' + callerPos) !== -1) callerOk = false
+    }
     if (!callerRole || !callerOk) {
       return json({ error: 'You do not have authority to reset two-factor.' }, 403)
     }

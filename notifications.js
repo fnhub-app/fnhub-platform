@@ -4093,13 +4093,36 @@ async function _sendEventSms(eventKey, toNumber, tokens, entity) {
 // matches first), but within a role the order is whatever PostgREST
 // returned (no specific guarantee).
 async function _resolveActiveStaffForRoles(roles) {
+  // Role lists may carry custom positions (housing_settings.custom_positions):
+  //   'pos_x'  → also send to people in that position
+  //   '!pos_x' → don't send to people in that position
+  //   absent   → people in a position follow their base role's tick
+  var P = window.CLFN_PERMS;
+  var list = (roles || []).map(String);
+  var plain = [], posGrant = {}, posDeny = {};
+  list.forEach(function(r){
+    if (r.charAt(0) === '!') posDeny[r.slice(1)] = true;
+    else if (r.indexOf('pos_') === 0) posGrant[r] = true;
+    else plain.push(r);
+  });
+  var posDef = function(key){ return (P && P.customPosition) ? P.customPosition(key) : null; };
+  // Base roles to load: ticked roles + the base of each granted position.
+  var bases = plain.slice();
+  Object.keys(posGrant).forEach(function(k){ var d = posDef(k); if (d && bases.indexOf(d.base) === -1) bases.push(d.base); });
   var seen = {};
   var out  = [];
-  for (var i = 0; i < roles.length; i++) {
-    var rcps = await _sbLoadActiveStaffByRole(roles[i]);
+  for (var i = 0; i < bases.length; i++) {
+    var base = bases[i];
+    var baseTicked = plain.indexOf(base) !== -1;
+    var rcps = await _sbLoadActiveStaffByRole(base);
     for (var j = 0; j < rcps.length; j++) {
       var r = rcps[j];
       if (!r || !r.email) continue;
+      var d = (r.position && posDef(r.position)) || null;
+      var include;
+      if (d && d.base === base) include = posGrant[d.key] ? true : (posDeny[d.key] ? false : baseTicked);
+      else include = baseTicked;
+      if (!include) continue;
       var k = r.email.toLowerCase();
       if (seen[k]) continue;
       seen[k] = true;
@@ -4373,6 +4396,22 @@ function _ntfRenderEditorHtml(eventKey) {
       return '<label class="ntf-role-check">'
            +   '<input type="checkbox" ' + gridDataAttr + '="' + _ntfEsc(rk) + '"' + checked + '/>'
            +   '<span>' + _ntfEsc(label) + '</span>'
+           + '</label>';
+    }).join('') + _buildPositionSelects(checkedRoles, gridDataAttr);
+  }
+  // Added positions: a small Same-as-base / Yes / No select each.
+  function _buildPositionSelects(checkedRoles, gridDataAttr) {
+    var P = window.CLFN_PERMS;
+    if (!P || !P.customPositions) return '';
+    var arr = checkedRoles || [];
+    return P.customPositions().filter(function(p){ return NTF_ROLE_CHOICES.indexOf(p.base) !== -1; }).map(function(p){
+      var st = arr.indexOf(p.key) !== -1 ? 'grant' : (arr.indexOf('!' + p.key) !== -1 ? 'deny' : 'inherit');
+      var opt = function(v, t){ return '<option value="' + v + '"' + (st === v ? ' selected' : '') + '>' + t + '</option>'; };
+      return '<label class="ntf-role-check" style="gap:6px;">'
+           +   '<span>' + _ntfEsc(p.title) + '</span>'
+           +   '<select ' + gridDataAttr + '-pos="' + _ntfEsc(p.key) + '" style="font-size:11px;padding:2px 4px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text);">'
+           +     opt('inherit', 'Same as ' + _ntfEsc(P.roleShort(p.base))) + opt('grant', 'Yes') + opt('deny', 'No')
+           +   '</select>'
            + '</label>';
     }).join('');
   }
@@ -4712,12 +4751,16 @@ function resetNotificationTemplate() {
     rolesEl.querySelectorAll('input[type="checkbox"][data-ntf-role]').forEach(function(cb){
       cb.checked = !!defaultRoles[cb.getAttribute('data-ntf-role')];
     });
+    rolesEl.querySelectorAll('select[data-ntf-role-pos]').forEach(function(sel){ sel.value = 'inherit'; });
   }
   var defaultCc = (cfg.defaultCcRoles || []).reduce(function(m,r){ m[r] = true; return m; }, {});
   var ccEl = document.getElementById('ntf_cc_roles');
   if (ccEl) {
     ccEl.querySelectorAll('input[type="checkbox"][data-ntf-cc-role]').forEach(function(cb){
       cb.checked = !!defaultCc[cb.getAttribute('data-ntf-cc-role')];
+    });
+    ccEl.querySelectorAll('select[data-ntf-cc-role-pos]').forEach(function(sel){
+      sel.value = 'inherit';
     });
   }
   showToast('Reverted to default. Click Save to persist.', {type:'info'});
@@ -4862,6 +4905,10 @@ function _ntfReadEditorState() {
     rolesEl.querySelectorAll('input[type="checkbox"][data-ntf-role]').forEach(function(cb){
       if (cb.checked) roles.push(cb.getAttribute('data-ntf-role'));
     });
+    rolesEl.querySelectorAll('select[data-ntf-role-pos]').forEach(function(sel){
+      var k = sel.getAttribute('data-ntf-role-pos');
+      if (sel.value === 'grant') roles.push(k); else if (sel.value === 'deny') roles.push('!' + k);
+    });
   }
   var ccRoles = [];
   var ccEl = document.getElementById('ntf_cc_roles');
@@ -4869,9 +4916,15 @@ function _ntfReadEditorState() {
     ccEl.querySelectorAll('input[type="checkbox"][data-ntf-cc-role]').forEach(function(cb){
       if (cb.checked) ccRoles.push(cb.getAttribute('data-ntf-cc-role'));
     });
+    ccEl.querySelectorAll('select[data-ntf-cc-role-pos]').forEach(function(sel){
+      var k = sel.getAttribute('data-ntf-cc-role-pos');
+      if (sel.value === 'grant') ccRoles.push(k); else if (sel.value === 'deny') ccRoles.push('!' + k);
+    });
   }
+  // "Pick at least one" counts real recipients, not blocks.
+  var _anyRecipient = roles.some(function(r){ return String(r).charAt(0) !== '!'; });
   var isImplicitRecipient = cfg && (cfg.recipientType === 'applicant' || cfg.recipientType === 'tenant' || cfg.recipientType === 'contractor' || cfg.recipientType === 'rfq_contractor' || cfg.recipientType === 'field_employee' || cfg.recipientType === 'finance' || cfg.recipientType === 'letter');
-  if (!isImplicitRecipient && !roles.length) {
+  if (!isImplicitRecipient && !_anyRecipient) {
     showToast('Pick at least one recipient role', {type:'info'});
     return null;
   }

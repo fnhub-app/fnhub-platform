@@ -1563,12 +1563,8 @@ function _hubFeatureOk(it){
 function _hubRoleList(it){
   var roleList = it.roles || '';
   if (it.authority && window.APPROVAL_AUTHORITY && typeof APPROVAL_AUTHORITY.get === 'function'){
-    var ar = APPROVAL_AUTHORITY.get(it.authority);
-    if (Array.isArray(ar)){
-      var rr = ar.slice();
-      if (rr.indexOf('ed') !== -1 && rr.indexOf('super_user') === -1) rr.push('super_user');
-      roleList = rr.join(',');
-    }
+    var rr = APPROVAL_AUTHORITY.rolesFor ? APPROVAL_AUTHORITY.rolesFor(it.authority) : null; // incl. ED tier + own position
+    if (Array.isArray(rr)) roleList = rr.join(',');
   }
   return roleList;
 }
@@ -1788,7 +1784,8 @@ function showLanding() {
   // Role tag pill next to the name
   var tagEl = document.getElementById('emp_home_role_tag');
   if (tagEl) {
-    tagEl.textContent = roleLabels[role] || 'Staff';
+    var _hsp = (window.CLFN_PERMS && CLFN_PERMS.sessionPosition) ? CLFN_PERMS.sessionPosition() : null;
+    tagEl.textContent = (_hsp && _hsp.base === role) ? _hsp.title : (roleLabels[role] || 'Staff');
     tagEl.style.display = 'inline-flex';
   }
 

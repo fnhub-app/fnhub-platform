@@ -177,15 +177,35 @@ async function notifyStaffOfSubmission(admin: any, info: {
     if (evt.channels && typeof evt.channels === "object" && evt.channels.sms === false) return;
 
     // Recipients: configured roles (default Housing Manager), active + opted-in.
-    const roles = (Array.isArray(evt.recipientRoles) && evt.recipientRoles.length)
-      ? evt.recipientRoles.map((r: unknown) => normRole(String(r)))
+    // Entries may name custom positions: "pos_x" = also text that position,
+    // "!pos_x" = don't; absent = people in a position follow their base role.
+    const rawRoles: string[] = (Array.isArray(evt.recipientRoles) && evt.recipientRoles.length)
+      ? evt.recipientRoles.map((r: unknown) => String(r))
       : ["housing_manager"];
+    const roles = rawRoles.filter((r) => r.charAt(0) !== "!" && r.indexOf("pos_") !== 0).map((r) => normRole(r));
+    // deno-lint-ignore no-explicit-any
+    let posDefs: any[] = [];
+    try {
+      const cp = await settingValue(admin, "custom_positions");
+      if (Array.isArray(cp)) posDefs = cp;
+    } catch (_e) { /* no positions */ }
+    // select=* so a nation without staff.position still works.
     const { data: staffRows } = await admin
-      .from("staff").select("name, role, sms_number, sms_opt_in")
+      .from("staff").select("*")
       .eq("is_active", true).eq("sms_opt_in", true);
     // deno-lint-ignore no-explicit-any
-    const recipients = (staffRows || []).filter((s: any) =>
-      roles.indexOf(normRole(String(s.role || ""))) !== -1 && isE164(s.sms_number));
+    const recipients = (staffRows || []).filter((s: any) => {
+      if (!isE164(s.sms_number)) return false;
+      const base = normRole(String(s.role || ""));
+      const pos = s.position ? String(s.position) : "";
+      // deno-lint-ignore no-explicit-any
+      const def = pos ? posDefs.find((p: any) => p && p.key === pos && normRole(String(p.base || "")) === base) : null;
+      if (def) {
+        if (rawRoles.indexOf(pos) !== -1) return true;
+        if (rawRoles.indexOf("!" + pos) !== -1) return false;
+      }
+      return roles.indexOf(base) !== -1;
+    });
     if (!recipients.length) return;
 
     // Contractor name (for the message) and the trusted app link.

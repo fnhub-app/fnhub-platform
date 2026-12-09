@@ -54,6 +54,18 @@ interface ClfnModules {
 interface Window {
   posTitle: (role: string) => string;
   posShort: (role: string) => string;
+  // Position-name translation (shared.js / shared-ui.js)
+  posify: (s: string) => string;
+  posifyActive: () => boolean;
+  refreshPositionNames: () => void;
+  _posHookJsPdf: any;
+  // Signed-in person's custom position key ('pos_…'), or null (shared-auth.js)
+  currentPosition: string | null;
+  // Custom-position staff helpers (shared-data.js)
+  _staffPositionOptionsHtml: any;
+  _splitRolePosition: any;
+  _saveStaffPosition: any;
+  _staffRoleLabel: any;
   // --- Supabase / platform connection (shared-config.js) ---
   SUPABASE_URL: string;
   SUPABASE_ANON: string;
@@ -568,3 +580,4 @@ interface HTMLElement {
 interface Array<T> { _total?: number; }
 declare var showEmployeeHome: any;
 declare var _setFavicon: any;
+declare var refreshPositionNames: any;

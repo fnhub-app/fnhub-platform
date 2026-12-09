@@ -755,9 +755,13 @@ function _showView(id, renderFn) {
 // Uses CLFN_PERMS.roleLabel() for display names when available.
 function updateHeaderUser(role) {
   var perms = window.CLFN_PERMS;
+  // Signed-in person's own custom position (e.g. Director of Housing) shows
+  // as their title when the header is for their own base role.
+  var _sp = (perms && perms.sessionPosition) ? perms.sessionPosition() : null;
+  var _posRole = (_sp && _sp.base === role) ? _sp.key : null;
 
   // Display label — use CLFN_PERMS if available, fall back to simple map
-  var label = (perms && perms.roleLabel) ? perms.roleLabel(role) : (
+  var label = (perms && perms.roleLabel) ? perms.roleLabel(_posRole || role) : (
     { housing_employee_l1: 'Housing Staff', housing_employee_l2: 'Housing Staff',
       housing_manager: 'Housing Manager', ed: 'Executive Director',
       cfo: 'CFO', finance_l1: 'Finance Clerk' }[role] || 'Staff'
@@ -777,7 +781,8 @@ function updateHeaderUser(role) {
     return (words[0][0] + words[1][0]).toUpperCase();
   }
   var BADGE_ROLES = { housing_manager: 1, ed: 1, cfo: 1 };
-  var badge = BADGE_ROLES[role] ? _initialsFromLabel(label) : '';
+  var badge = _posRole ? ((perms.roleShort && perms.roleShort(_posRole)) || _initialsFromLabel(label))
+            : (BADGE_ROLES[role] ? _initialsFromLabel(label) : '');
 
   // Avatar initials — name initials if a session name exists, else
   // derive from the (renamed) label so the avatar tracks the rename

@@ -7902,6 +7902,53 @@ window.sendStaffMagicLink = sendStaffMagicLink;
 window._staffMagicClose   = _staffMagicClose;
 window._staffMagicCopy    = _staffMagicCopy;
 window._staffMagicEmail   = _staffMagicEmail;
+// ── Custom positions on the staff record ─────────────────────────────────
+// A custom position (housing_settings.custom_positions) is built on a base
+// role. The staff row keeps role = the base role (RLS + capabilities) and
+// carries position = 'pos_…'. Role pickers list positions as extra options;
+// these helpers turn a picked value back into {role, position}.
+function _staffPositionOptionsHtml(selected, allowedBases){
+  var P = window.CLFN_PERMS;
+  if (!P || !P.customPositions) return '';
+  var esc = (typeof escapeHtml === 'function') ? escapeHtml : function(v){ return String(v == null ? '' : v); };
+  var list = P.customPositions().filter(function(p){ return !allowedBases || allowedBases.indexOf(p.base) !== -1; });
+  if (!list.length) return '';
+  return '<optgroup label="Positions">' + list.map(function(p){
+    return '<option value="' + esc(p.key) + '"' + (selected === p.key ? ' selected' : '') + '>'
+      + esc(p.title) + ' (as ' + esc(P.roleShort(p.base)) + ')</option>';
+  }).join('') + '</optgroup>';
+}
+function _splitRolePosition(val){
+  var P = window.CLFN_PERMS;
+  var def = (P && P.customPosition) ? P.customPosition(val) : null;
+  return def ? { role: def.base, position: def.key } : { role: val, position: null };
+}
+// Best-effort PATCH of staff.position (separate request so a nation that
+// hasn't run 20261209_staff_position.sql still saves the role). Returns true
+// when saved, false when the column is missing / the save failed.
+async function _saveStaffPosition(filterQs, position){
+  try {
+    var r = await fetch(SUPABASE_URL + '/rest/v1/staff?' + filterQs, {
+      method: 'PATCH',
+      headers: Object.assign({}, HOUSING_HEADERS, { 'Prefer': 'return=minimal' }),
+      body: JSON.stringify({ position: position || null })
+    });
+    if (!r.ok) console.warn('[position] save skipped — run supabase/migrations/20261209_staff_position.sql', r.status);
+    return r.ok;
+  } catch(e){ console.warn('[position] save error', e); return false; }
+}
+// Display label for a staff row: their custom position title when set.
+function _staffRoleLabel(u){
+  var P = window.CLFN_PERMS;
+  var def = (u && u.position && P && P.customPosition) ? P.customPosition(u.position) : null;
+  if (def) return def.title;
+  return (P && P.roleLabel) ? P.roleLabel(sbMapRole(u)) : sbMapRole(u);
+}
+window._staffPositionOptionsHtml = _staffPositionOptionsHtml;
+window._splitRolePosition = _splitRolePosition;
+window._saveStaffPosition = _saveStaffPosition;
+window._staffRoleLabel = _staffRoleLabel;
+
 async function _sbEditStaffModal(id) {
   // Fetch current staff record
   var r = await fetch(SUPABASE_URL+'/rest/v1/staff?id=eq.'+id+'&select=*', { headers: HOUSING_HEADERS });
@@ -7911,6 +7958,10 @@ async function _sbEditStaffModal(id) {
 
   // Determine current housing role
   var currentHrole = sbMapRole(u);
+  // Selected option: their custom position when it's still defined on this
+  // base role, otherwise the plain role.
+  var _curPosDef = (u.position && window.CLFN_PERMS && CLFN_PERMS.customPosition) ? CLFN_PERMS.customPosition(u.position) : null;
+  var _curSel = (_curPosDef && _curPosDef.base === currentHrole) ? _curPosDef.key : currentHrole;
 
   // Build modal
   var modal = document.getElementById('editStaffModal');
@@ -7935,8 +7986,8 @@ async function _sbEditStaffModal(id) {
               var perms = window.CLFN_PERMS;
               if(!perms) return '<option value="housing_employee_l1">Housing Employee L1</option>';
               return Object.keys(perms.ROLE_LABELS).map(function(k){
-                return '<option value="'+escapeHtml(k)+'"'+(currentHrole===k?' selected':'')+'>'+escapeHtml(perms.roleLabel(k))+'</option>';
-              }).join('');
+                return '<option value="'+escapeHtml(k)+'"'+(_curSel===k?' selected':'')+'>'+escapeHtml(perms.roleLabel(k))+'</option>';
+              }).join('') + _staffPositionOptionsHtml(_curSel, null);
             })()
           +'</select></div>'
         +'<div class="f"><label>Feature Access <span style="font-weight:normal;color:var(--muted);">— untick to restrict; all ticked = full access</span></label>'
@@ -9509,6 +9560,8 @@ async function renderHousingUserTable(){
       var hr    = sbMapRole(u);
       var rc    = roleColors[hr] || {bg:'#f4f4f0', c:'#555'};
       var rl    = roleLabels[hr] || hr;
+      var _upos = (u.position && CLFN_PERMS.customPosition) ? CLFN_PERMS.customPosition(u.position) : null;
+      if (_upos && _upos.base === hr) rl = _upos.title;
       var isMe  = HOUSING_SESSION.email === (u.email||'').toLowerCase();
       var words = (u.name||'').trim().split(/\s+/);
       var initials = words.length >= 2
@@ -12770,7 +12823,9 @@ function saveSowList(unitId, sowList){
 
 async function saveStaffEdit(id, original, modal) {
   var name = (document.getElementById('edit_staff_name')||{}).value || '';
-  var hrole = (document.getElementById('edit_staff_role')||{}).value || 'housing_employee_l1';
+  var _picked = (document.getElementById('edit_staff_role')||{}).value || 'housing_employee_l1';
+  var _rp = _splitRolePosition(_picked);
+  var hrole = _rp.role;
   var saveBtn = document.getElementById('editStaffSave');
   if(saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
 
@@ -12785,6 +12840,16 @@ async function saveStaffEdit(id, original, modal) {
       body: JSON.stringify(patch)
     });
     if(r.ok) {
+      // Custom position — only written when it changes (or is being set), so a
+      // nation without the staff.position column never sees a failed PATCH.
+      if ((original.position || null) !== (_rp.position || null)) {
+        var _posOk = await _saveStaffPosition('id=eq.' + id, _rp.position);
+        if (!_posOk && _rp.position) {
+          showToast('Role saved, but the position could not be — run the staff.position migration (20261209_staff_position.sql).', {type:'error'});
+        } else if (_posOk) {
+          auditEntry('SETTINGS', 'settings_user_position', 'Position for '+name+': '+(_rp.position ? CLFN_PERMS.roleLabel(_rp.position) : 'none (plain '+CLFN_PERMS.roleLabel(hrole)+')'), window.currentRole||'ed');
+        }
+      }
       // Feature access: subset of registry => restrict to it; all (or none)
       // ticked => null (no restriction). Sent as a SEPARATE best-effort PATCH so
       // that, before the staff.feature_access migration is applied, the name/role

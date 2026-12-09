@@ -87,11 +87,14 @@ function renderApprovalAuthorityPanel() {
 
       // Tighten / loosen / modified badge
       var badgeHtml = '';
-      if(!isThreshold && Array.isArray(cur) && Array.isArray(def)) {
-        if(cur.length < def.length)
+      // Compare base roles only — custom-position grants/denies are shown on
+      // their own pills and would skew the Tighter/Looser count.
+      var _curBase = Array.isArray(cur) ? cur.filter(function(r){ return String(r).indexOf('pos_') !== 0 && String(r).indexOf('!') !== 0; }) : cur;
+      if(!isThreshold && Array.isArray(_curBase) && Array.isArray(def)) {
+        if(_curBase.length < def.length)
           badgeHtml = ' <span style="font-size:10px;font-weight:700;padding:1px 7px;border-radius:10px;'
             + 'background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger-border);">Tighter</span>';
-        else if(cur.length > def.length)
+        else if(_curBase.length > def.length)
           badgeHtml = ' <span style="font-size:10px;font-weight:700;padding:1px 7px;border-radius:10px;'
             + 'background:var(--success-bg);color:var(--success);border:1px solid #86efac;">Looser</span>';
       }
@@ -142,6 +145,25 @@ function renderApprovalAuthorityPanel() {
               + 'border:1.5px solid ' + (active ? 'var(--yellow)' : 'var(--border)') + ';">'
               + rLabel + '</button>';
           });
+          // Custom positions built on a role in this group: tri-state pill.
+          // Inherit (follows its base role) → Allowed → Not allowed → Inherit.
+          _aaPositionsFor(rolesForKey).forEach(function(p) {
+            var st = _aaPosState(cur, p.key);
+            var eff = st === 'grant' ? true : st === 'deny' ? false : (Array.isArray(cur) && cur.indexOf(p.base) !== -1);
+            var tip = st === 'inherit'
+              ? 'Same as ' + _aaRoleLabel(p.base) + ' (' + (eff ? 'allowed' : 'not allowed') + '). Click to override.'
+              : (st === 'grant' ? 'Allowed for this position. Click to block.' : 'Blocked for this position. Click to follow ' + _aaRoleLabel(p.base) + ' again.');
+            html += '<button data-aa-key="' + key + '" data-aa-pos="' + p.key + '" onclick="aaTogglePosition(this)" title="' + _aaEscAttr(tip) + '"'
+              + ' style="padding:5px 14px;border-radius:20px;font-size:12px;font-weight:700;cursor:pointer;'
+              + 'font-family:var(--sans);white-space:nowrap;'
+              + 'border-style:' + (st === 'inherit' ? 'dashed' : 'solid') + ';border-width:1.5px;'
+              + 'background:' + (eff ? (st === 'inherit' ? 'var(--yellow-bg, var(--bg))' : 'var(--yellow)') : 'var(--surface)') + ';'
+              + 'color:' + (eff ? 'var(--text)' : 'var(--muted)') + ';'
+              + 'border-color:' + (eff ? 'var(--yellow)' : (st === 'deny' ? 'var(--danger)' : 'var(--border)')) + ';'
+              + (st === 'deny' ? 'text-decoration:line-through;' : '') + '">'
+              + _escHtmlAa(p.title) + (st === 'inherit' ? ' <span style="font-weight:500;opacity:.7;">(as ' + _escHtmlAa(_aaShort(p.base)) + ')</span>' : '')
+              + '</button>';
+          });
         } else {
           html += '<span style="font-size:11px;color:var(--muted);font-style:italic;">Auto-approved on submit &mdash; recorded as System.</span>';
         }
@@ -164,6 +186,36 @@ function renderApprovalAuthorityPanel() {
         + '⚠ Changes apply immediately in memory. Click <strong>Save Changes</strong> to persist.</div>';
 
   el.innerHTML = html;
+}
+
+// ── Custom-position helpers for the Approval Authority panel ──────────
+function _escHtmlAa(v){ return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function _aaEscAttr(v){ return _escHtmlAa(v).replace(/"/g,'&quot;'); }
+function _aaShort(role){ return (window.CLFN_PERMS && CLFN_PERMS.roleShort) ? CLFN_PERMS.roleShort(role) : role; }
+// Positions whose base role is one of the pills shown for this group.
+function _aaPositionsFor(roleSet){
+  if (!window.CLFN_PERMS || !CLFN_PERMS.customPositions) return [];
+  var vals = (roleSet || []).map(function(r){ return r.value || r; });
+  return CLFN_PERMS.customPositions().filter(function(p){ return vals.indexOf(p.base) !== -1; });
+}
+function _aaPosState(list, key){
+  if (!Array.isArray(list)) return 'inherit';
+  if (list.indexOf(key) !== -1) return 'grant';
+  if (list.indexOf('!' + key) !== -1) return 'deny';
+  return 'inherit';
+}
+function aaTogglePosition(btn) {
+  var key = btn.getAttribute('data-aa-key');
+  var pos = btn.getAttribute('data-aa-pos');
+  var cur = APPROVAL_AUTHORITY.get(key);
+  if (!Array.isArray(cur)) return;
+  var st = _aaPosState(cur, pos);
+  var next = cur.filter(function(r){ return r !== pos && r !== '!' + pos; });
+  if (st === 'inherit') next.push(pos);          // → allowed
+  else if (st === 'grant') next.push('!' + pos); // → not allowed
+  // deny → inherit (nothing added)
+  APPROVAL_AUTHORITY.update(key, next);
+  renderApprovalAuthorityPanel();
 }
 
 function aaToggleRole(btn) {
@@ -357,6 +409,18 @@ function renderMfaPolicyPanel() {
       + opts(pol[r]) + '</select></div>'
       + '</div>';
   }).join('');
+  // Added positions: "Same as <base>" (unset) or their own requirement.
+  var _cps = (window.CLFN_PERMS && CLFN_PERMS.customPositions) ? CLFN_PERMS.customPositions() : [];
+  rows += _cps.map(function (p) {
+    var cur = ((window._appSettings && window._appSettings.mfa_policy) || {})[p.key] || 'inherit';
+    var baseShort = (CLFN_PERMS.roleShort ? CLFN_PERMS.roleShort(p.base) : p.base);
+    var o = '<option value="inherit"' + (cur === 'inherit' ? ' selected' : '') + '>Same as ' + _escHtmlAa(baseShort) + ' (' + MFA_METHOD_LABELS[pol[p.base] || 'none'] + ')</option>' + opts(cur);
+    return '<div style="display:grid;grid-template-columns:220px 1fr;align-items:center;gap:16px;padding:9px 0;border-bottom:1px solid var(--border);">'
+      + '<div class="js-txt-bold">' + _escHtmlAa(p.title) + '</div>'
+      + '<div><select data-mfa-role="' + _aaEscAttr(p.key) + '" onchange="saveMfaPolicyRole(this)" style="padding:7px 10px;border:1.5px solid var(--border);border-radius:7px;font-size:13px;color:var(--text);background:var(--surface);font-family:var(--sans);min-width:260px;">'
+      + o + '</select></div>'
+      + '</div>';
+  }).join('');
   el.innerHTML =
     '<div class="card card-flush-gold" style="margin-top:20px;">'
     + '<div class="modal-hdr"><div>'
@@ -377,7 +441,7 @@ function saveMfaPolicyRole(sel) {
   if (!role) return;
   if (!window._appSettings) window._appSettings = {};
   var cfg = Object.assign({}, window._appSettings.mfa_policy || {});
-  cfg[role] = val;
+  if (val === 'inherit') delete cfg[role]; else cfg[role] = val;
   window._appSettings.mfa_policy = cfg;
   saveSettingWithDraftFallback('mfa_policy', cfg).then(function (ok) {
     if (ok) {
@@ -870,8 +934,8 @@ function renderSettingsHub(){
       // (super_user inherits ED); the static roles list is the fallback.
       var _r = it.roles;
       if (it.authority && typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.get) {
-        var _al = APPROVAL_AUTHORITY.get(it.authority);
-        if (Array.isArray(_al)) { _al = _al.slice(); if (_al.indexOf('ed') !== -1 && _al.indexOf('super_user') === -1) _al.push('super_user'); _r = _al.join(','); }
+        var _al = APPROVAL_AUTHORITY.rolesFor ? APPROVAL_AUTHORITY.rolesFor(it.authority) : null; // incl. ED tier + own position
+        if (Array.isArray(_al)) _r = _al.join(',');
       }
       var roles = _r ? ' data-roles="'+_r+'"' : '';
       html += '<button type="button" class="hub-tile"'+roles+' onclick="showSettingsSection(\''+it.sec+'\')">'

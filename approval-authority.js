@@ -312,6 +312,26 @@ var APPROVAL_AUTHORITY = (function() {
       }
       var allowed = _live[action];
       if (!Array.isArray(allowed)) return false;
+      // Custom positions (keys "pos_…"): explicitly granted ("pos_x") or
+      // denied ("!pos_x") per action, otherwise they INHERIT their base
+      // role's answer. A caller asking about the signed-in person's own base
+      // role is answered for their position (most call sites pass the session
+      // role), unless they're previewing another role via "view as".
+      var P = window.CLFN_PERMS;
+      if (P && P.customPosition) {
+        var pos = null;
+        if (String(role).indexOf('pos_') === 0) pos = P.customPosition(role);
+        else if (P.sessionPosition) {
+          var sp = P.sessionPosition();
+          if (sp && sp.base === role) pos = sp;
+        }
+        if (String(role).indexOf('pos_') === 0 && !pos) return false;
+        if (pos) {
+          if (allowed.indexOf(pos.key) !== -1) return true;
+          if (allowed.indexOf('!' + pos.key) !== -1) return false;
+          role = pos.base;
+        }
+      }
       if (allowed.indexOf(role) !== -1) return true;
       // Super User inherits everything granted to ED. If admin later removes
       // ED's authority for an action, super_user loses it too — they're a tier.
@@ -375,6 +395,30 @@ var APPROVAL_AUTHORITY = (function() {
      * Used by the Settings UI to render the editor.
      * @returns {Object}
      */
+    /**
+     * The base roles allowed to do `action`, for building data-roles lists
+     * (nav items, hub tiles). Custom-position entries ("pos_x" / "!pos_x")
+     * are dropped, then adjusted for the signed-in person's own position so
+     * a granted position shows the item and a blocked one hides it.
+     * super_user inherits the ED tier.
+     * @returns {Array|null} null when the action isn't a role list
+     */
+    rolesFor: function(action) {
+      var arr = _live[action];
+      if (!Array.isArray(arr)) return null;
+      var out = arr.filter(function(r){ var s = String(r); return s.indexOf('pos_') !== 0 && s.indexOf('!') !== 0; });
+      var P = window.CLFN_PERMS;
+      var sp = (P && P.sessionPosition) ? P.sessionPosition() : null;
+      if (sp) {
+        var ok = APPROVAL_AUTHORITY.can(action, sp.base);
+        var i = out.indexOf(sp.base);
+        if (ok && i === -1) out.push(sp.base);
+        if (!ok && i !== -1) out.splice(i, 1);
+      }
+      if (out.indexOf('ed') !== -1 && out.indexOf('super_user') === -1) out.push('super_user');
+      return out;
+    },
+
     allRoleEntries: function() {
       var out = {};
       Object.keys(_live).forEach(function(k) {
