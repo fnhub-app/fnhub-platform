@@ -2494,7 +2494,7 @@ function _sowDoComplete(pn, tenantName, note){
 function reopenSow(){
   if(!_sowUnitId || !window._sowEditingProjectNumber) return;
   if(!canReopenSow()){
-    showToast('Only the Executive Director can reopen a completed or cancelled request.', {type:'error'});
+    showToast('You do not have authority to reopen a completed or cancelled request.', {type:'error'});
     return;
   }
   var pn = window._sowEditingProjectNumber;

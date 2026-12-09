@@ -402,6 +402,13 @@
 
   // ── Public API ────────────────────────────────────────────────────────────
   window.openFinanceCard = function (tid) {
+    // Gate: the viewFinanceCard approval authority (Settings -> Approval
+    // Authority -> Finance).
+    if (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can
+        && !APPROVAL_AUTHORITY.can('viewFinanceCard', window.currentRole || '')) {
+      if (typeof showToast === 'function') showToast('You do not have access to the Financial Information Card.', { type: 'error' });
+      return;
+    }
     _ficTid = tid;
     _injectCSS();
     _buildModal();

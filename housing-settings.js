@@ -65,7 +65,7 @@ function renderApprovalAuthorityPanel() {
         +     '<input id="aa_hm_budget_limit" type="number" min="0" step="1000" value="' + _curLimit + '" onchange="aaSaveBudgetLimit(this)"'
         +       ' style="width:140px;padding:7px 10px;border:1.5px solid var(--border);border-radius:7px;font-size:14px;font-weight:700;color:var(--text);font-family:var(--sans);background:var(--surface);text-align:right;"/>'
         +   '</div>'
-        +   '<div style="font-size:12px;color:var(--muted);flex:1;min-width:240px;line-height:1.5;">Maintenance requests and unit renovation budgets <strong>at or under</strong> this amount are approved by the Housing Manager (final). <strong>Over</strong> it, they require Executive Director final approval. Saved immediately.</div>'
+        +   '<div style="font-size:12px;color:var(--muted);flex:1;min-width:240px;line-height:1.5;">Maintenance requests <strong>at or under</strong> this amount are approved by the Housing Manager (final). <strong>Over</strong> it, they require Executive Director final approval. This is the only dollar threshold &mdash; it is also shown on Settings &rarr; Reno Budget. (Unit renovation budgets are approved by one sign-off from any role under Inventory &rarr; Approve unit renovation budget.) Saved immediately.</div>'
         + '</div>'
         + '</div>';
 

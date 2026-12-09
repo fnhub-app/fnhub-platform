@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-09', change: 'Approval Authority clean-up: the unused Maintenance Request dollar-threshold row was removed (the single threshold is the box at the top of the tab, also on Reno Budget); <strong>Reopen a completed or cancelled Maintenance Request</strong>, <strong>Decline contractor</strong>, <strong>Reverse posted transactions</strong> and <strong>View Financial Information Card</strong> are now enforced as configured.' },
     { date: '2026-12-09', change: 'Inventory: a unit&rsquo;s renovation budget is now approved by <strong>either the Housing Manager or the Executive Director</strong> &mdash; one sign-off completes it (configurable in Settings &rarr; Approval Authority &rarr; Inventory &rarr; <strong>Approve unit renovation budget</strong>). The worklist&rsquo;s Inventory Approvals open the unit on its Approvals tab.' },
     { date: '2026-12-06', change: 'Renamed the <strong>Match</strong> page to <strong>Housing Waitlist</strong> (the ranked list of approved applicants without a home, matched against vacant units); the hand-off after approval now reads <strong>Housing Waitlist &rarr;</strong>. Internal feature names &mdash; Match Priority, the unit <strong>Matches</strong> tab, and the <strong>Ready to Match</strong> status &mdash; are unchanged.' },
     { date: '2026-12-05', change: 'Application scoring moved out of the application form onto a dedicated <strong>Application Scoring page</strong> (the scorecard): submitted scored applications &mdash; staff-entered and member/tenant-portal &mdash; queue under <strong>Applications to Score</strong>, an authorized scorer completes the inline <strong>Application Assessment</strong> with a live score and one <strong>Save Scoring</strong> button, and who may score is the new configurable <strong>scoreApplication</strong> approval authority (Settings &rarr; Approval Authority &rarr; Scoring).' },
@@ -594,7 +595,7 @@
     <h2>Completing and cancelling</h2>
     <ul>
     <li><strong>Complete:</strong> when the work is done, mark the request complete (optionally capture a note). Completing frees the unit if no other active requests remain.</li>
-    <li><strong>Cancel:</strong> management can Cancel Request on a saved request. If a contractor was assigned, you can send a cancellation notice. A cancelled request is frozen and badged Cancelled; only the ED can Reopen it.</li>
+    <li><strong>Cancel:</strong> management can Cancel Request on a saved request. If a contractor was assigned, you can send a cancellation notice. A cancelled request is frozen and badged Cancelled. Who can Reopen a completed or cancelled request is set in Settings &rarr; Approval Authority &rarr; Maintenance Request &amp; Renovation (default: the ED).</li>
     </ul>
     <h2>Notes and cautions</h2>
     <ul>

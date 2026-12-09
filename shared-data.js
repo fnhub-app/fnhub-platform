@@ -3175,6 +3175,7 @@ function _ctRenderActions(ct, prefix) {
 
   var canRecommend = APPROVAL_AUTHORITY.can('recommendContractor', role);
   var canApprove   = APPROVAL_AUTHORITY.can('approveContractor', role);   // HM or ED
+  var canDecline   = APPROVAL_AUTHORITY.can('declineContractor', role);
   if(status === 'pending_review' || status === 'returned') {
     if(canApprove) {
       // Verification is by EITHER the Housing Manager or the ED, in one step —
@@ -3182,13 +3183,13 @@ function _ctRenderActions(ct, prefix) {
       // recommend -> ED stage). Matches "change the verify to either the ED or HM".
       actions.push({label:'✅ Approve Contractor', cls:'btn-primary',      action:'approved',  needsNotes:false});
       actions.push({label:'↩ Return for Info',    cls:'btn-ghost',        action:'returned',  needsNotes:true});
-      actions.push({label:'❌ Decline',             cls:'btn-danger-ghost', action:'declined',  needsNotes:true});
+      if(canDecline) actions.push({label:'❌ Decline',             cls:'btn-danger-ghost', action:'declined',  needsNotes:true});
     } else if(canRecommend) {
       // A recommender who is NOT an approver (Housing Employee L2) can only move
       // the contractor forward for HM/ED verification.
       actions.push({label:'✅ Recommend for Approval', cls:'btn-primary',      action:'hm_recommended', needsNotes:false});
       actions.push({label:'↩ Return for Info',        cls:'btn-ghost',        action:'returned',       needsNotes:true});
-      actions.push({label:'❌ Decline',                 cls:'btn-danger-ghost', action:'declined',       needsNotes:true});
+      if(canDecline) actions.push({label:'❌ Decline',                 cls:'btn-danger-ghost', action:'declined',       needsNotes:true});
     }
   }
   if(canApprove) {
@@ -3196,10 +3197,10 @@ function _ctRenderActions(ct, prefix) {
     if(status === 'hm_recommended') {
       actions.push({label:'✅ Approve Contractor', cls:'btn-primary',      action:'approved', needsNotes:false});
       actions.push({label:'↩ Return for Info',    cls:'btn-ghost',        action:'returned', needsNotes:true});
-      actions.push({label:'❌ Decline',             cls:'btn-danger-ghost', action:'declined', needsNotes:true});
+      if(canDecline) actions.push({label:'❌ Decline',             cls:'btn-danger-ghost', action:'declined', needsNotes:true});
     }
     if(status === 'approved') {
-      actions.push({label:'⛔ Revoke Approval', cls:'btn-danger-ghost', action:'declined', needsNotes:true});
+      if(canDecline) actions.push({label:'⛔ Revoke Approval', cls:'btn-danger-ghost', action:'declined', needsNotes:true});
     }
   }
 
@@ -7371,6 +7372,11 @@ function confirmCtAction() {
   if(needsNotes && !notes) {
     showToast('Please add a note explaining this decision.', {type:'error'});
     if(notesEl) notesEl.focus();
+    return;
+  }
+  if(action === 'declined' && typeof APPROVAL_AUTHORITY !== 'undefined'
+     && !APPROVAL_AUTHORITY.can('declineContractor', window.currentRole || '')) {
+    showToast('You do not have authority to decline contractors.', {type:'error'});
     return;
   }
 

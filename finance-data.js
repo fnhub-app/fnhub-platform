@@ -1194,6 +1194,14 @@ function _makeReversalEntry(collectionKey, original, reversalId, reason, actor) 
 // Void a single ledger entry by ID. Marks original status='void', inserts a
 // sign-reversed entry with voidsId pointing back, writes an audit entry, saves.
 function voidLedgerEntry(collectionKey, originalId, reason) {
+  // Gate: the reverseTransaction approval authority (Settings -> Approval
+  // Authority -> Finance). Every void/reverse path funnels through here or
+  // voidJournalGroup below.
+  if (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can
+      && !APPROVAL_AUTHORITY.can('reverseTransaction', window.currentRole || '')) {
+    _toastError('You do not have authority to void or reverse transactions.');
+    return;
+  }
   var d = getData();
   var collection = d[collectionKey];
   if (!collection) { _toastError('Cannot void: unknown collection ' + collectionKey); return; }
@@ -1221,6 +1229,11 @@ function voidLedgerEntry(collectionKey, originalId, reason) {
 
 // Void a journal entry group (all rows sharing the same ref UUID).
 function voidJournalGroup(ref, fallbackId, reason) {
+  if (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can
+      && !APPROVAL_AUTHORITY.can('reverseTransaction', window.currentRole || '')) {
+    _toastError('You do not have authority to void or reverse transactions.');
+    return;
+  }
   var d = getData();
   var toVoid = (ref && ref !== '')
     ? (d.journalEntries||[]).filter(function(j){ return j.ref === ref; })

@@ -7,7 +7,6 @@
  * USAGE:
  *   APPROVAL_AUTHORITY.can('reviewApplication', role)    → true/false
  *   APPROVAL_AUTHORITY.who('finalApproveApp')            → ['ed']
- *   APPROVAL_AUTHORITY.get('sowEdThreshold')             → 25000
  *
  * LOADING:
  *   Defaults are defined here. At login, initApprovalAuthority() is called
@@ -84,13 +83,17 @@ var APPROVAL_AUTHORITY = (function() {
     unlockSignatures:         ['housing_manager', 'ed'],
 
     // ── SOW / Renovation Budget ───────────────────────────────────────────
-    // Dollar threshold — above this, ED approval required
-    sowEdThreshold:           25000,
+    // (The dollar threshold that splits HM-final from ED approval is the
+    // hmBudgetLimit setting -- edited at the top of the Approval Authority
+    // panel and on Settings -> Reno Budget. The old sowEdThreshold key here
+    // was never read by the app and has been removed.)
     // Who can approve SOW under the threshold
     approveSowUnderThreshold: ['housing_manager'],
     // Who can approve SOW over the threshold
     approveSowOverThreshold:  ['ed'],
-    // Who can lock a completed SOW
+    // Who can REOPEN a completed or cancelled Maintenance Request (completed
+    // and cancelled requests are locked; reopening unlocks them). Key name
+    // kept as lockSow so any saved overrides carry over.
     lockSow:                  ['ed'],
     // Who can assign a work order to the in-house field crew (a key person).
     // Field Employees only see work orders assigned to them.
@@ -104,8 +107,9 @@ var APPROVAL_AUTHORITY = (function() {
     recommendContractor:      ['housing_employee_l2', 'housing_manager'],
     // Who gives final contractor approval — HM or ED.
     approveContractor:        ['housing_manager', 'ed'],
-    // Who can decline a contractor
-    declineContractor:        ['housing_manager', 'ed'],
+    // Who can decline a contractor (or revoke an approval). HE-L2 included so
+    // recommenders keep the Decline option they had before this was enforced.
+    declineContractor:        ['housing_employee_l2', 'housing_manager', 'ed'],
     // Who can UNLOCK adding files to contractor emails after a contract has
     // been emailed (the RFQ Documents "attach to email" list locks once the
     // contract is sent, to freeze what was shared).
@@ -188,7 +192,10 @@ var APPROVAL_AUTHORITY = (function() {
     createInvoice:            ['housing_manager', 'cfo', 'finance_l1', 'ed'],
     createArrangement:        ['housing_manager', 'ed'],
     manageLoan:               ['ed'],
-    reverseTransaction:       ['housing_manager', 'ed'],
+    // Who can void / reverse a posted finance transaction (rent, loan or
+    // arrangement payment, invoice, journal entry). Defaults to every role
+    // with finance access -- the access they had before this was enforced.
+    reverseTransaction:       ['housing_manager', 'ed', 'housing_employee_l2', 'cfo', 'finance_l1'],
 
     // ── Leadership / reporting ────────────────────────────────────────────
     // Who can open the Chief & Council (leadership) KPI dashboard. Read-only
@@ -465,10 +472,9 @@ var APPROVAL_AUTHORITY = (function() {
       approveArrangement:       'Approve repayment arrangements',
       authorizeEviction:        'Authorize arrears eviction (Policy 12.4 gate)',
       unlockSignatures:         'Unlock applicant signatures after submission',
-      sowEdThreshold:           'Maintenance Request dollar threshold for ED approval ($)',
       approveSowUnderThreshold: 'Approve Maintenance Request under threshold',
       approveSowOverThreshold:  'Approve Maintenance Request over threshold',
-      lockSow:                  'Lock completed Maintenance Request',
+      lockSow:                  'Reopen a completed or cancelled Maintenance Request',
       assignWorkOrder:          'Assign work order to field crew',
       recommendContractor:      'Approve contractor (first stage — HM)',
       approveContractor:        'Final contractor approval',
@@ -512,7 +518,7 @@ var APPROVAL_AUTHORITY = (function() {
       'File Update':          ['reviewFileUpdate','approveFileUpdate'],
       'Unit Assignment':      ['assignUnit','overrideMatch','overrideArrears','assignTiedBand','assignRentAmount','overrideRent','editRentAgeFactors'],
       'Arrears & Policy':     ['editPolicyRules','manageArrears','approveArrangement','authorizeEviction'],
-      'Maintenance Request & Renovation': ['sowEdThreshold','approveSowUnderThreshold','approveSowOverThreshold','lockSow','assignWorkOrder','editRenoProgress'],
+      'Maintenance Request & Renovation': ['approveSowUnderThreshold','approveSowOverThreshold','lockSow','assignWorkOrder','editRenoProgress'],
       'Contractors':          ['recommendContractor','approveContractor','declineContractor','unlockEmailAttachments'],
       'Scoring':              ['scoreApplication','editScoreModel','applyScoreAdjustment','editMatchPriority'],
       'Inventory':            ['approveUnitBudget', 'archiveUnit', 'setUnitLocation', 'managePhases'],
