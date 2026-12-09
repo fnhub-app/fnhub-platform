@@ -137,6 +137,11 @@ var APPROVAL_AUTHORITY = (function() {
     manageStaff:              ['housing_manager', 'ed'],
 
     // ── Inventory ─────────────────────────────────────────────────────────
+    // Who can sign off a unit's renovation budget (Edit Unit card ->
+    // Approvals tab). ONE sign-off from any role listed here completes the
+    // approval -- e.g. either the HM or the ED. The HM can still choose
+    // "Deferred to ED" to hand a specific unit up.
+    approveUnitBudget:        ['housing_manager', 'ed'],
     // Who can archive a unit (soft-delete from Inventory)
     archiveUnit:              ['ed'],
     // Who can set a unit's GPS coordinates and house photo
@@ -476,6 +481,7 @@ var APPROVAL_AUTHORITY = (function() {
       accessSettings:           'Access settings page',
       editApprovalAuthority:    'Edit approval authorities',
       manageStaff:              'Add / edit staff',
+      approveUnitBudget:        'Approve unit renovation budget (any one listed role completes it)',
       archiveUnit:              'Archive a unit',
       setUnitLocation:          'Set unit GPS location &amp; house photo',
       managePhases:             'Add / manage unit &amp; project phases',
@@ -509,7 +515,7 @@ var APPROVAL_AUTHORITY = (function() {
       'Maintenance Request & Renovation': ['sowEdThreshold','approveSowUnderThreshold','approveSowOverThreshold','lockSow','assignWorkOrder','editRenoProgress'],
       'Contractors':          ['recommendContractor','approveContractor','declineContractor','unlockEmailAttachments'],
       'Scoring':              ['scoreApplication','editScoreModel','applyScoreAdjustment','editMatchPriority'],
-      'Inventory':            ['archiveUnit', 'setUnitLocation', 'managePhases'],
+      'Inventory':            ['approveUnitBudget', 'archiveUnit', 'setUnitLocation', 'managePhases'],
       'Inspections':          ['approveInspection'],
       'Tenants':              ['manageBcr','mergeTenants','archiveTenantFiles','manageRentals'],
       'System':               ['accessSettings','editApprovalAuthority','manageStaff','manageStaffRecord','manageAllStaffRoles'],

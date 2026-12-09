@@ -10476,26 +10476,31 @@ function _wlCollectMatch(ctx) {
 }
 
 // ── 6. Inventory / unit approvals pending ────────────────────────────────
-// Shows units where an HM or ED approval decision has been initiated but
-// not yet set (decision field is blank). HM sees their pending block;
-// ED sees ED-pending items and any HM-deferred items.
+// A unit's renovation budget needs ONE sign-off from any role holding the
+// approveUnitBudget authority (default HM or ED; Settings -> Approval
+// Authority -> Inventory). A unit is pending when a sign-off was started but
+// neither the HM nor the ED block carries a final decision (approved /
+// declined). An HM "Deferred to ED" stays pending until the ED decides.
+function _unitApprovalFinal(sig) {
+  return !!(sig && (sig.decision === 'approved' || sig.decision === 'declined'));
+}
 function _wlCollectUnitApprovals(ctx) {
-  var canFinal = ctx.canFinal;
   var unitApprItems = [];
-  if (ctx.isManagement) {
+  var canApprove = (typeof APPROVAL_AUTHORITY !== 'undefined')
+    ? APPROVAL_AUTHORITY.can('approveUnitBudget', ctx.role)
+    : ctx.isManagement;
+  if (canApprove) {
     var allUnitsAppr = (typeof housingUnits !== 'undefined' && housingUnits) ? housingUnits : [];
     allUnitsAppr.forEach(function(u) {
       if (!u) return;
-      var needsHm = !canFinal && u.unitHmSig && !u.unitHmSig.decision;
-      var needsEd = canFinal && (
-        (u.unitEdSig && !u.unitEdSig.decision) ||
-        (u.unitHmSig && u.unitHmSig.decision === 'deferred')
-      );
-      if (!needsHm && !needsEd) return;
+      var hm = u.unitHmSig, ed = u.unitEdSig;
+      if (!hm && !ed) return;
+      var deferred = !!(hm && hm.decision === 'deferred');
+      // Final when the ED decided, or the HM decided without deferring.
+      var done = _unitApprovalFinal(ed) || (!deferred && _unitApprovalFinal(hm));
+      if (done) return;
       var addr = ((u.num||'') + ' ' + (u.street||'')).trim() || u.id;
-      var lbl = needsEd
-        ? (u.unitHmSig && u.unitHmSig.decision === 'deferred' ? 'Deferred to ED' : 'Awaiting ED Decision')
-        : 'Awaiting HM Decision';
+      var lbl = deferred ? 'Deferred to ED' : 'Awaiting HM or ED Decision';
       unitApprItems.push({ id: u.id, addr: addr, lbl: lbl });
     });
     unitApprItems = unitApprItems.slice(0, 8);
