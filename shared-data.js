@@ -11363,15 +11363,27 @@ function renderWorklist() {
   // Inventory approvals
   if (unitApprItems.length) {
     var unitApprRows = unitApprItems.map(function(u) {
+      var idJs = escapeHtml(u.id).replace(/'/g, "\\'");
       var href = 'inventory.html?unit=' + encodeURIComponent(u.id) + '&tab=approvals';
-      return actionRow(href, [
-        { text: u.addr, style: 'flex:1;font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' },
-        { text: u.lbl,  style: 'font-size:11px;color:var(--muted);width:200px;flex-shrink:0;' }
-      ], { text: 'Review →', href: href }, 'home');
+      var openCall = 'if(typeof setNavReferrer===\'function\')setNavReferrer(\'home\');window.location.href=\'' + href + '\'';
+      // Approve in place (one confirm, no navigation) so the row clears from the
+      // worklist immediately. Falls back to opening the Edit-Unit card where
+      // _wlApproveUnit isn't loaded.
+      var approveCall = 'event.stopPropagation();if(typeof _wlApproveUnit===\'function\'){_wlApproveUnit(\'' + idJs + '\');}else{' + openCall + '}';
+      return '<div style="display:flex;align-items:center;gap:8px;padding:9px 14px;border-top:1px solid var(--border);background:var(--surface);" '
+        + 'onmouseover="this.style.background=\'var(--bg)\'" onmouseout="this.style.background=\'var(--surface)\'">'
+        + '<div onclick="' + openCall + '" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer;">'
+        +   '<span style="flex:1;font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(u.addr) + '</span>'
+        +   '<span style="font-size:11px;color:var(--muted);width:200px;flex-shrink:0;">' + escapeHtml(u.lbl) + '</span>'
+        + '</div>'
+        + '<button class="btn btn-primary btn-sm" onclick="' + approveCall + '" style="flex-shrink:0;">Approve</button>'
+        + '</div>';
     }).join('');
     var unitApprCards = unitApprItems.map(function(u) {
+      var idJs = escapeHtml(u.id).replace(/'/g, "\\'");
       var open = 'if(typeof setNavReferrer===\'function\')setNavReferrer(\'home\');window.location.href=\'inventory.html?unit=' + encodeURIComponent(u.id) + '&tab=approvals\'';
-      return wlCard({ title:u.addr, pill:{text:u.lbl}, open:open, metas:[], actions:[{text:'Review →',onclick:open}] });
+      var approveCall = 'event.stopPropagation();if(typeof _wlApproveUnit===\'function\'){_wlApproveUnit(\'' + idJs + '\');}else{' + open + '}';
+      return wlCard({ title:u.addr, pill:{text:u.lbl}, open:open, metas:[], actions:[{text:'Approve',onclick:approveCall},{text:'Review →',onclick:open,ghost:true}] });
     }).join('');
     html += sectionWrap('🏘️', 'Inventory Approvals', unitApprItems.length, 'inventory.html', _view==='cards' ? wlGrid(unitApprCards) : unitApprRows, 0, 'inventory');
   }
