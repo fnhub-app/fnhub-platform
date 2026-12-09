@@ -87,8 +87,15 @@ function canMarkSowComplete(){
 }
 
 function canReopenSow(){
-  // Only the ED tier can reopen a completed SOW.
+  // Who may reopen a completed / cancelled request is the configurable
+  // lockSow authority (Settings -> Approval Authority -> "Reopen a completed
+  // or cancelled Maintenance Request", default ED). Uses the REAL role so a
+  // view-as switch can't remove it. Falls back to the ED tier if the
+  // authority registry isn't loaded.
   var r = _realRoleForPermissions();
+  if(r && typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can){
+    return APPROVAL_AUTHORITY.can('lockSow', r);
+  }
   if(r && window.CLFN_PERMS && typeof CLFN_PERMS.canReopenSow === 'function'){
     try { return CLFN_PERMS.canReopenSow(r); } catch(e) { return false; }
   }

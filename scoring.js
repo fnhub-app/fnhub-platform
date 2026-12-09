@@ -1198,8 +1198,8 @@ function renderNosTable() {
 
 
 function saveNosTable() {
-  if(!APPROVAL_AUTHORITY.can('editScoreModel', window.currentRole)) {
-    showToast('Only the Executive Director can update the NOS table.', { type: 'error' });
+  if(!APPROVAL_AUTHORITY.can('editOccupancyStandards', window._realRole || window.currentRole)) {
+    showToast('You do not have authority to update the occupancy standards.', { type: 'error' });
     return;
   }
   var nos = {};
@@ -2404,127 +2404,350 @@ var _POSITION_ROLE_KEYS = [
   'housing_manager',
   'housing_employee_l2',
   'housing_employee_l1',
+  'field_employee',
   'cfo',
   'finance_l1',
   'super_user'
 ];
 
+// Who may rename positions: the editApprovalAuthority authority (real role,
+// so a view-as switch can't change it).
+function _posCanEdit(){
+  var r = window._realRole || window.currentRole || '';
+  return !!(window.APPROVAL_AUTHORITY && APPROVAL_AUTHORITY.can('editApprovalAuthority', r));
+}
+
 function _renderNationPositionsBlock(){
   var host = document.getElementById('nation_panel_positions');
   if (!host) return;
-  var role   = window.currentRole || '';
-  var canEdit = !!(window.APPROVAL_AUTHORITY && APPROVAL_AUTHORITY.can('editApprovalAuthority', role));
+  // The editor must show the BUILT-IN names as row labels / placeholders, so
+  // keep the on-screen position-name translator out of it.
+  host.setAttribute('data-pos-raw', '');
+  var canEdit = _posCanEdit();
 
-  var defaults = (window.CLFN_PERMS && CLFN_PERMS.ROLE_LABELS) || {};
-  var saved    = (window._appSettings && window._appSettings.role_labels) || {};
-
-  function _systemDefault(k) {
-    // Defaults are the ROLE_LABELS frozen map — these are what falls
-    // through when no override is set. NATION_CONFIG.role_labels
-    // would also win above, but the canonical "system default" the
-    // user sees in the placeholder is ROLE_LABELS.
-    return defaults[k] || k;
-  }
+  var defaults  = (window.CLFN_PERMS && CLFN_PERMS.ROLE_LABELS) || {};
+  var sDefaults = (window.CLFN_PERMS && CLFN_PERMS.ROLE_SHORTS) || {};
+  var saved     = (window._appSettings && window._appSettings.role_labels) || {};
+  var savedS    = (window._appSettings && window._appSettings.role_short) || {};
+  var natLbl    = (window.NATION_CONFIG && NATION_CONFIG.role_labels) || {};
+  var natShort  = (window.NATION_CONFIG && NATION_CONFIG.role_short) || {};
+  function _sysTitle(k){ return natLbl[k] || defaults[k] || k; }
+  function _sysShort(k){ return natShort[k] || sDefaults[k] || String(k).toUpperCase(); }
 
   var headerHtml =
       '<div class="cfg-section-title" style="margin-top:4px;">Position names</div>'
-    + '<div class="cfg-section-sub">Customise how role titles appear throughout the app '
-    +   '(badges, signatures, audit log, sign-in greeting, notifications). '
-    +   'Leave blank to use the system default. Cannot add or remove roles here.</div>';
+    + '<div class="cfg-section-sub">Customise how each position appears throughout the app &mdash; screens, '
+    +   'badges, signatures, notices &amp; agreements, emails and texts. Every position needs a '
+    +   '<strong>full title</strong> and a <strong>short name</strong> (used on status badges such as '
+    +   '&ldquo;Pending ED&rdquo; and on avatars). Leave a field blank to keep the default shown. '
+    +   'Built-in positions can be renamed; to add your own (e.g. a Director of Housing) use '
+    +   '<strong>Added positions</strong> below.</div>';
+
+  var headRow = '<div class="cfg-row" style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);">'
+    + '<div class="cfg-label">Position</div>'
+    + '<div class="cfg-value" style="display:grid;grid-template-columns:1fr 120px;gap:8px;"><span>Full title</span><span>Short name</span></div>'
+    + '</div>';
 
   if (!canEdit) {
-    // Read-only — same row layout as the editable form, no inputs.
     var roRows = _POSITION_ROLE_KEYS.map(function(k){
-      var sysDef = _systemDefault(k);
-      var current = saved[k] || sysDef;
-      var note    = (saved[k] && saved[k] !== sysDef) ? ('Default: ' + escapeHtml(sysDef)) : '';
+      var t = saved[k] || _sysTitle(k), sh = savedS[k] || _sysShort(k);
       return '<div class="cfg-row">'
-           +   '<div class="cfg-label">' + escapeHtml(k) + '</div>'
-           +   '<div class="cfg-value"><span class="cfg-value-text">' + escapeHtml(current) + '</span>'
-           +     (note ? ' <span class="cfg-value-note">(' + note + ')</span>' : '')
+           +   '<div class="cfg-label">' + escapeHtml(_sysTitle(k)) + '</div>'
+           +   '<div class="cfg-value" style="display:grid;grid-template-columns:1fr 120px;gap:8px;">'
+           +     '<span class="cfg-value-text">' + escapeHtml(t) + '</span>'
+           +     '<span class="cfg-value-text">' + escapeHtml(sh) + '</span>'
            +   '</div>'
            + '</div>';
     }).join('');
     host.innerHTML = headerHtml
-                   + '<div class="cfg-grid" style="margin-top:10px;">' + roRows + '</div>'
-                   + '<div class="js-lbl-sm" style="margin-top:8px;font-style:italic;">Position names are managed by the Executive Director.</div>';
+                   + '<div class="cfg-grid" style="margin-top:10px;">' + headRow + roRows + '</div>'
+                   + _customPositionsBlockHtml(false)
+                   + '<div class="js-lbl-sm" style="margin-top:8px;font-style:italic;">Position names are managed by staff with the Approval Authority permission.</div>';
     return;
   }
 
-  // Editable — input per role, placeholder shows the system default.
   var inputStyle = 'width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:var(--sans);box-sizing:border-box;background:var(--surface);color:var(--text);';
 
   var rowsHtml = _POSITION_ROLE_KEYS.map(function(k){
-    var sysDef     = _systemDefault(k);
-    var currentVal = (saved[k] && saved[k] !== sysDef) ? saved[k] : '';
+    var sysT = _sysTitle(k), sysS = _sysShort(k);
+    var curT = (saved[k]  && saved[k]  !== sysT) ? saved[k]  : '';
+    var curS = (savedS[k] && savedS[k] !== sysS) ? savedS[k] : '';
     return '<div class="cfg-row">'
-         +   '<div class="cfg-label">' + escapeHtml(k) + '</div>'
-         +   '<div class="cfg-value">'
-         +     '<input type="text" data-pos-key="' + escapeHtml(k) + '" '
-         +           'value="' + escapeHtml(currentVal) + '" '
-         +           'placeholder="' + escapeHtml(sysDef) + '" '
-         +           'style="' + inputStyle + '"/>'
+         +   '<div class="cfg-label">' + escapeHtml(defaults[k] || k) + '</div>'
+         +   '<div class="cfg-value" style="display:grid;grid-template-columns:1fr 120px;gap:8px;">'
+         +     '<input type="text" data-pos-key="' + escapeHtml(k) + '" value="' + escapeHtml(curT) + '" placeholder="' + escapeHtml(sysT) + '" maxlength="60" style="' + inputStyle + '"/>'
+         +     '<input type="text" data-pos-short="' + escapeHtml(k) + '" value="' + escapeHtml(curS) + '" placeholder="' + escapeHtml(sysS) + '" maxlength="8" style="' + inputStyle + '"/>'
          +   '</div>'
          + '</div>';
   }).join('');
 
   host.innerHTML = headerHtml
-    + '<div class="cfg-grid" style="margin-top:10px;">' + rowsHtml + '</div>'
+    + '<div class="cfg-grid" style="margin-top:10px;">' + headRow + rowsHtml + '</div>'
     + '<div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap;">'
     +   '<button type="button" class="btn btn-primary" onclick="saveNationPositionLabels()">Save Position Names</button>'
     +   '<button type="button" class="btn btn-ghost"   onclick="resetNationPositionLabels()">Reset all to defaults</button>'
-    +   '<span class="js-lbl-sm">Empty inputs fall back to the system default.</span>'
-    + '</div>';
+    +   '<span class="js-lbl-sm">Short names: up to 8 characters. Blank keeps the default shown.</span>'
+    + '</div>'
+    + _customPositionsBlockHtml(true);
 }
 
-// Read every input, persist non-empty overrides to housing_settings.role_labels.
-// Empty inputs are written as nothing (key omitted) so roleLabel() falls back
-// to the system default. Reuses the same PostgREST upsert pattern as the
-// other settings (key+value row in housing_settings).
+// ── Added (custom) positions ──────────────────────────────────────────────
+// housing_settings.custom_positions = [{key:'pos_…', title, short, base, createdAt}].
+// Each position is BUILT ON a base role: people in it keep that role's data
+// access, and start with that role's approvals (overridable per approval in
+// Settings → Approval Authority). The Executive Director and Super User can't
+// be used as a base — positions are for the ranks below the top approver.
+function _customPositionsRaw(){
+  var raw = (window._appSettings && window._appSettings.custom_positions) || [];
+  if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch(e){ raw = []; } }
+  return Array.isArray(raw) ? raw.slice() : [];
+}
+function _customPositionsBlockHtml(canEdit){
+  var P = window.CLFN_PERMS || {};
+  var list = _customPositionsRaw();
+  var bases = P.BASE_ROLES_FOR_POSITIONS || ['housing_manager','housing_employee_l2','housing_employee_l1','field_employee','cfo','finance_l1'];
+  var lbl = function(k){ return P.roleLabel ? P.roleLabel(k) : k; };
+  var inputStyle = 'width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:var(--sans);box-sizing:border-box;background:var(--surface);color:var(--text);';
+  var html = '<div class="cfg-section-title" style="margin-top:22px;">Added positions</div>'
+    + '<div class="cfg-section-sub">Positions your nation adds on top of the built-in ones, such as a '
+    + '<em>Director of Housing</em>. Each is <strong>based on</strong> a built-in position: people in it see what '
+    + 'that position sees and start with its approvals. Give or take away individual approvals in '
+    + '<strong>Settings &rarr; Approval Authority</strong>, then assign people under <strong>Settings &rarr; Users</strong>.</div>';
+  if (!list.length) {
+    html += '<div class="js-lbl-sm" style="margin:10px 0;font-style:italic;">No added positions yet.</div>';
+  } else {
+    html += '<div class="cfg-grid" style="margin-top:10px;">';
+    list.forEach(function(p){
+      if (!p || !p.key) return;
+      html += '<div class="cfg-row">'
+        + '<div class="cfg-label">Based on ' + escapeHtml(lbl(p.base)) + '</div>'
+        + '<div class="cfg-value" style="display:grid;grid-template-columns:1fr 120px auto;gap:8px;align-items:center;">'
+        + (canEdit
+            ? '<input type="text" data-cpos-title="' + escapeHtml(p.key) + '" value="' + escapeHtml(p.title || '') + '" maxlength="60" style="' + inputStyle + '"/>'
+            + '<input type="text" data-cpos-short="' + escapeHtml(p.key) + '" value="' + escapeHtml(p.short || '') + '" maxlength="8" style="' + inputStyle + '"/>'
+            + '<button type="button" class="btn btn-danger-ghost btn-sm" onclick="deleteCustomPosition(\'' + escapeHtml(p.key) + '\')">Delete</button>'
+            : '<span class="cfg-value-text">' + escapeHtml(p.title || '') + '</span>'
+            + '<span class="cfg-value-text">' + escapeHtml(p.short || '') + '</span><span></span>')
+        + '</div></div>';
+    });
+    html += '</div>';
+    if (canEdit) html += '<div style="margin-top:8px;"><button type="button" class="btn btn-ghost" onclick="saveCustomPositionNames()">Save added position names</button></div>';
+  }
+  if (canEdit) {
+    html += '<div style="margin-top:14px;padding:12px 14px;border:1px dashed var(--border);border-radius:8px;">'
+      + '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:8px;">Add a position</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 110px 1fr auto;gap:8px;align-items:center;">'
+      +   '<input type="text" id="cpos_new_title" placeholder="Full title, e.g. Director of Housing" maxlength="60" style="' + inputStyle + '"/>'
+      +   '<input type="text" id="cpos_new_short" placeholder="Short, e.g. DH" maxlength="8" style="' + inputStyle + '"/>'
+      +   '<select id="cpos_new_base" style="' + inputStyle + '">'
+      +     bases.map(function(b){ return '<option value="' + escapeHtml(b) + '"' + (b === 'housing_manager' ? ' selected' : '') + '>Based on ' + escapeHtml(lbl(b)) + '</option>'; }).join('')
+      +   '</select>'
+      +   '<button type="button" class="btn btn-primary" onclick="addCustomPosition()">+ Add position</button>'
+      + '</div></div>';
+  }
+  return html;
+}
+
+// Every short name in use (built-in effective + added), upper-cased,
+// optionally ignoring one added position (the one being edited).
+function _allShortNamesUpper(exceptKey){
+  var P = window.CLFN_PERMS || {};
+  var out = {};
+  _POSITION_ROLE_KEYS.forEach(function(k){ var v = P.roleShort ? P.roleShort(k) : k; if (v) out[String(v).toUpperCase()] = k; });
+  _customPositionsRaw().forEach(function(p){ if (p && p.key !== exceptKey && p.short) out[String(p.short).toUpperCase()] = p.key; });
+  return out;
+}
+function _allTitlesLower(exceptKey){
+  var P = window.CLFN_PERMS || {};
+  var out = {};
+  _POSITION_ROLE_KEYS.forEach(function(k){ var v = P.roleLabel ? P.roleLabel(k) : k; if (v) out[String(v).toLowerCase()] = k; });
+  _customPositionsRaw().forEach(function(p){ if (p && p.key !== exceptKey && p.title) out[String(p.title).toLowerCase()] = p.key; });
+  return out;
+}
+function _persistCustomPositions(list, auditAction, auditDetail, okMsg){
+  return persistSetting('custom_positions', list, {
+    auditAction: auditAction, auditDetail: auditDetail, okMsg: okMsg,
+    failMsg: 'Save failed - check connection',
+    onSuccess: function(){
+      _renderNationPositionsBlock();
+      if (typeof renderApprovalAuthorityPanel === 'function') { try { renderApprovalAuthorityPanel(); } catch(e){} }
+      if (typeof refreshPositionNames === 'function') { try { refreshPositionNames(); } catch(e){} }
+    }
+  });
+}
+
+function addCustomPosition(){
+  if (!_posCanEdit()) { showToast('You do not have authority to add positions', {type:'error'}); return; }
+  var P = window.CLFN_PERMS || {};
+  var title = ((document.getElementById('cpos_new_title') || {}).value || '').trim().replace(/\s+/g, ' ');
+  var short = ((document.getElementById('cpos_new_short') || {}).value || '').trim().replace(/\s+/g, ' ');
+  var base  = (document.getElementById('cpos_new_base') || {}).value || '';
+  var bases = P.BASE_ROLES_FOR_POSITIONS || [];
+  if (!title) { showToast('Enter the position\'s full title.', {type:'error'}); return; }
+  if (!short) { showToast('A short name is required (used on badges, e.g. "Pending DH").', {type:'error'}); return; }
+  if (short.length > 8) { showToast('Short names can be at most 8 characters.', {type:'error'}); return; }
+  if (bases.indexOf(base) === -1) { showToast('Choose which built-in position this one is based on.', {type:'error'}); return; }
+  if (_allTitlesLower()[title.toLowerCase()]) { showToast('A position called "' + title + '" already exists.', {type:'error'}); return; }
+  if (_allShortNamesUpper()[short.toUpperCase()]) { showToast('The short name "' + short + '" is already used. Each short name must be unique.', {type:'error'}); return; }
+  var list = _customPositionsRaw();
+  var slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'position';
+  var key = 'pos_' + slug, n = 2;
+  var taken = function(k){ return list.some(function(p){ return p && p.key === k; }); };
+  while (taken(key)) { key = 'pos_' + slug + '_' + n; n++; }
+  list.push({ key: key, title: title, short: short, base: base, createdAt: new Date().toISOString() });
+  _persistCustomPositions(list, 'custom_position_add',
+    'Position added: ' + title + ' (' + short + '), based on ' + (P.roleLabel ? P.roleLabel(base) : base),
+    'Position added — assign people under Settings → Users');
+}
+
+function saveCustomPositionNames(){
+  if (!_posCanEdit()) { showToast('You do not have authority to rename positions', {type:'error'}); return; }
+  var host = document.getElementById('nation_panel_positions');
+  if (!host) return;
+  var list = _customPositionsRaw();
+  var err = '', changed = [];
+  var titlesSeen = {}, shortsSeen = {};
+  list.forEach(function(p){
+    if (!p || !p.key || err) return;
+    var tEl = host.querySelector('input[data-cpos-title="' + p.key + '"]');
+    var sEl = host.querySelector('input[data-cpos-short="' + p.key + '"]');
+    if (!tEl || !sEl) return;
+    var t = (tEl.value || '').trim().replace(/\s+/g, ' ');
+    var sh = (sEl.value || '').trim().replace(/\s+/g, ' ');
+    if (!t) { err = 'Every added position needs a full title.'; return; }
+    if (!sh) { err = 'Every added position needs a short name.'; return; }
+    if (sh.length > 8) { err = 'Short names can be at most 8 characters.'; return; }
+    var builtT = _allTitlesLower(p.key), builtS = _allShortNamesUpper(p.key);
+    if (titlesSeen[t.toLowerCase()] || (builtT[t.toLowerCase()] && String(builtT[t.toLowerCase()]).indexOf('pos_') !== 0)) { err = 'The title "' + t + '" is already used.'; return; }
+    if (shortsSeen[sh.toUpperCase()] || (builtS[sh.toUpperCase()] && String(builtS[sh.toUpperCase()]).indexOf('pos_') !== 0)) { err = 'The short name "' + sh + '" is already used.'; return; }
+    titlesSeen[t.toLowerCase()] = true; shortsSeen[sh.toUpperCase()] = true;
+    if (t !== p.title || sh !== p.short) changed.push(p.title + ' → ' + t + ' (' + sh + ')');
+    p.title = t; p.short = sh;
+  });
+  if (err) { showToast(err, {type:'error'}); return; }
+  if (!changed.length) { showToast('No changes to save.', {type:'info'}); return; }
+  _persistCustomPositions(list, 'custom_position_rename', 'Positions renamed: ' + changed.join('; '), 'Position names saved');
+}
+
+// Delete is refused while any ACTIVE staff member holds the position (they'd
+// silently fall back to their base role). Its approval grants/blocks are
+// removed from Approval Authority too.
+async function deleteCustomPosition(key){
+  if (!_posCanEdit()) { showToast('You do not have authority to delete positions', {type:'error'}); return; }
+  var list = _customPositionsRaw();
+  var def = list.filter(function(p){ return p && p.key === key; })[0];
+  if (!def) return;
+  try {
+    var r = await fetch(SUPABASE_URL + '/rest/v1/staff?select=name&is_active=eq.true&position=eq.' + encodeURIComponent(key), { headers: HOUSING_HEADERS });
+    if (r.ok) {
+      var holders = await r.json();
+      if (holders && holders.length) {
+        showToast('Can\'t delete "' + def.title + '" — ' + holders.length + ' staff member' + (holders.length === 1 ? ' holds' : 's hold')
+          + ' it (' + holders.map(function(h){ return h.name; }).slice(0, 4).join(', ') + (holders.length > 4 ? ', …' : '')
+          + '). Move them to another position under Settings → Users first.', {type:'error'});
+        return;
+      }
+    }
+    // A missing staff.position column (migration not run) means nobody can hold it — safe to delete.
+  } catch(e){
+    showToast('Could not check who holds this position — try again.', {type:'error'});
+    return;
+  }
+  var msg = 'Delete the position "' + def.title + '"? Its approval settings will be removed.';
+  var res = (typeof showConfirm === 'function') ? await showConfirm({ title: 'Delete position?', message: msg, confirmText: 'Delete', danger: true }) : window.confirm(msg);
+  var ok = (res === true) || (res && res.ok === true);
+  if (!ok) return;
+  var next = list.filter(function(p){ return !p || p.key !== key; });
+  // Strip the position from every approval list, then persist authority.
+  if (window.APPROVAL_AUTHORITY && APPROVAL_AUTHORITY.allRoleEntries) {
+    var entries = APPROVAL_AUTHORITY.allRoleEntries(), touched = false;
+    Object.keys(entries).forEach(function(a){
+      var arr = entries[a];
+      if (!Array.isArray(arr)) return;
+      if (arr.indexOf(key) !== -1 || arr.indexOf('!' + key) !== -1) {
+        APPROVAL_AUTHORITY.update(a, arr.filter(function(x){ return x !== key && x !== '!' + key; }));
+        touched = true;
+      }
+    });
+    if (touched && typeof _aaPersistApprovalAuthority === 'function') _aaPersistApprovalAuthority();
+  }
+  // Drop any two-factor requirement set for it.
+  var mp = window._appSettings && window._appSettings.mfa_policy;
+  if (mp && typeof mp === 'object' && mp[key] !== undefined) {
+    var mp2 = Object.assign({}, mp); delete mp2[key];
+    persistSetting('mfa_policy', mp2, {});
+  }
+  _persistCustomPositions(next, 'custom_position_delete', 'Position deleted: ' + def.title + ' (' + (def.short || '') + ')', 'Position deleted');
+}
+window.addCustomPosition = addCustomPosition;
+window.saveCustomPositionNames = saveCustomPositionNames;
+window.deleteCustomPosition = deleteCustomPosition;
+
+// Persist full-title overrides to housing_settings.role_labels and short-name
+// overrides to housing_settings.role_short. Blank = keep the default, so a
+// short name always resolves (it is required). Two short names may not clash,
+// or badges would be ambiguous.
 function saveNationPositionLabels(){
-  if (typeof APPROVAL_AUTHORITY === 'undefined'
-      || !APPROVAL_AUTHORITY.can('editApprovalAuthority', window.currentRole)) {
-    showToast('Only the Executive Director can rename positions', {type:'error'});
+  if (!_posCanEdit()) {
+    showToast('You do not have authority to rename positions', {type:'error'});
     return;
   }
   var host = document.getElementById('nation_panel_positions');
   if (!host) return;
-  var defaults = (window.CLFN_PERMS && CLFN_PERMS.ROLE_LABELS) || {};
-  var next = {};
+  var defaults  = (window.CLFN_PERMS && CLFN_PERMS.ROLE_LABELS) || {};
+  var sDefaults = (window.CLFN_PERMS && CLFN_PERMS.ROLE_SHORTS) || {};
+  var natShort  = (window.NATION_CONFIG && NATION_CONFIG.role_short) || {};
+  var nextT = {}, nextS = {};
   host.querySelectorAll('input[data-pos-key]').forEach(function(inp){
     var key = inp.getAttribute('data-pos-key');
     var val = (inp.value || '').trim();
-    // Only persist if it's a non-default override — keeps the saved map
-    // small and self-describing.
-    if (val && val !== defaults[key]) next[key] = val;
+    if (val && val !== defaults[key]) nextT[key] = val;
   });
+  var shortSeen = {}, clash = '';
+  host.querySelectorAll('input[data-pos-short]').forEach(function(inp){
+    var key = inp.getAttribute('data-pos-short');
+    var val = (inp.value || '').trim().replace(/\s+/g, ' ');
+    if (val && val !== sDefaults[key]) nextS[key] = val;
+    var eff = (val || natShort[key] || sDefaults[key] || '').toUpperCase();
+    if (eff) {
+      if (shortSeen[eff]) clash = eff;
+      shortSeen[eff] = true;
+    }
+  });
+  if (clash) {
+    showToast('Two positions share the short name "' + clash + '". Each short name must be unique.', {type:'error'});
+    return;
+  }
 
-  var changed = Object.keys(next).map(function(k){ return k + '=' + next[k]; }).join('; ');
-  persistSetting('role_labels', next, {
+  var changed = Object.keys(nextT).map(function(k){ return k + '=' + nextT[k]; })
+    .concat(Object.keys(nextS).map(function(k){ return k + ' (short)=' + nextS[k]; })).join('; ');
+  // Short names first, then titles (whose success handler re-renders), so
+  // both are in _appSettings before the page is re-translated.
+  persistSetting('role_short', nextS, { failMsg: 'Save failed - check connection' }).then(function(ok){
+  if (!ok) return;
+  persistSetting('role_labels', nextT, {
     auditAction: 'role_labels_save',
     auditDetail: 'Position names updated: ' + (changed || '(all reset to defaults)'),
     okMsg:       'Position names saved',
     failMsg:     'Save failed - check connection',
     onSuccess:   function(){
-      // Re-render the block so the placeholders + saved values stay in sync.
       _renderNationPositionsBlock();
-      // Push the new labels through the header avatar + badge so the
-      // rename is visible without a page reload. Other surfaces (settings
-      // tabs, notifications panel) re-render when next opened.
       if (typeof updateHeaderUser === 'function') {
         updateHeaderUser(window._viewAsRole || window.currentRole || window._realRole);
       }
+      if (typeof renderWorklist === 'function') { try { renderWorklist(); } catch(e){} }
+      if (typeof refreshPositionNames === 'function') { try { refreshPositionNames(); } catch(e){} }
     }
+  });
   });
 }
 
 // Reset clears EVERY input in the block. User still has to click Save to
-// persist the empty state - matches the pattern used by the notifications
-// Reset to Default button.
+// persist the empty state.
 function resetNationPositionLabels(){
   var host = document.getElementById('nation_panel_positions');
   if (!host) return;
-  host.querySelectorAll('input[data-pos-key]').forEach(function(inp){
+  host.querySelectorAll('input[data-pos-key],input[data-pos-short]').forEach(function(inp){
     inp.value = '';
   });
   showToast('Reverted to defaults. Click Save to persist.', {type:'info'});

@@ -755,9 +755,13 @@ function _showView(id, renderFn) {
 // Uses CLFN_PERMS.roleLabel() for display names when available.
 function updateHeaderUser(role) {
   var perms = window.CLFN_PERMS;
+  // Signed-in person's own custom position (e.g. Director of Housing) shows
+  // as their title when the header is for their own base role.
+  var _sp = (perms && perms.sessionPosition) ? perms.sessionPosition() : null;
+  var _posRole = (_sp && _sp.base === role) ? _sp.key : null;
 
   // Display label — use CLFN_PERMS if available, fall back to simple map
-  var label = (perms && perms.roleLabel) ? perms.roleLabel(role) : (
+  var label = (perms && perms.roleLabel) ? perms.roleLabel(_posRole || role) : (
     { housing_employee_l1: 'Housing Staff', housing_employee_l2: 'Housing Staff',
       housing_manager: 'Housing Manager', ed: 'Executive Director',
       cfo: 'CFO', finance_l1: 'Finance Clerk' }[role] || 'Staff'
@@ -777,7 +781,8 @@ function updateHeaderUser(role) {
     return (words[0][0] + words[1][0]).toUpperCase();
   }
   var BADGE_ROLES = { housing_manager: 1, ed: 1, cfo: 1 };
-  var badge = BADGE_ROLES[role] ? _initialsFromLabel(label) : '';
+  var badge = _posRole ? ((perms.roleShort && perms.roleShort(_posRole)) || _initialsFromLabel(label))
+            : (BADGE_ROLES[role] ? _initialsFromLabel(label) : '');
 
   // Avatar initials — name initials if a session name exists, else
   // derive from the (renamed) label so the avatar tracks the rename
@@ -932,6 +937,9 @@ if (typeof document !== 'undefined') {
 // from the same boot point that runs initApprovalAuthority and _applyTheme).
 // Safe to call multiple times — each call overwrites the previous merge.
 function applyNationOverrides() {
+  // Position names are read live by posify(); re-walk the page so text
+  // rendered before settings loaded picks up any renamed positions.
+  if (typeof refreshPositionNames === 'function') { try { refreshPositionNames(); } catch(e){} }
   try {
     var saved = window._appSettings && window._appSettings['nation_config_override'];
     if (!saved) return;
@@ -1597,3 +1605,101 @@ function closeCardSheet() {
 window.cardFooter = cardFooter;
 window.openCardSheet = openCardSheet;
 window.closeCardSheet = closeCardSheet;
+
+
+// ── On-screen position names ──────────────────────────────────────────────
+// Every screen builds its text from the built-in position names ("Executive
+// Director", "Pending ED", "HM Approved", …). Rather than edit hundreds of
+// render sites, this translator rewrites rendered text to the nation's
+// configured names (Settings -> Nation -> Position names) via posify(). It is
+// inert until a position is renamed. Skips form-field values, editable regions,
+// scripts/styles, and anything inside [data-pos-raw] (e.g. the Positions
+// editor, which must show the built-in names).
+(function(){
+  var _written = (typeof WeakMap === 'function') ? new WeakMap() : null;
+  var _lastSig = null;
+  var SKIP = { SCRIPT:1, STYLE:1, TEXTAREA:1, NOSCRIPT:1, CODE:1, PRE:1 };
+  var ATTRS = ['placeholder', 'title', 'aria-label'];
+
+  function _active(){ return typeof window.posifyActive === 'function' && window.posifyActive(); }
+  function _skipEl(el){
+    for (var e = el; e && e.nodeType === 1; e = e.parentNode) {
+      if (SKIP[e.nodeName]) return true;
+      if (e.isContentEditable) return true;
+      if (e.hasAttribute && e.hasAttribute('data-pos-raw')) return true;
+    }
+    return false;
+  }
+  function _text(node){
+    var v = node.nodeValue;
+    if (!v || v.length < 2) return;
+    if (_written && _written.get(node) === v) return;
+    var nv = window.posify(v);
+    if (nv !== v) {
+      if (node.parentNode && _skipEl(node.parentNode)) return;
+      node.nodeValue = nv;
+      if (_written) _written.set(node, nv);
+    }
+  }
+  function _attrs(el){
+    if (_skipEl(el)) return;
+    for (var i = 0; i < ATTRS.length; i++) {
+      var a = el.getAttribute && el.getAttribute(ATTRS[i]);
+      if (a) { var na = window.posify(a); if (na !== a) el.setAttribute(ATTRS[i], na); }
+    }
+  }
+  function _walk(root){
+    if (!root || !_active()) return;
+    if (root.nodeType === 3) { _text(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+    var tw = document.createTreeWalker(root, 4 /* SHOW_TEXT */, null);
+    var n; while ((n = tw.nextNode())) _text(n);
+    if (root.querySelectorAll) {
+      if (root.nodeType === 1) _attrs(root);
+      var els = root.querySelectorAll('[placeholder],[title],[aria-label]');
+      for (var i = 0; i < els.length; i++) _attrs(els[i]);
+    }
+  }
+  // Re-translate the whole page (after settings load / a rename).
+  function refreshPositionNames(){
+    if (!document.body) return;
+    var sig = JSON.stringify([
+      (window._appSettings && window._appSettings.role_labels) || {},
+      (window._appSettings && window._appSettings.role_short) || {}
+    ]);
+    _lastSig = sig;
+    _walk(document.body);
+  }
+  window.refreshPositionNames = refreshPositionNames;
+
+  var _queue = [], _scheduled = false;
+  function _flush(){
+    _scheduled = false;
+    var q = _queue; _queue = [];
+    if (!_active()) return;
+    // Settings changed since the last full pass -> one full re-walk.
+    var sig = JSON.stringify([
+      (window._appSettings && window._appSettings.role_labels) || {},
+      (window._appSettings && window._appSettings.role_short) || {}
+    ]);
+    if (sig !== _lastSig) { refreshPositionNames(); return; }
+    for (var i = 0; i < q.length; i++) { if (q[i].isConnected !== false) _walk(q[i]); }
+  }
+  function _start(){
+    if (typeof MutationObserver !== 'function' || !document.body) return;
+    new MutationObserver(function(muts){
+      for (var i = 0; i < muts.length; i++) {
+        var m = muts[i];
+        if (m.type === 'characterData') _queue.push(m.target);
+        else for (var j = 0; j < m.addedNodes.length; j++) _queue.push(m.addedNodes[j]);
+      }
+      if (!_scheduled && _queue.length) {
+        _scheduled = true;
+        (window.requestAnimationFrame || setTimeout)(_flush);
+      }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    refreshPositionNames();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _start);
+  else _start();
+})();

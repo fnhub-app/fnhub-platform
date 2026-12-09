@@ -32,12 +32,19 @@
   // BUMP THIS whenever the procedures are updated to match app changes so staff
   // can see how current the guidance is. A single doc may override it with its
   // own `rev` field once its content diverges from the rest of the set.
-  var SOP_REVISION = '2026-12-06';
+  var SOP_REVISION = '2026-12-09';
 
   // Revision history shown at the foot of every document. Add a new entry
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-09', change: 'New <strong>Added positions</strong> (Settings &rarr; Nation &amp; Modules &rarr; Position names): a nation can add its own positions, such as a Director of Housing. Each needs a full title and a short name and is <strong>based on</strong> a built-in position (not the Executive Director), whose access and approvals it starts with. Assign people under Settings &rarr; Users; in Approval Authority each added position has its own pill (dashed = same as its base, filled = allowed, struck = blocked); Notifications and the two-factor policy list it too. A position can\'t be deleted while anyone holds it.' },
+    { date: '2026-12-09', change: '<strong>Position names</strong> (Settings &rarr; Nation &amp; Modules) now include Field Employee and a required <strong>short name</strong> for each position. A rename now appears everywhere &mdash; screens, status badges, these procedures, notices and agreements, PDFs, print-outs, emails, texts and the AI assistants. Email/text templates can also use {edTitle}, {hmTitle}, {edShort} and {hmShort}.' },
+    { date: '2026-12-09', change: 'Settings pages that were fixed to the Executive Director are now configurable in a new <strong>Settings &amp; Administration</strong> group in Approval Authority: Notifications, Audit Log, Terms &amp; Contracts, Config &amp; nation settings, Unit Labels, Occupancy, Rent Model, two-factor policy &amp; reset, AI features, Support FAQ and the External Price Reference sign-off (default ED). The ED always keeps access to Approval Authority itself.' },
+    { date: '2026-12-09', change: 'More approvals moved into Settings &rarr; Approval Authority (current access unchanged by default): cancel a Maintenance Request, edit its payments &amp; contract, edit / unlock RFQs (new <strong>RFQs &amp; Tendering</strong> group), issue eviction notices (Tenants), and allow a repayment arrangement below the policy minimum (Arrears &amp; Policy).' },
+    { date: '2026-12-09', change: 'Finance: approval of <strong>journal entries, tenant loans, payment arrangements and balance write-offs</strong> is now configurable in Settings &rarr; Approval Authority (default: the Executive Director, unchanged).' },
+    { date: '2026-12-09', change: 'Approval Authority clean-up: the unused Maintenance Request dollar-threshold row was removed (the single threshold is the box at the top of the tab, also on Reno Budget); <strong>Reopen a completed or cancelled Maintenance Request</strong>, <strong>Decline contractor</strong>, <strong>Reverse posted transactions</strong> and <strong>View Financial Information Card</strong> are now enforced as configured.' },
+    { date: '2026-12-09', change: 'Inventory: a unit&rsquo;s renovation budget is now approved by <strong>either the Housing Manager or the Executive Director</strong> &mdash; one sign-off completes it (configurable in Settings &rarr; Approval Authority &rarr; Inventory &rarr; <strong>Approve unit renovation budget</strong>). The worklist&rsquo;s Inventory Approvals open the unit on its Approvals tab.' },
     { date: '2026-12-06', change: 'Renamed the <strong>Match</strong> page to <strong>Housing Waitlist</strong> (the ranked list of approved applicants without a home, matched against vacant units); the hand-off after approval now reads <strong>Housing Waitlist &rarr;</strong>. Internal feature names &mdash; Match Priority, the unit <strong>Matches</strong> tab, and the <strong>Ready to Match</strong> status &mdash; are unchanged.' },
     { date: '2026-12-05', change: 'Application scoring moved out of the application form onto a dedicated <strong>Application Scoring page</strong> (the scorecard): submitted scored applications &mdash; staff-entered and member/tenant-portal &mdash; queue under <strong>Applications to Score</strong>, an authorized scorer completes the inline <strong>Application Assessment</strong> with a live score and one <strong>Save Scoring</strong> button, and who may score is the new configurable <strong>scoreApplication</strong> approval authority (Settings &rarr; Approval Authority &rarr; Scoring).' },
     { date: '2026-11-30', change: 'Settings / Reno Budget &amp; Maintenance Requests: documented the External Price Reference &mdash; an ED-signed-off catalogue of generic market rates shown as a &ldquo;Market reference&rdquo; line in work-item estimates, kept in-app with no live feed (OCAP).' },
@@ -388,7 +395,7 @@
     <ul>
     <li><strong>Tenancy lives on the unit.</strong> Assigning a tenant to a unit marks it occupied and writes the tenancy back to the application. An application does not read as housed until a unit is assigned to that applicant.</li>
     <li>Some fields (CMHC value) enable only for certain funders.</li>
-    <li>The budget approval blocks appear only when a request's cost exceeds the HM budget limit, routing it to ED.</li>
+    <li>A unit's renovation budget needs <strong>one</strong> sign-off on the unit card's <strong>Approvals</strong> tab &mdash; from the Housing Manager <em>or</em> the Executive Director, whoever gets to it first. Who may sign is set in Settings &rarr; Approval Authority &rarr; Inventory (<strong>Approve unit renovation budget</strong>). The HM can still choose <em>Deferred to ED</em> to hand a unit up. The worklist's <strong>Inventory Approvals</strong> opens the unit straight on the Approvals tab.</li>
     <li>Changes are recorded in the Audit Log.</li>
     </ul>`;
 
@@ -593,7 +600,7 @@
     <h2>Completing and cancelling</h2>
     <ul>
     <li><strong>Complete:</strong> when the work is done, mark the request complete (optionally capture a note). Completing frees the unit if no other active requests remain.</li>
-    <li><strong>Cancel:</strong> management can Cancel Request on a saved request. If a contractor was assigned, you can send a cancellation notice. A cancelled request is frozen and badged Cancelled; only the ED can Reopen it.</li>
+    <li><strong>Cancel:</strong> staff with the <em>Cancel a Maintenance Request</em> authority (default HM/ED) can Cancel Request on a saved request. If a contractor was assigned, you can send a cancellation notice. A cancelled request is frozen and badged Cancelled. Who can Reopen a completed or cancelled request is set in Settings &rarr; Approval Authority &rarr; Maintenance Request &amp; Renovation (default: the ED).</li>
     </ul>
     <h2>Notes and cautions</h2>
     <ul>
@@ -652,7 +659,7 @@
     </ol>
     <h2>Notes and cautions</h2>
     <ul>
-    <li><strong>Editing an issued RFQ does not re-notify</strong> contractors who already got the package. To materially change it, use the ED Unlock RFQ (back to draft) and re-issue.</li>
+    <li><strong>Editing an issued RFQ does not re-notify</strong> contractors who already got the package. To materially change it, use Unlock RFQ (back to draft) and re-issue. Who can edit RFQs and who can unlock them are set in Settings &rarr; Approval Authority &rarr; RFQs &amp; Tendering.</li>
     <li>The winning bid amount flows automatically into the Award and the generated contract.</li>
     <li>Subcontractors must provide WSIB clearance and liability insurance of at least $2,000,000; the contract prints this clause even when no subs are listed.</li>
     <li>The RFQ module must be enabled. All actions are recorded in the Audit Log.</li>
@@ -940,6 +947,7 @@
     <li><strong>Do not create tenant rows by hand</strong> &mdash; tenancy flows from the housing side (assigning a unit).</li>
     <li>Saves are resilient: a failure shows a red message; success is silent. Work is not lost on a slow connection (it queues).</li>
     <li>Ledger entries use a <strong>void</strong> pattern, not deletion; entity records are soft-deleted (archived).</li>
+    <li><strong>Final approvals are configurable.</strong> Journal entries, tenant loans, payment arrangements and balance write-offs wait as <em>Pending ED</em> until approved. Who can approve each is set in Settings &rarr; Approval Authority (Finance; arrangements under Arrears &amp; Policy) &mdash; the Executive Director by default. Approvers see an <strong>Approve</strong> button on the Finance dashboard; others see the item as pending.</li>
     <li>Finance has its <strong>own</strong> append-only audit trail, separate from the housing Audit Log.</li>
     <li>The Finance module must be enabled.</li>
     </ul>`;

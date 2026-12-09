@@ -1193,7 +1193,27 @@ function _makeReversalEntry(collectionKey, original, reversalId, reason, actor) 
 
 // Void a single ledger entry by ID. Marks original status='void', inserts a
 // sign-reversed entry with voidsId pointing back, writes an audit entry, saves.
+// Finance approval check against the configurable Approval Authority
+// (Settings -> Approval Authority). Reads the role fresh from the restored
+// session. Falls back to the ED tier when the registry isn't loaded.
+function finCan(action) {
+  var role = (typeof HOUSING_SESSION !== 'undefined' && HOUSING_SESSION && HOUSING_SESSION.role)
+    ? (window.CLFN_PERMS ? window.CLFN_PERMS.normalizeRole(HOUSING_SESSION.role) : HOUSING_SESSION.role)
+    : (window.currentRole || '');
+  if (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) return APPROVAL_AUTHORITY.can(action, role);
+  return role === 'ed' || role === 'super_user';
+}
+window.finCan = finCan;
+
 function voidLedgerEntry(collectionKey, originalId, reason) {
+  // Gate: the reverseTransaction approval authority (Settings -> Approval
+  // Authority -> Finance). Every void/reverse path funnels through here or
+  // voidJournalGroup below.
+  if (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can
+      && !APPROVAL_AUTHORITY.can('reverseTransaction', window.currentRole || '')) {
+    _toastError('You do not have authority to void or reverse transactions.');
+    return;
+  }
   var d = getData();
   var collection = d[collectionKey];
   if (!collection) { _toastError('Cannot void: unknown collection ' + collectionKey); return; }
@@ -1221,6 +1241,11 @@ function voidLedgerEntry(collectionKey, originalId, reason) {
 
 // Void a journal entry group (all rows sharing the same ref UUID).
 function voidJournalGroup(ref, fallbackId, reason) {
+  if (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can
+      && !APPROVAL_AUTHORITY.can('reverseTransaction', window.currentRole || '')) {
+    _toastError('You do not have authority to void or reverse transactions.');
+    return;
+  }
   var d = getData();
   var toVoid = (ref && ref !== '')
     ? (d.journalEntries||[]).filter(function(j){ return j.ref === ref; })

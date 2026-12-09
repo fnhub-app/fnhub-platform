@@ -198,6 +198,8 @@
   function _ticCanEvict(){
     var r = window.currentRole || '';
     if (typeof CLFN_PERMS !== 'undefined' && CLFN_PERMS.normalizeRole) r = CLFN_PERMS.normalizeRole(r);
+    // Configurable: Settings -> Approval Authority -> Tenants.
+    if(typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) return APPROVAL_AUTHORITY.can('issueEvictionNotice', r);
     return r === 'ed' || r === 'housing_manager';
   }
   function _ticWrite(method, path, body){
@@ -4878,7 +4880,7 @@
       'residence_allocation_date': tokens.residenceAllocDate,
       'rent_amount':               tokens.rentAmount,
       'sig_landlord_name':         tokens.landlordName,
-      'sig_landlord_title':        'Housing Manager',
+      'sig_landlord_title':        (typeof posTitle === 'function') ? posTitle('housing_manager') : 'Housing Manager',
       'sig_landlord_date':         execDate,
       'sig_tenant1_name':          tokens.tenantName,
       'sig_tenant1_date':          execDate,
@@ -5852,7 +5854,7 @@
   }
 
   function _ticOpenEvictionNoticeModal(kind) {
-    if (!_ticCanEvict()) { if (typeof showToast === 'function') showToast('Eviction notices are restricted to the Housing Manager or Executive Director', {type:'info'}); return; }
+    if (!_ticCanEvict()) { if (typeof showToast === 'function') showToast('You do not have authority to issue eviction notices', {type:'info'}); return; }
     var immediate = (kind === 'immediate');
     var k = immediate ? 'immediate' : 'standard';
 
@@ -5971,7 +5973,7 @@
   }
 
   async function _ticGenerateEvictionNoticePdf(kind) {
-    if (!_ticCanEvict()) { if (typeof showToast === 'function') showToast('Eviction notices are restricted to the Housing Manager or Executive Director', {type:'info'}); return; }
+    if (!_ticCanEvict()) { if (typeof showToast === 'function') showToast('You do not have authority to issue eviction notices', {type:'info'}); return; }
     var immediate = (kind === 'immediate');
     if (typeof _loadJsPdf === 'function') await _loadJsPdf();
     if (!window.jspdf || !window.jspdf.jsPDF) { if (typeof showToast === 'function') showToast('PDF library unavailable', {type:'error'}); return; }

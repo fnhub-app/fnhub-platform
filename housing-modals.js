@@ -819,15 +819,17 @@ function getHmBudgetLimit() {
 }
 
 function ueUpdateBudgetRouting() {
-  // Read SOW total for this unit and set approval routing accordingly
+  // Read SOW total for this unit and set approval routing accordingly.
+  // Approval rule: ONE sign-off from any role holding the approveUnitBudget
+  // authority (default HM or ED; Settings -> Approval Authority -> Inventory)
+  // completes the unit's budget approval. Both sign-off blocks are shown so
+  // whichever approver gets to it first can record the decision. The HM may
+  // still pick "Deferred to ED", which keeps it open until the ED decides.
   var uid = window._editingUnitId;
   if(!uid) return;
 
-  var limit = getHmBudgetLimit();
   // Route on the LARGEST active, not-yet-approved Maintenance Request for the
-  // unit — not just the most recently created one (getSowData). With multiple
-  // open MRs, keying off "most recent" let a small follow-up request hide a
-  // big earlier one still awaiting sign-off, collapsing the ED block.
+  // unit (not just the most recent one), falling back to the largest active.
   var maxPending = 0, maxActive = 0;
   var _sows = (typeof getUnitSowList === 'function') ? getUnitSowList(uid) : [];
   _sows.forEach(function(s){
@@ -836,11 +838,7 @@ function ueUpdateBudgetRouting() {
     if (v > maxActive) maxActive = v;
     if (s.approval_status !== 'ed_approved' && s.approval_status !== 'completed' && v > maxPending) maxPending = v;
   });
-  // Pending requests drive the routing; if everything is already signed off,
-  // keep showing the blocks for the largest active request so existing
-  // signatures stay visible rather than collapsing.
   var totalCost = maxPending || maxActive;
-  // Fallback for the legacy flat cache shape (getUnitSowList unavailable).
   if (!totalCost && !_sows.length) {
     var sowData = (typeof getSowData === 'function') ? getSowData(uid) : null;
     totalCost = sowData ? (parseFloat((sowData.totalCost||'').toString().replace(/[^0-9.]/g,''))||0) : 0;
@@ -850,78 +848,86 @@ function ueUpdateBudgetRouting() {
   var hmBlock   = document.getElementById('ue_sig_hm_block');
   var edBlock   = document.getElementById('ue_sig_ed_block');
 
-  // Existing approval state on the unit. A unit can be "Awaiting ED Decision"
-  // in the worklist because the HM DEFERRED to the ED, or because an ED
-  // signature was initiated — independent of the current SOW cost. Route on
-  // that state too: otherwise an under-limit deferral (or a request since
-  // completed/cancelled, leaving a $0 total) hides the ED block entirely, so
-  // the ED opens the card from the worklist and finds no way to record their
-  // decision. Mirrors _wlCollectUnitApprovals in shared-data.js.
   var _u = (typeof getAllUnits === 'function')
     ? (getAllUnits().find(function(x){ return x && x.id === uid; }) || {})
     : {};
-  var hasHmState = !!_u.unitHmSig;
-  var hmDeferred = !!(_u.unitHmSig && _u.unitHmSig.decision === 'deferred');
-  var hasEdState = !!_u.unitEdSig;
-  var edPending  = hmDeferred || hasEdState;
+  var hm = _u.unitHmSig || null, ed = _u.unitEdSig || null;
+  var _final = function(sig){ return !!(sig && (sig.decision === 'approved' || sig.decision === 'declined')); };
+  var hmDeferred = !!(hm && hm.decision === 'deferred');
+  var edDone = _final(ed);
+  var hmDone = !hmDeferred && _final(hm);
+  var decidedSig = edDone ? ed : (hmDone ? hm : null);
+  var decidedBy  = edDone ? 'Executive Director' : (hmDone ? 'Housing Manager' : '');
 
-  var overBudget = totalCost > limit;
-  var showEd = overBudget || edPending;
-  var showHm = overBudget || hasHmState || showEd || totalCost > 0;
-
-  if(!totalCost && !showHm && !showEd) {
+  if(!totalCost && !hm && !ed) {
     if(indicator) indicator.style.display = 'none';
     if(hmBlock) hmBlock.style.display = 'none';
     if(edBlock) edBlock.style.display = 'none';
     return;
   }
 
-  var fmtCost  = formatCurrency(totalCost);
-  var fmtLimit = formatCurrency(limit);
+  var fmtCost = formatCurrency(totalCost);
+  var costLine = totalCost ? ('Maintenance Request total is <strong>'+fmtCost+'</strong>.<br>') : '';
 
   if(indicator) {
     indicator.style.display = 'block';
-    if(!totalCost && edPending) {
-      // No active-request cost to route on, but an ED decision is still
-      // outstanding (HM deferred, or ED sign-off pending on a request that
-      // has since closed). Show a neutral prompt instead of the cost banner.
+    if(decidedSig) {
+      var ok = decidedSig.decision === 'approved';
+      indicator.style.background = ok ? 'var(--success-bg)' : 'var(--warn-amber-bg)';
+      indicator.style.border = ok ? '1.5px solid var(--success)' : '1.5px solid var(--warn-amber-border)';
+      indicator.style.color  = ok ? 'var(--success)' : 'var(--warn-amber-text)';
+      indicator.innerHTML = '<div class="flex-g8">'
+        +'<span style="font-size:16px;">'+(ok ? '✅' : '⛔')+'</span>'
+        +'<div><strong>'+(ok ? 'Approved' : 'Declined')+' by the '+decidedBy+(decidedSig.name ? ' ('+escapeHtml(decidedSig.name)+')' : '')+'</strong><br>'
+        +costLine
+        +'<span style="font-size:11px;">One sign-off completes this approval — no further signature is required.</span></div>'
+        +'</div>';
+    } else if(hmDeferred) {
       indicator.style.background = 'var(--info-blue-bg)';
       indicator.style.border = '1.5px solid var(--info-blue)';
       indicator.style.color  = 'var(--info-blue)';
       indicator.innerHTML = '<div class="flex-g8">'
         +'<span style="font-size:16px;">📝</span>'
-        +'<div><strong>Executive Director Decision Outstanding</strong><br>'
-        +(hmDeferred ? 'The Housing Manager deferred this unit to the Executive Director.' : 'An Executive Director sign-off is pending on this unit.')+'<br>'
+        +'<div><strong>Deferred to the Executive Director</strong><br>'
+        +costLine
         +'<span style="font-size:11px;">Record the decision in the Executive Director block below.</span></div>'
         +'</div>';
-    } else if(overBudget) {
+    } else {
       indicator.style.background = 'var(--warn-amber-bg)';
       indicator.style.border = '1.5px solid var(--warn-amber-border)';
-      indicator.style.color  = '#7a5c00';
+      indicator.style.color  = 'var(--warn-amber-text)';
       indicator.innerHTML = '<div class="flex-g8">'
         +'<span style="font-size:16px;">⚠️</span>'
-        +'<div><strong>ED Approval Required</strong><br>'
-        +'Maintenance Request total is <strong>'+fmtCost+'</strong> — exceeds the HM budget authority of '+fmtLimit+'.<br>'
-        +'<span style="font-size:11px;">Executive Director must sign off before work begins.</span></div>'
-        +'</div>';
-    } else {
-      indicator.style.background = 'var(--success-bg)';
-      indicator.style.border = '1.5px solid #86efac';
-      indicator.style.color  = 'var(--success)';
-      indicator.innerHTML = '<div class="flex-g8">'
-        +'<span style="font-size:16px;">✅</span>'
-        +'<div><strong>HM Approval Sufficient</strong><br>'
-        +'Maintenance Request total is <strong>'+fmtCost+'</strong> — within HM budget authority of '+fmtLimit+'.<br>'
-        +'<span style="font-size:11px;">Housing Manager signature below is all that is required.</span></div>'
+        +'<div><strong>Approval Required — Housing Manager or Executive Director</strong><br>'
+        +costLine
+        +'<span style="font-size:11px;">A sign-off from either one completes the approval.</span></div>'
         +'</div>';
     }
   }
 
-  // Show appropriate approval block. The ED block shows whenever the unit is
-  // awaiting an ED decision (over budget OR HM-deferred OR ED sign-off
-  // pending), not only when the current request is over budget.
+  // Both blocks are available until one completes the approval. Once
+  // decided, hide the other block unless it already holds an entry.
+  var showHm = !edDone || !!hm;
+  var showEd = !hmDone || !!ed;
   if(hmBlock) hmBlock.style.display = showHm ? 'block' : 'none';
   if(edBlock) edBlock.style.display = showEd ? 'block' : 'none';
+  var _sub = function(block, txt){
+    var el = block && block.querySelector('.txt-xs-muted');
+    if(el) el.textContent = txt;
+  };
+  _sub(hmBlock, 'Either this or the Executive Director sign-off completes the approval');
+  _sub(edBlock, hmDeferred ? 'Deferred by the Housing Manager — decision required'
+                           : 'Either this or the Housing Manager sign-off completes the approval');
+
+  // Only roles holding approveUnitBudget can record a decision. Field
+  // employees are already read-only via _ueApplyReadOnly.
+  var _role = window._viewAsRole || window.currentRole || '';
+  var canSign = (typeof APPROVAL_AUTHORITY === 'undefined') || APPROVAL_AUTHORITY.can('approveUnitBudget', _role);
+  [hmBlock, edBlock].forEach(function(block){
+    if(!block) return;
+    var els = block.querySelectorAll('input,select,textarea');
+    for(var i=0;i<els.length;i++){ if(!canSign) els[i].disabled = true; }
+  });
 }
 
 // ── Unit edit sig pads removed (no signature canvases in unit edit form) ──
@@ -1017,9 +1023,10 @@ function saveUnitEdit(){
   u.lastInspectionDate = get('ue_last_inspection') || null;
   u.nextInspectionDue  = get('ue_next_inspection')  || null;
   u.notes=get('ue_notes');
-  // HM approval
+  // HM / ED approval — only roles holding approveUnitBudget may record one.
+  var _canSignUnit = (typeof APPROVAL_AUTHORITY === 'undefined') || APPROVAL_AUTHORITY.can('approveUnitBudget', window._viewAsRole || window.currentRole || '');
   var hmDec = (document.getElementById('ue_sig_hm_decision')||{}).value||'';
-  if(get('ue_sig_hm_name') || hmDec) {
+  if(_canSignUnit && (get('ue_sig_hm_name') || hmDec)) {
     u.unitHmSig = { name: get('ue_sig_hm_name'), date: get('ue_sig_hm_date'), decision: hmDec, notes: get('ue_sig_hm_notes'), savedAt: new Date().toISOString().split('T')[0] };
     // Update budget indicator badge
     var _hb = document.getElementById('ue_sig_hm_badge');
@@ -1027,11 +1034,14 @@ function saveUnitEdit(){
   }
   // ED approval
   var edDec = (document.getElementById('ue_sig_ed_decision')||{}).value||'';
-  if(get('ue_sig_ed_name') || edDec) {
+  if(_canSignUnit && (get('ue_sig_ed_name') || edDec)) {
     u.unitEdSig = { name: get('ue_sig_ed_name'), date: get('ue_sig_ed_date'), decision: edDec, notes: get('ue_sig_ed_notes'), savedAt: new Date().toISOString().split('T')[0] };
     var _eb = document.getElementById('ue_sig_ed_badge');
     if(_eb && edDec) { _eb.textContent = edDec==='approved'?'Approved ✓':edDec; _eb.style.color = 'var(--success)'; }
   }
+  // Re-route now so the either/or approval banner reflects this save while
+  // the card stays open.
+  if(typeof ueUpdateBudgetRouting === 'function') setTimeout(ueUpdateBudgetRouting, 0);
   // Read from hidden fields (populated by tenant search)
   var toVal=(document.getElementById('ue_assignedTo')||{}).value||'';
   var nmVal=(document.getElementById('ue_assignedName')||{}).value||'';

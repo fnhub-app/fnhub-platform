@@ -29,7 +29,7 @@ function renderApprovalAuthorityPanel() {
   // relevant to operational approvals — SOW/renovation, contractors, inspections —
   // and housing applications, but NOT to finance. Finance adds CFO + Finance Clerk.
   var _aaRoleLabel = function(v) {
-    if (window.CLFN_PERMS && CLFN_PERMS.ROLE_LABELS && CLFN_PERMS.ROLE_LABELS[v]) return CLFN_PERMS.ROLE_LABELS[v];
+    if (window.CLFN_PERMS && CLFN_PERMS.roleLabel) return CLFN_PERMS.roleLabel(v);
     var fb = { ed:'Executive Director', housing_manager:'Housing Manager', housing_employee_l2:'Housing Employee L2',
                housing_employee_l1:'Housing Employee L1', field_employee:'Field Employee', cfo:'CFO', finance_l1:'Finance Clerk L1' };
     return fb[v] || v;
@@ -65,7 +65,7 @@ function renderApprovalAuthorityPanel() {
         +     '<input id="aa_hm_budget_limit" type="number" min="0" step="1000" value="' + _curLimit + '" onchange="aaSaveBudgetLimit(this)"'
         +       ' style="width:140px;padding:7px 10px;border:1.5px solid var(--border);border-radius:7px;font-size:14px;font-weight:700;color:var(--text);font-family:var(--sans);background:var(--surface);text-align:right;"/>'
         +   '</div>'
-        +   '<div style="font-size:12px;color:var(--muted);flex:1;min-width:240px;line-height:1.5;">Maintenance requests and unit renovation budgets <strong>at or under</strong> this amount are approved by the Housing Manager (final). <strong>Over</strong> it, they require Executive Director final approval. Saved immediately.</div>'
+        +   '<div style="font-size:12px;color:var(--muted);flex:1;min-width:240px;line-height:1.5;">Maintenance requests <strong>at or under</strong> this amount are approved by the Housing Manager (final). <strong>Over</strong> it, they require Executive Director final approval. This is the only dollar threshold &mdash; it is also shown on Settings &rarr; Reno Budget. (Unit renovation budgets are approved by one sign-off from any role under Inventory &rarr; Approve unit renovation budget.) Saved immediately.</div>'
         + '</div>'
         + '</div>';
 
@@ -115,11 +115,14 @@ function renderApprovalAuthorityPanel() {
 
       // Tighten / loosen / modified badge
       var badgeHtml = '';
-      if(!isThreshold && Array.isArray(cur) && Array.isArray(def)) {
-        if(cur.length < def.length)
+      // Compare base roles only — custom-position grants/denies are shown on
+      // their own pills and would skew the Tighter/Looser count.
+      var _curBase = Array.isArray(cur) ? cur.filter(function(r){ return String(r).indexOf('pos_') !== 0 && String(r).indexOf('!') !== 0; }) : cur;
+      if(!isThreshold && Array.isArray(_curBase) && Array.isArray(def)) {
+        if(_curBase.length < def.length)
           badgeHtml = ' <span style="font-size:10px;font-weight:700;padding:1px 7px;border-radius:10px;'
             + 'background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger-border);">Tighter</span>';
-        else if(cur.length > def.length)
+        else if(_curBase.length > def.length)
           badgeHtml = ' <span style="font-size:10px;font-weight:700;padding:1px 7px;border-radius:10px;'
             + 'background:var(--success-bg);color:var(--success);border:1px solid #86efac;">Looser</span>';
       }
@@ -176,6 +179,25 @@ function renderApprovalAuthorityPanel() {
               + 'border:1.5px solid ' + (active ? 'var(--yellow)' : 'var(--border)') + ';">'
               + rLabel + '</button>';
           });
+          // Custom positions built on a role in this group: tri-state pill.
+          // Inherit (follows its base role) → Allowed → Not allowed → Inherit.
+          _aaPositionsFor(rolesForKey).forEach(function(p) {
+            var st = _aaPosState(cur, p.key);
+            var eff = st === 'grant' ? true : st === 'deny' ? false : (Array.isArray(cur) && cur.indexOf(p.base) !== -1);
+            var tip = st === 'inherit'
+              ? 'Same as ' + _aaRoleLabel(p.base) + ' (' + (eff ? 'allowed' : 'not allowed') + '). Click to override.'
+              : (st === 'grant' ? 'Allowed for this position. Click to block.' : 'Blocked for this position. Click to follow ' + _aaRoleLabel(p.base) + ' again.');
+            html += '<button data-aa-key="' + key + '" data-aa-pos="' + p.key + '" onclick="aaTogglePosition(this)" title="' + _aaEscAttr(tip) + '"'
+              + ' style="padding:5px 14px;border-radius:20px;font-size:12px;font-weight:700;cursor:pointer;'
+              + 'font-family:var(--sans);white-space:nowrap;'
+              + 'border-style:' + (st === 'inherit' ? 'dashed' : 'solid') + ';border-width:1.5px;'
+              + 'background:' + (eff ? (st === 'inherit' ? 'var(--yellow-bg, var(--bg))' : 'var(--yellow)') : 'var(--surface)') + ';'
+              + 'color:' + (eff ? 'var(--text)' : 'var(--muted)') + ';'
+              + 'border-color:' + (eff ? 'var(--yellow)' : (st === 'deny' ? 'var(--danger)' : 'var(--border)')) + ';'
+              + (st === 'deny' ? 'text-decoration:line-through;' : '') + '">'
+              + _escHtmlAa(p.title) + (st === 'inherit' ? ' <span style="font-weight:500;opacity:.7;">(as ' + _escHtmlAa(_aaShort(p.base)) + ')</span>' : '')
+              + '</button>';
+          });
         } else {
           html += (_ctChainGate
             ? '<span style="font-size:11px;color:var(--muted);font-style:italic;">Not used while auto-approve is on (set above).</span>'
@@ -202,11 +224,47 @@ function renderApprovalAuthorityPanel() {
   el.innerHTML = html;
 }
 
+// ── Custom-position helpers for the Approval Authority panel ──────────
+function _escHtmlAa(v){ return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function _aaEscAttr(v){ return _escHtmlAa(v).replace(/"/g,'&quot;'); }
+function _aaShort(role){ return (window.CLFN_PERMS && CLFN_PERMS.roleShort) ? CLFN_PERMS.roleShort(role) : role; }
+// Positions whose base role is one of the pills shown for this group.
+function _aaPositionsFor(roleSet){
+  if (!window.CLFN_PERMS || !CLFN_PERMS.customPositions) return [];
+  var vals = (roleSet || []).map(function(r){ return r.value || r; });
+  return CLFN_PERMS.customPositions().filter(function(p){ return vals.indexOf(p.base) !== -1; });
+}
+function _aaPosState(list, key){
+  if (!Array.isArray(list)) return 'inherit';
+  if (list.indexOf(key) !== -1) return 'grant';
+  if (list.indexOf('!' + key) !== -1) return 'deny';
+  return 'inherit';
+}
+function aaTogglePosition(btn) {
+  var key = btn.getAttribute('data-aa-key');
+  var pos = btn.getAttribute('data-aa-pos');
+  var cur = APPROVAL_AUTHORITY.get(key);
+  if (!Array.isArray(cur)) return;
+  var st = _aaPosState(cur, pos);
+  var next = cur.filter(function(r){ return r !== pos && r !== '!' + pos; });
+  if (st === 'inherit') next.push(pos);          // → allowed
+  else if (st === 'grant') next.push('!' + pos); // → not allowed
+  // deny → inherit (nothing added)
+  APPROVAL_AUTHORITY.update(key, next);
+  renderApprovalAuthorityPanel();
+}
+
 function aaToggleRole(btn) {
   var key  = btn.getAttribute('data-aa-key');
   var role = btn.getAttribute('data-aa-role');
   var cur  = APPROVAL_AUTHORITY.get(key);
   if(!Array.isArray(cur)) return;
+  // Lockout guard: the ED can never remove themselves from who edits the
+  // Approval Authority, or nobody could restore access.
+  if(key === 'editApprovalAuthority' && role === 'ed' && cur.indexOf('ed') !== -1){
+    if(typeof showToast === 'function') showToast('The Executive Director always keeps access to Approval Authority.', {type:'info'});
+    return;
+  }
   var next = cur.indexOf(role) === -1
     ? cur.concat([role])
     : cur.filter(function(r){ return r !== role; });
@@ -399,9 +457,18 @@ function getMfaPolicy() {
 }
 window.getMfaPolicy = getMfaPolicy;
 
+// Settings & Administration authority check (Settings -> Approval Authority).
+// Uses the REAL role so a view-as switch can't grant or strip admin pages;
+// falls back to the ED tier when the registry isn't loaded.
+function _adminCan(action){
+  var r = window._realRole || window.currentRole || '';
+  if (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) return APPROVAL_AUTHORITY.can(action, r);
+  return r === 'ed' || r === 'super_user';
+}
+window._adminCan = _adminCan;
+
 function _mfaPolicyIsEd() {
-  var effectiveRole = window._realRole || window.currentRole;
-  return effectiveRole === 'ed' || effectiveRole === 'super_user';
+  return _adminCan('manageTwoFactor');
 }
 
 function renderMfaPolicyPanel() {
@@ -410,7 +477,7 @@ function renderMfaPolicyPanel() {
   if (!_mfaPolicyIsEd()) { el.innerHTML = ''; return; }   // ED-only; hidden for everyone else
   var pol = getMfaPolicy();
   var roleLabel = function (v) {
-    if (window.CLFN_PERMS && CLFN_PERMS.ROLE_LABELS && CLFN_PERMS.ROLE_LABELS[v]) return CLFN_PERMS.ROLE_LABELS[v];
+    if (window.CLFN_PERMS && CLFN_PERMS.roleLabel) return CLFN_PERMS.roleLabel(v);
     var fb = { ed:'Executive Director', cfo:'CFO', housing_manager:'Housing Manager', housing_employee_l2:'Housing Employee L2', housing_employee_l1:'Housing Employee L1', field_employee:'Field Employee', finance_l1:'Finance Clerk L1' };
     return fb[v] || v;
   };
@@ -426,6 +493,18 @@ function renderMfaPolicyPanel() {
       + opts(pol[r]) + '</select></div>'
       + '</div>';
   }).join('');
+  // Added positions: "Same as <base>" (unset) or their own requirement.
+  var _cps = (window.CLFN_PERMS && CLFN_PERMS.customPositions) ? CLFN_PERMS.customPositions() : [];
+  rows += _cps.map(function (p) {
+    var cur = ((window._appSettings && window._appSettings.mfa_policy) || {})[p.key] || 'inherit';
+    var baseShort = (CLFN_PERMS.roleShort ? CLFN_PERMS.roleShort(p.base) : p.base);
+    var o = '<option value="inherit"' + (cur === 'inherit' ? ' selected' : '') + '>Same as ' + _escHtmlAa(baseShort) + ' (' + MFA_METHOD_LABELS[pol[p.base] || 'none'] + ')</option>' + opts(cur);
+    return '<div style="display:grid;grid-template-columns:220px 1fr;align-items:center;gap:16px;padding:9px 0;border-bottom:1px solid var(--border);">'
+      + '<div class="js-txt-bold">' + _escHtmlAa(p.title) + '</div>'
+      + '<div><select data-mfa-role="' + _aaEscAttr(p.key) + '" onchange="saveMfaPolicyRole(this)" style="padding:7px 10px;border:1.5px solid var(--border);border-radius:7px;font-size:13px;color:var(--text);background:var(--surface);font-family:var(--sans);min-width:260px;">'
+      + o + '</select></div>'
+      + '</div>';
+  }).join('');
   el.innerHTML =
     '<div class="card card-flush-gold" style="margin-top:20px;">'
     + '<div class="modal-hdr"><div>'
@@ -439,14 +518,14 @@ function renderMfaPolicyPanel() {
 window.renderMfaPolicyPanel = renderMfaPolicyPanel;
 
 function saveMfaPolicyRole(sel) {
-  if (!_mfaPolicyIsEd()) { showToast('Only the Executive Director can set 2FA requirements.', { type: 'error' }); renderMfaPolicyPanel(); return; }
+  if (!_mfaPolicyIsEd()) { showToast('You do not have authority to set 2FA requirements.', { type: 'error' }); renderMfaPolicyPanel(); return; }
   if (!sel) return;
   var role = sel.getAttribute('data-mfa-role');
   var val  = sel.value;
   if (!role) return;
   if (!window._appSettings) window._appSettings = {};
   var cfg = Object.assign({}, window._appSettings.mfa_policy || {});
-  cfg[role] = val;
+  if (val === 'inherit') delete cfg[role]; else cfg[role] = val;
   window._appSettings.mfa_policy = cfg;
   saveSettingWithDraftFallback('mfa_policy', cfg).then(function (ok) {
     if (ok) {
@@ -465,8 +544,7 @@ window.saveMfaPolicyRole = saveMfaPolicyRole;
 // 'ai_features'; everything defaults ON. The master switch is the `ai_assistant`
 // module (Settings -> Nation -> Modules) -- this panel is hidden when it's off.
 function _aiFeatIsEd() {
-  var r = (window._realRole || window.currentRole || '');
-  return r === 'ed' || r === 'super_user';
+  return _adminCan('manageAiFeatures');
 }
 function _aiFeatCfg() {
   var c = (window._appSettings && window._appSettings.ai_features) || {};
@@ -535,7 +613,7 @@ function renderAiFeaturesPanel() {
 window.renderAiFeaturesPanel = renderAiFeaturesPanel;
 
 function saveAiFeature(input) {
-  if (!_aiFeatIsEd()) { showToast('Only the Executive Director can change AI features.', { type: 'error' }); renderAiFeaturesPanel(); return; }
+  if (!_aiFeatIsEd()) { showToast('You do not have authority to change AI features.', { type: 'error' }); renderAiFeaturesPanel(); return; }
   if (!input) return;
   var cap = input.getAttribute('data-aifeat-cap');
   var mod = input.getAttribute('data-aifeat-mod');
@@ -613,8 +691,7 @@ window.renderAiFairUsePanel = renderAiFairUsePanel;
 // housing_settings key 'support_faq'; the support-chat Edge Function reads it
 // server-side so it applies to every audience (staff + both portals).
 function _supportFaqIsEd() {
-  var r = (window._realRole || window.currentRole || '');
-  return r === 'ed' || r === 'super_user';
+  return _adminCan('editSupportFaq');
 }
 function renderSupportFaqPanel() {
   var el = document.getElementById('support_faq_panel_body');
@@ -654,7 +731,7 @@ window.renderSupportFaqPanel = renderSupportFaqPanel;
 // Toggle the floating Help button for the staff app (nation setting, default ON).
 // Portals always show it regardless. Applies live via showSupportLauncher.
 function saveSupportLauncherSetting(enabled) {
-  if (!_supportFaqIsEd()) { showToast('Only the Executive Director can change this.', { type: 'error' }); renderSupportFaqPanel(); return; }
+  if (!_supportFaqIsEd()) { showToast('You do not have authority to change this.', { type: 'error' }); renderSupportFaqPanel(); return; }
   if (!window._appSettings) window._appSettings = {};
   window._appSettings.support_launcher = !!enabled;
   if (typeof showSupportLauncher === 'function') showSupportLauncher();   // apply immediately
@@ -675,7 +752,7 @@ window.saveSupportLauncherSetting = saveSupportLauncherSetting;
 // (OCAP Control). Default ON. The support-forward Edge Function reads the saved
 // setting server-side; the ticket is always stored on the nation regardless.
 function saveSupportMirrorSetting(enabled) {
-  if (!_supportFaqIsEd()) { showToast('Only the Executive Director can change this.', { type: 'error' }); renderSupportFaqPanel(); return; }
+  if (!_supportFaqIsEd()) { showToast('You do not have authority to change this.', { type: 'error' }); renderSupportFaqPanel(); return; }
   if (!window._appSettings) window._appSettings = {};
   window._appSettings.support_mirror = !!enabled;
   if (typeof saveSettingWithDraftFallback === 'function') {
@@ -692,7 +769,7 @@ function saveSupportMirrorSetting(enabled) {
 window.saveSupportMirrorSetting = saveSupportMirrorSetting;
 
 function saveSupportFaq() {
-  if (!_supportFaqIsEd()) { showToast('Only the Executive Director can edit the Support FAQ.', { type: 'error' }); renderSupportFaqPanel(); return; }
+  if (!_supportFaqIsEd()) { showToast('You do not have authority to edit the Support FAQ.', { type: 'error' }); renderSupportFaqPanel(); return; }
   var ta = document.getElementById('support_faq_text');
   var val = (ta && ta.value) || '';
   if (!window._appSettings) window._appSettings = {};
@@ -718,7 +795,7 @@ window.saveSupportFaq = saveSupportFaq;
 // call, nothing leaves the app; the reference only applies after the ED signs
 // off. Shape: {enabled, signoff:{name,at}, source, rates:[{category,item,unit,
 // amount,note}], updatedAt}. ED/super_user only.
-function _priceCatIsEd(){ var r=(window._realRole||window.currentRole||''); return r==='ed'||r==='super_user'; }
+function _priceCatIsEd(){ return _adminCan('signOffPriceReference'); }
 function _priceCatState(){ var pc=(window._appSettings&&window._appSettings.price_catalog)||{}; return { enabled:!!pc.enabled, signoff:pc.signoff||null, source:pc.source||'', rates:Array.isArray(pc.rates)?pc.rates:[] }; }
 function _pcEsc(s){ return (typeof escapeHtml==='function')?escapeHtml(s):String(s==null?'':s); }
 function _pcRateRowHtml(r, cats){
@@ -795,7 +872,7 @@ function _pcPersist(pc, okMsg, action, detail){
   });
 }
 function savePriceCatalogSignoff(){
-  if(!_priceCatIsEd()){ showToast('Only the Executive Director can sign off the price reference.',{type:'error'}); renderPriceCatalogPanel(); return; }
+  if(!_priceCatIsEd()){ showToast('You do not have authority to sign off the price reference.',{type:'error'}); renderPriceCatalogPanel(); return; }
   var nameEl=document.getElementById('pc_signoff_name'); var nm=nameEl?String(nameEl.value||'').trim():'';
   if(!nm){ showToast('Enter your name to sign off.',{type:'error'}); return; }
   if(!window._appSettings) window._appSettings={};
@@ -807,7 +884,7 @@ function savePriceCatalogSignoff(){
 }
 window.savePriceCatalogSignoff=savePriceCatalogSignoff;
 function disablePriceCatalog(){
-  if(!_priceCatIsEd()){ showToast('Only the Executive Director can change this.',{type:'error'}); renderPriceCatalogPanel(); return; }
+  if(!_priceCatIsEd()){ showToast('You do not have authority to change this.',{type:'error'}); renderPriceCatalogPanel(); return; }
   if(!window._appSettings) window._appSettings={};
   var prev=window._appSettings.price_catalog||{};
   var pc={ enabled:false, signoff:prev.signoff||null, source:prev.source||'', rates:Array.isArray(prev.rates)?prev.rates:[], updatedAt:new Date().toISOString() };
@@ -816,7 +893,7 @@ function disablePriceCatalog(){
 }
 window.disablePriceCatalog=disablePriceCatalog;
 function savePriceCatalogRates(){
-  if(!_priceCatIsEd()){ showToast('Only the Executive Director can edit the price reference.',{type:'error'}); renderPriceCatalogPanel(); return; }
+  if(!_priceCatIsEd()){ showToast('You do not have authority to edit the price reference.',{type:'error'}); renderPriceCatalogPanel(); return; }
   if(!window._appSettings) window._appSettings={};
   var prev=window._appSettings.price_catalog||{};
   var rates=_pcCollectRates();
@@ -908,13 +985,13 @@ var SETTINGS_TILES = [
     { sec:'sec_users',              label:'Users',                  sub:'Add, edit &amp; set staff roles',               ic:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>' },
     { sec:'sec_nation',             label:'Nation &amp; Modules',   sub:'Branding, contact, feature modules (enable SMS, AI&hellip;) &amp; intake email', ic:'<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>' },
     { sec:'sec_themes',             label:'Themes',                 sub:'Colours, logo &amp; fonts',                     ic:'<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>' },
-    { sec:'sec_notifications',      label:'Notifications',          sub:'Email &amp; text (SMS) alerts &mdash; recipients, templates &amp; per-event toggles', roles:'ed,super_user', ic:'<path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><polyline points="22,6 12,13 2,6"/>' },
-    { sec:'sec_audit',              label:'Audit Log',              sub:'Full activity history',                         roles:'ed,super_user', ic:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>' },
-    { sec:'sec_approval_authority', label:'Approval Authority',     sub:'Who can approve what',                          roles:'ed,super_user', ic:'<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' },
-    { sec:'sec_terms',              label:'Terms &amp; Conditions', sub:'Applicant terms text',                          roles:'ed,super_user', ic:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>' },
-    { sec:'sec_contracts',          label:'Contracts',              sub:'Lease &amp; contract clause library',           roles:'ed,super_user', ic:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/>' },
-    { sec:'sec_config',             label:'Config',                 sub:'Integrations &amp; advanced',                   roles:'ed,super_user', ic:'<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>' },
-    { sec:'sec_maint_qr',           label:'Unit Labels',            sub:'Maintenance QR labels',                         roles:'ed,super_user', ic:'<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>' },
+    { sec:'sec_notifications',      label:'Notifications',          sub:'Email &amp; text (SMS) alerts &mdash; recipients, templates &amp; per-event toggles', roles:'ed,super_user', authority:'manageNotifications', ic:'<path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><polyline points="22,6 12,13 2,6"/>' },
+    { sec:'sec_audit',              label:'Audit Log',              sub:'Full activity history',                         roles:'ed,super_user', authority:'viewAuditLog', ic:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>' },
+    { sec:'sec_approval_authority', label:'Approval Authority',     sub:'Who can approve what',                          roles:'ed,super_user', authority:'editApprovalAuthority', ic:'<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' },
+    { sec:'sec_terms',              label:'Terms &amp; Conditions', sub:'Applicant terms text',                          roles:'ed,super_user', authority:'editTermsContracts', ic:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>' },
+    { sec:'sec_contracts',          label:'Contracts',              sub:'Lease &amp; contract clause library',           roles:'ed,super_user', authority:'editTermsContracts', ic:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/>' },
+    { sec:'sec_config',             label:'Config',                 sub:'Integrations &amp; advanced',                   roles:'ed,super_user', authority:'manageConfig', ic:'<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>' },
+    { sec:'sec_maint_qr',           label:'Unit Labels',            sub:'Maintenance QR labels',                         roles:'ed,super_user', authority:'manageUnitLabels', ic:'<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>' },
     { sec:'sec_user_agreement',     label:'User Agreement',         sub:'View &amp; e-sign your platform user agreement', ic:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/>' },
   ]},
   { group:'Application Settings', items:[
@@ -923,7 +1000,7 @@ var SETTINGS_TILES = [
     { sec:'sec_unit_match',      label:'Unit Matching',      sub:'Match-priority factors',           ic:'<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>' },
     { sec:'sec_reno_score',      label:'Reno Priority',      sub:'Renovation scoring model',         ic:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>' },
     { sec:'sec_budget',          label:'Reno Budget',        sub:'HM budget limit &amp; routing',    ic:'<line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>' },
-    { sec:'sec_occupancy',       label:'Occupancy',          sub:'Occupancy standards',              roles:'ed,super_user', ic:'<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>' },
+    { sec:'sec_occupancy',       label:'Occupancy',          sub:'Occupancy standards',              roles:'ed,super_user', authority:'editOccupancyStandards', ic:'<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>' },
     { sec:'sec_rent_model',      label:'Rent Model',         sub:'Rent calculation model',           ic:'<rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/>' },
     { sec:'sec_policy_rules',    label:'Policy Rules',       sub:'Housing policy rules engine',      ic:'<line x1="12" y1="3" x2="12" y2="21"/><line x1="5" y1="7" x2="19" y2="7"/><path d="M5 7l-3 6a4 4 0 0 0 6 0z"/><path d="M19 7l-3 6a4 4 0 0 0 6 0z"/><line x1="8" y1="21" x2="16" y2="21"/>' },
   ]},
@@ -937,7 +1014,14 @@ function renderSettingsHub(){
   SETTINGS_TILES.forEach(function(g){
     html += '<div class="hub-sec"><div class="hub-sec-h"><span class="hub-sec-t">'+g.group+'</span><span class="hub-sec-rule"></span></div><div class="hub-tiles">';
     g.items.forEach(function(it){
-      var roles = it.roles ? ' data-roles="'+it.roles+'"' : '';
+      // Tiles tagged with an authority follow Settings -> Approval Authority
+      // (super_user inherits ED); the static roles list is the fallback.
+      var _r = it.roles;
+      if (it.authority && typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.get) {
+        var _al = APPROVAL_AUTHORITY.rolesFor ? APPROVAL_AUTHORITY.rolesFor(it.authority) : null; // incl. ED tier + own position
+        if (Array.isArray(_al)) _r = _al.join(',');
+      }
+      var roles = _r ? ' data-roles="'+_r+'"' : '';
       html += '<button type="button" class="hub-tile"'+roles+' onclick="showSettingsSection(\''+it.sec+'\')">'
             + '<span class="hub-tile-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">'+it.ic+'</svg></span>'
             + '<span class="hub-tile-nm">'+it.label+'</span>'
@@ -1025,6 +1109,12 @@ function showSettingsSection(section) {
   }
   // Tile+hero layout: opening a section hides the tile hub and reveals the
   // "All Settings" back row; showSettingsHub() reverses this.
+  // Authority-gated sections: block a direct open by someone without access.
+  var _secAuth = { sec_notifications:'manageNotifications', sec_audit:'viewAuditLog', sec_terms:'editTermsContracts', sec_contracts:'editTermsContracts', sec_config:'manageConfig', sec_maint_qr:'manageUnitLabels', sec_occupancy:'editOccupancyStandards', sec_approval_authority:'editApprovalAuthority' };
+  if (_secAuth[section] && !_adminCan(_secAuth[section])) {
+    if (typeof showToast === 'function') showToast('You do not have access to this settings page.', {type:'error'});
+    return;
+  }
   var _hub = document.getElementById('settings_hub'); if(_hub) _hub.style.display='none';
   var _secBack = document.getElementById('settings_section_back'); if(_secBack) _secBack.style.display='';
   var sections = ['sec_users','sec_app_scoring','sec_required_fields','sec_unit_match','sec_reno_score','sec_budget','sec_nation','sec_themes','sec_approval_authority','sec_notifications','sec_terms','sec_contracts','sec_config','sec_maint_qr','sec_audit','sec_occupancy','sec_rent_model','sec_policy_rules'];
@@ -2648,9 +2738,8 @@ async function _maintEnsureSlugs(units){
 async function renderMaintenanceQrPanel(){
   var body = document.getElementById('maint_qr_panel_body');
   if(!body) return;
-  var role = window.currentRole || '';
-  if(!(role==='ed' || role==='super_user')){
-    body.innerHTML = '<div class="empty-state-ctr">Only the ED can generate maintenance QR labels.</div>';
+  if(!_adminCan('manageUnitLabels')){
+    body.innerHTML = '<div class="empty-state-ctr">You do not have access to generate maintenance QR labels.</div>';
     return;
   }
   var occOnly = !!window._maintQrOccupiedOnly;
@@ -2773,8 +2862,7 @@ window.printAllMaintenanceQr = printAllMaintenanceQr;
 function renderRentModelPanel(){
   var body = document.getElementById('rent_model_body');
   if(!body) return;
-  var role = window.currentRole || 'housing_employee_l1';
-  var canEdit = (role === 'ed' || role === 'super_user');
+  var canEdit = _adminCan('editRentModel');
   var m = (typeof getRentModel === 'function') ? getRentModel() : window.RENT_MODEL_DEFAULTS;
   var dis = canEdit ? '' : ' disabled';
   function money(v){ return (v==null||isNaN(v)) ? '' : String(v); }
@@ -2919,8 +3007,7 @@ function renderRentModelPanel(){
 window.renderRentModelPanel = renderRentModelPanel;
 
 function saveRentModel(){
-  var role = window.currentRole || '';
-  if(role !== 'ed' && role !== 'super_user'){ showToast('Only the Executive Director can change the rent model', {type:'error'}); return; }
+  if(!_adminCan('editRentModel')){ showToast('You do not have authority to change the rent model', {type:'error'}); return; }
   var disc = parseFloat((document.getElementById('rm_discount')||{}).value);
   if(isNaN(disc) || disc < 0 || disc > 100){ showToast('Market Rent Discount must be between 0 and 100', {type:'error'}); return; }
   function tbl(key){

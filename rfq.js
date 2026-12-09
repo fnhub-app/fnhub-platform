@@ -526,6 +526,8 @@ function _rfqCanEdit() {
   var r = (window.CLFN_PERMS && CLFN_PERMS.normalizeRole)
         ? CLFN_PERMS.normalizeRole(window.currentRole)
         : (window.currentRole || '');
+  // Configurable: Settings -> Approval Authority -> RFQs & Tendering.
+  if(typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) return APPROVAL_AUTHORITY.can('editRfq', r);
   return r === 'ed' || r === 'super_user' || r === 'housing_manager';
 }
 
@@ -610,7 +612,7 @@ function showRfqForm(rfqId, unitId, sowPn) {
       // Unlock is override authority: check the REAL role (view-as must not
       // remove it), and super_user inherits the ED tier.
       var _rr   = window._realRole || window.currentRole || '';
-      var _isEd = (_rr === 'ed' || _rr === 'super_user');
+      var _isEd = (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) ? APPROVAL_AUTHORITY.can('unlockRfq', _rr) : (_rr === 'ed' || _rr === 'super_user');
       _unlockBtn.style.display = (_isEd && rfq.status === 'issued') ? '' : 'none';
     }
     // Cancel is available on any non-cancelled saved RFQ (incl. awarded — a
@@ -1076,7 +1078,7 @@ async function _rfqAttachBidFile(id, inputEl) {
   // Hard guard: the dropzone is a <label ondrop> — disabling its child file
   // input does not neutralize the drop handler, so a view-only user could
   // still trigger an (orphan) Storage upload via drag-and-drop.
-  if (typeof _rfqCanEdit === 'function' && !_rfqCanEdit()) { showToast('View only — only the Housing Manager or ED can edit this RFQ', {type:'error'}); return; }
+  if (typeof _rfqCanEdit === 'function' && !_rfqCanEdit()) { showToast('View only — you do not have authority to edit this RFQ', {type:'error'}); return; }
   var file = inputEl && inputEl.files && inputEl.files[0];
   if (!file) return;
   if (typeof window.sbUploadFile !== 'function') { showToast('File upload is not available on this page', {type:'error'}); return; }
@@ -1253,7 +1255,7 @@ function _buildRfqPayload() {
 
 // ── Save draft ────────────────────────────────────────────────────────────────
 async function saveRfqDraft() {
-  if (!_rfqCanEdit()) { showToast('View only — only the Housing Manager or ED can edit this RFQ', {type:'error'}); return; }
+  if (!_rfqCanEdit()) { showToast('View only — you do not have authority to edit this RFQ', {type:'error'}); return; }
   var payload = _buildRfqPayload();
   if (!payload.sow_unit_id) { showToast('No SOW linked to this RFQ', {type:'info'}); return; }
   // Visible feedback: the corner message panel is easy to miss, so the button
@@ -1334,7 +1336,7 @@ function previewRfqPdf() {
 
 // ── Issue RFQ ─────────────────────────────────────────────────────────────────
 async function issueRfq() {
-  if (!_rfqCanEdit()) { showToast('View only — only the Housing Manager or ED can edit this RFQ', {type:'error'}); return; }
+  if (!_rfqCanEdit()) { showToast('View only — you do not have authority to edit this RFQ', {type:'error'}); return; }
   var payload = _buildRfqPayload();
   // Validate
   if (!payload.sow_unit_id)                         { showToast('No SOW linked', {type:'info'}); return; }
@@ -1391,7 +1393,9 @@ async function issueRfq() {
 
 // ── Unlock RFQ (ED only) ───────────────────────────────────────────────────────
 async function unlockRfq() {
-  if (!_rfqCanEdit()) { showToast('View only — only the Housing Manager or ED can edit this RFQ', {type:'error'}); return; }
+  var _ur = window._realRole || window.currentRole || '';
+  var _canUnlock = (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) ? APPROVAL_AUTHORITY.can('unlockRfq', _ur) : (_ur === 'ed' || _ur === 'super_user');
+  if (!_canUnlock) { showToast('You do not have authority to unlock an issued RFQ.', {type:'error'}); return; }
   var rfqId = _rfqCurrentId;
   if (!rfqId) return;
   var confirmed = await showConfirm({
@@ -1544,7 +1548,7 @@ function _rfqContractorEligibility(ct) {
 }
 
 async function confirmAward() {
-  if (!_rfqCanEdit()) { showToast('View only — only the Housing Manager or ED can edit this RFQ', {type:'error'}); return; }
+  if (!_rfqCanEdit()) { showToast('View only — you do not have authority to edit this RFQ', {type:'error'}); return; }
   var ctId   = document.getElementById('award_ct_id').value;
   var amount = document.getElementById('award_amount').value;
   var notes  = document.getElementById('award_notes').value.trim();
@@ -1595,7 +1599,7 @@ async function confirmAward() {
 // the Scope Award card, marks the linked SOW approved, and jumps to Contracting
 // WITHOUT issuing the RFQ or emailing anyone.
 async function _rfqManualAward() {
-  if (!_rfqCanEdit()) { showToast('View only — only the Housing Manager or ED can edit this RFQ', {type:'error'}); return; }
+  if (!_rfqCanEdit()) { showToast('View only — you do not have authority to edit this RFQ', {type:'error'}); return; }
   var ctId = (document.getElementById('rfq_awarded_to') || {}).value || '';
   var amt  = _rfqParseNum((document.getElementById('rfq_award_amount') || {}).value);
   if (!ctId)       { showToast('Select the awarded contractor above (Awarded To)', {type:'error'}); return; }
@@ -2021,7 +2025,7 @@ function _rfqSeedDefaultMilestonesIfEmpty() {
 // "Reset to default schedule" button — re-applies the tiered defaults for the
 // CURRENT contract value, replacing whatever is there (HM/ED only).
 function resetMilestonesToDefault() {
-  if (typeof _rfqCanEdit === 'function' && !_rfqCanEdit()) { showToast('View only — only the Housing Manager or ED can edit this RFQ', {type:'error'}); return; }
+  if (typeof _rfqCanEdit === 'function' && !_rfqCanEdit()) { showToast('View only — you do not have authority to edit this RFQ', {type:'error'}); return; }
   _rfqMilestoneRows = _rfqDefaultMilestones(_rfqContractValueForMilestones());
   renderMilestoneRows();
   if (typeof _rfqCheckMilestoneTotal === 'function') _rfqCheckMilestoneTotal();

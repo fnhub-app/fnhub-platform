@@ -60,9 +60,13 @@ function renderFinanceWorklist() {
     : _currentRole;
   var d = getData();
   var items = [];
-  var isED = (role === 'ed');
+  // Who can act on each item comes from Settings -> Approval Authority.
+  var canJE   = finCan('approveJournalEntry');
+  var canLoan = finCan('approveLoan');
+  var canArr  = finCan('approveArrangement');
+  var canAny  = canJE || canLoan || canArr;
   var isFinance = (role === 'cfo' || role === 'finance_l1' || role === 'housing_manager');
-  if (isED || isFinance) {
+  if (canAny || isFinance) {
     // Journal entries pending ED review — group by ref
     var seenRefs = {};
     (d.journalEntries || []).forEach(function(j) {
@@ -85,8 +89,8 @@ function renderFinanceWorklist() {
         date: j.date || '',
         approveRef: j.ref || '',
         approveId:  j.id  || '',
-        isEDAction: isED,
-        action: isED
+        isEDAction: canJE,
+        action: canJE
           ? '<button class="btn btn-xs btn-ghost" onclick="showPage(\'journal\')">View All</button>'
           : '<button class="btn btn-xs btn-ghost" onclick="showPage(\'journal\')">View</button>'
       });
@@ -100,7 +104,7 @@ function renderFinanceWorklist() {
         icon: '💰', label: 'Loan Approval',
         sub: tName + ' · $' + (l.principal||0).toFixed(2),
         memo: l.purpose || l.notes || '', date: l.start || '',
-        action: isED
+        action: canLoan
           ? '<button class="btn btn-xs btn-primary" onclick="approveLoan(\''+l.id+'\')">Approve</button>'
             + '<button class="btn btn-xs btn-ghost" onclick="showPage(\'loans\')">View</button>'
           : '<button class="btn btn-xs btn-ghost" onclick="showPage(\'loans\')">View</button>'
@@ -115,7 +119,7 @@ function renderFinanceWorklist() {
         icon: '📋', label: 'Payment Arrangement',
         sub: tName + ' · $' + (a.totalOwing||a.amount||0).toFixed(2),
         memo: a.notes || '', date: a.startDate || a.date || '',
-        action: isED
+        action: canArr
           ? '<button class="btn btn-xs btn-primary" onclick="approveArrangement(\''+a.id+'\')">Approve</button>'
             + '<button class="btn btn-xs btn-ghost" onclick="showPage(\'arrangements\')">View</button>'
           : '<button class="btn btn-xs btn-ghost" onclick="showPage(\'arrangements\')">View</button>'
@@ -137,7 +141,7 @@ function renderFinanceWorklist() {
   if (items.length === 0) { wrap.style.display = 'none'; return; }
   wrap.style.display = 'block';
   if (countEl) countEl.textContent = items.length;
-  if (titleEl) titleEl.innerHTML = '&#9888; ' + (isED ? 'Requires Your Approval' : 'Pending Items');
+  if (titleEl) titleEl.innerHTML = '&#9888; ' + (canAny ? 'Requires Your Approval' : 'Pending Items');
   body.innerHTML = items.map(function(item) {
     var actionBtns = '';
     if (item.isEDAction && item.approveRef !== undefined) {
@@ -162,6 +166,7 @@ function renderFinanceWorklist() {
   }).join('');
 }
 function approveJournalEntry(ref, fallbackId) {
+  if (!finCan('approveJournalEntry')) { toast('You do not have authority to approve journal entries.'); return; }
   var d = getData();
   var toApprove = (ref && ref !== '')
     ? (d.journalEntries||[]).filter(function(j){ return j.ref === ref; })
@@ -184,6 +189,7 @@ function approveJournalEntry(ref, fallbackId) {
 }
 
 function declineJournalEntry(ref, fallbackId) {
+  if (!finCan('approveJournalEntry')) { toast('You do not have authority to decline journal entries.'); return; }
   var d = getData();
   var toDecline = (ref && ref !== '')
     ? (d.journalEntries||[]).filter(function(j){ return j.ref === ref; })

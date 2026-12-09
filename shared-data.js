@@ -3175,6 +3175,7 @@ function _ctRenderActions(ct, prefix) {
 
   var canRecommend = APPROVAL_AUTHORITY.can('recommendContractor', role);
   var canApprove   = APPROVAL_AUTHORITY.can('approveContractor', role);   // HM or ED
+  var canDecline   = APPROVAL_AUTHORITY.can('declineContractor', role);
   if(status === 'pending_review' || status === 'returned') {
     if(canApprove) {
       // Verification is by EITHER the Housing Manager or the ED, in one step —
@@ -3182,13 +3183,13 @@ function _ctRenderActions(ct, prefix) {
       // recommend -> ED stage). Matches "change the verify to either the ED or HM".
       actions.push({label:'✅ Approve Contractor', cls:'btn-primary',      action:'approved',  needsNotes:false});
       actions.push({label:'↩ Return for Info',    cls:'btn-ghost',        action:'returned',  needsNotes:true});
-      actions.push({label:'❌ Decline',             cls:'btn-danger-ghost', action:'declined',  needsNotes:true});
+      if(canDecline) actions.push({label:'❌ Decline',             cls:'btn-danger-ghost', action:'declined',  needsNotes:true});
     } else if(canRecommend) {
       // A recommender who is NOT an approver (Housing Employee L2) can only move
       // the contractor forward for HM/ED verification.
       actions.push({label:'✅ Recommend for Approval', cls:'btn-primary',      action:'hm_recommended', needsNotes:false});
       actions.push({label:'↩ Return for Info',        cls:'btn-ghost',        action:'returned',       needsNotes:true});
-      actions.push({label:'❌ Decline',                 cls:'btn-danger-ghost', action:'declined',       needsNotes:true});
+      if(canDecline) actions.push({label:'❌ Decline',                 cls:'btn-danger-ghost', action:'declined',       needsNotes:true});
     }
   }
   if(canApprove) {
@@ -3196,10 +3197,10 @@ function _ctRenderActions(ct, prefix) {
     if(status === 'hm_recommended') {
       actions.push({label:'✅ Approve Contractor', cls:'btn-primary',      action:'approved', needsNotes:false});
       actions.push({label:'↩ Return for Info',    cls:'btn-ghost',        action:'returned', needsNotes:true});
-      actions.push({label:'❌ Decline',             cls:'btn-danger-ghost', action:'declined', needsNotes:true});
+      if(canDecline) actions.push({label:'❌ Decline',             cls:'btn-danger-ghost', action:'declined', needsNotes:true});
     }
     if(status === 'approved') {
-      actions.push({label:'⛔ Revoke Approval', cls:'btn-danger-ghost', action:'declined', needsNotes:true});
+      if(canDecline) actions.push({label:'⛔ Revoke Approval', cls:'btn-danger-ghost', action:'declined', needsNotes:true});
     }
   }
 
@@ -6114,7 +6115,13 @@ var _WRITEOFF_REASONS = [
 function _writeOffReasonLabel(k){ for(var i=0;i<_WRITEOFF_REASONS.length;i++){ if(_WRITEOFF_REASONS[i].k===k) return _WRITEOFF_REASONS[i].label; } return k||'—'; }
 function _woMoney(n){ try { return (typeof window.formatCurrency==='function') ? window.formatCurrency(Number(n||0)) : ('$'+Number(n||0).toFixed(2)); } catch(e){ return '$'+Number(n||0).toFixed(2); } }
 function _woFmtDate(iso){ if(!iso) return '—'; try { return new Date(iso).toLocaleDateString('en-CA'); } catch(e){ return String(iso).slice(0,10); } }
-function _woIsEd(){ var r = window.currentRole; var ed = (typeof ROLE!=='undefined') ? ROLE.ED : 'ed'; return r===ed || r==='super_user'; }
+// Who may approve / decline a write-off: the approveWriteOff authority
+// (Settings -> Approval Authority -> Finance, default ED).
+function _woIsEd(){
+  var r = window.currentRole || '';
+  if (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) return APPROVAL_AUTHORITY.can('approveWriteOff', r);
+  var ed = (typeof ROLE!=='undefined') ? ROLE.ED : 'ed'; return r===ed || r==='super_user';
+}
 function _woEl(id){ return /** @type {any} */ (document.getElementById(id)); }
 function _woHeaders(extra){ return Object.assign({}, (window.HOUSING_HEADERS||{}), { 'Content-Type':'application/json' }, extra||{}); }
 function _woNation(){ try { return (window.NATION_CONFIG && window.NATION_CONFIG.id) || ''; } catch(e){ return ''; } }
@@ -6191,7 +6198,7 @@ function openWriteOffModal(name, tenantId, balance){
 window.openWriteOffModal = openWriteOffModal;
 
 function writeOffApproveSend(id){
-  if(!_woIsEd()){ if(typeof showToast==='function') showToast('Only the Executive Director can approve a write-off.', {type:'error'}); return; }
+  if(!_woIsEd()){ if(typeof showToast==='function') showToast('You do not have authority to approve write-offs.', {type:'error'}); return; }
   var doIt = function(){
     fetch(SUPABASE_URL+'/rest/v1/finance_writeoffs?select=*&id=eq.'+encodeURIComponent(id), { headers:_woHeaders() }).then(function(r){ return r.json(); }).then(function(rows){
       var wo = rows && rows[0]; if(!wo){ if(typeof showToast==='function') showToast('Write-off not found.', {type:'error'}); return; }
@@ -6213,7 +6220,7 @@ function writeOffApproveSend(id){
 window.writeOffApproveSend = writeOffApproveSend;
 
 function writeOffDecline(id){
-  if(!_woIsEd()){ if(typeof showToast==='function') showToast('Only the Executive Director can decline a write-off.', {type:'error'}); return; }
+  if(!_woIsEd()){ if(typeof showToast==='function') showToast('You do not have authority to decline write-offs.', {type:'error'}); return; }
   var finish = function(reason){
     var now = new Date().toISOString();
     var edName = (window.HOUSING_SESSION && HOUSING_SESSION.name) || 'Executive Director';
@@ -6703,6 +6710,13 @@ window.sendNotification = async function(opts) {
   if(!opts || !opts.to || !opts.subject || (!opts.message && !opts.html && !opts.bodyHtml)) {
     throw new Error('sendNotification: requires to + subject + (message|html|bodyHtml)');
   }
+  // Renamed positions (Settings -> Nation -> Position names) apply to every
+  // outgoing email: subject + text + HTML bodies. No-op when none renamed.
+  if (typeof window.posify === 'function') {
+    ['subject', 'message', 'html', 'bodyHtml', 'brand'].forEach(function(k){
+      if (typeof opts[k] === 'string') opts[k] = window.posify(opts[k]);
+    });
+  }
   // Nation branding for the email footer + reply-to. The send-notification Edge
   // Function reads these (falling back to its own secret/default), so each
   // nation's mail is branded without per-nation code. Harmless on the legacy
@@ -6820,6 +6834,7 @@ window.sendSms = async function(opts) {
   if(!opts || !opts.to || !opts.body) {
     throw new Error('sendSms: requires to (E.164) + body');
   }
+  if (typeof window.posify === 'function' && typeof opts.body === 'string') opts.body = window.posify(opts.body);
   // Per-nation SMS delivery method (provider + sender). The Edge Function
   // honours the requested provider only when its keys exist server-side, else
   // falls back to its SMS_PROVIDER secret. Credentials never come from here.
@@ -7423,6 +7438,11 @@ function confirmCtAction() {
     if(notesEl) notesEl.focus();
     return;
   }
+  if(action === 'declined' && typeof APPROVAL_AUTHORITY !== 'undefined'
+     && !APPROVAL_AUTHORITY.can('declineContractor', window.currentRole || '')) {
+    showToast('You do not have authority to decline contractors.', {type:'error'});
+    return;
+  }
 
   var contractors = window._contractors || [];
   if(_ctApprovalIdx < 0 || _ctApprovalIdx >= contractors.length) return;
@@ -7932,6 +7952,53 @@ window.sendStaffMagicLink = sendStaffMagicLink;
 window._staffMagicClose   = _staffMagicClose;
 window._staffMagicCopy    = _staffMagicCopy;
 window._staffMagicEmail   = _staffMagicEmail;
+// ── Custom positions on the staff record ─────────────────────────────────
+// A custom position (housing_settings.custom_positions) is built on a base
+// role. The staff row keeps role = the base role (RLS + capabilities) and
+// carries position = 'pos_…'. Role pickers list positions as extra options;
+// these helpers turn a picked value back into {role, position}.
+function _staffPositionOptionsHtml(selected, allowedBases){
+  var P = window.CLFN_PERMS;
+  if (!P || !P.customPositions) return '';
+  var esc = (typeof escapeHtml === 'function') ? escapeHtml : function(v){ return String(v == null ? '' : v); };
+  var list = P.customPositions().filter(function(p){ return !allowedBases || allowedBases.indexOf(p.base) !== -1; });
+  if (!list.length) return '';
+  return '<optgroup label="Positions">' + list.map(function(p){
+    return '<option value="' + esc(p.key) + '"' + (selected === p.key ? ' selected' : '') + '>'
+      + esc(p.title) + ' (as ' + esc(P.roleShort(p.base)) + ')</option>';
+  }).join('') + '</optgroup>';
+}
+function _splitRolePosition(val){
+  var P = window.CLFN_PERMS;
+  var def = (P && P.customPosition) ? P.customPosition(val) : null;
+  return def ? { role: def.base, position: def.key } : { role: val, position: null };
+}
+// Best-effort PATCH of staff.position (separate request so a nation that
+// hasn't run 20261209_staff_position.sql still saves the role). Returns true
+// when saved, false when the column is missing / the save failed.
+async function _saveStaffPosition(filterQs, position){
+  try {
+    var r = await fetch(SUPABASE_URL + '/rest/v1/staff?' + filterQs, {
+      method: 'PATCH',
+      headers: Object.assign({}, HOUSING_HEADERS, { 'Prefer': 'return=minimal' }),
+      body: JSON.stringify({ position: position || null })
+    });
+    if (!r.ok) console.warn('[position] save skipped — run supabase/migrations/20261209_staff_position.sql', r.status);
+    return r.ok;
+  } catch(e){ console.warn('[position] save error', e); return false; }
+}
+// Display label for a staff row: their custom position title when set.
+function _staffRoleLabel(u){
+  var P = window.CLFN_PERMS;
+  var def = (u && u.position && P && P.customPosition) ? P.customPosition(u.position) : null;
+  if (def) return def.title;
+  return (P && P.roleLabel) ? P.roleLabel(sbMapRole(u)) : sbMapRole(u);
+}
+window._staffPositionOptionsHtml = _staffPositionOptionsHtml;
+window._splitRolePosition = _splitRolePosition;
+window._saveStaffPosition = _saveStaffPosition;
+window._staffRoleLabel = _staffRoleLabel;
+
 async function _sbEditStaffModal(id) {
   // Fetch current staff record
   var r = await fetch(SUPABASE_URL+'/rest/v1/staff?id=eq.'+id+'&select=*', { headers: HOUSING_HEADERS });
@@ -7941,6 +8008,10 @@ async function _sbEditStaffModal(id) {
 
   // Determine current housing role
   var currentHrole = sbMapRole(u);
+  // Selected option: their custom position when it's still defined on this
+  // base role, otherwise the plain role.
+  var _curPosDef = (u.position && window.CLFN_PERMS && CLFN_PERMS.customPosition) ? CLFN_PERMS.customPosition(u.position) : null;
+  var _curSel = (_curPosDef && _curPosDef.base === currentHrole) ? _curPosDef.key : currentHrole;
 
   // Build modal
   var modal = document.getElementById('editStaffModal');
@@ -7965,8 +8036,8 @@ async function _sbEditStaffModal(id) {
               var perms = window.CLFN_PERMS;
               if(!perms) return '<option value="housing_employee_l1">Housing Employee L1</option>';
               return Object.keys(perms.ROLE_LABELS).map(function(k){
-                return '<option value="'+escapeHtml(k)+'"'+(currentHrole===k?' selected':'')+'>'+escapeHtml(perms.roleLabel(k))+'</option>';
-              }).join('');
+                return '<option value="'+escapeHtml(k)+'"'+(_curSel===k?' selected':'')+'>'+escapeHtml(perms.roleLabel(k))+'</option>';
+              }).join('') + _staffPositionOptionsHtml(_curSel, null);
             })()
           +'</select></div>'
         +'<div class="f"><label>Feature Access <span style="font-weight:normal;color:var(--muted);">— untick to restrict; all ticked = full access</span></label>'
@@ -9539,6 +9610,8 @@ async function renderHousingUserTable(){
       var hr    = sbMapRole(u);
       var rc    = roleColors[hr] || {bg:'#f4f4f0', c:'#555'};
       var rl    = roleLabels[hr] || hr;
+      var _upos = (u.position && CLFN_PERMS.customPosition) ? CLFN_PERMS.customPosition(u.position) : null;
+      if (_upos && _upos.base === hr) rl = _upos.title;
       var isMe  = HOUSING_SESSION.email === (u.email||'').toLowerCase();
       var words = (u.name||'').trim().split(/\s+/);
       var initials = words.length >= 2
@@ -9576,7 +9649,7 @@ async function renderHousingUserTable(){
             ? '<button onclick="sendStaffMagicLink(\''+escapeHtml(u.email)+'\',this)">&#9993;&#65039; Send Sign-in Link</button>'
             : '<button onclick="sendStaffPasswordReset(\''+escapeHtml(u.email)+'\',this)">&#9993;&#65039; Send Reset</button>';
           // Reset 2FA: ED/super_user only (lost-device safety net before enforcement).
-          var _reset2faItem = (window.currentRole === 'ed' || window.currentRole === 'super_user')
+          var _reset2faItem = ((typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) ? APPROVAL_AUTHORITY.can('manageTwoFactor', window._realRole || window.currentRole || '') : (window.currentRole === 'ed' || window.currentRole === 'super_user'))
             ? '<button onclick="adminResetUserMfa(\''+escapeHtml(u.email)+'\',this)">&#128260; Reset 2FA</button>'
             : '';
           actionsHtml = '<div class="flex-end gap-8">'
@@ -9649,8 +9722,8 @@ async function renderHousingUserTable(){
 // when someone loses their phone/authenticator and -- once 2FA is enforced --
 // would otherwise be locked out. ED-only; audited server-side and client-side.
 async function adminResetUserMfa(email, btn) {
-  if (!(window.currentRole === 'ed' || window.currentRole === 'super_user')) {
-    if (typeof showToast === 'function') showToast('Only the Executive Director can reset two-factor.', { type: 'error' });
+  if (!((typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) ? APPROVAL_AUTHORITY.can('manageTwoFactor', window._realRole || window.currentRole || '') : (window.currentRole === 'ed' || window.currentRole === 'super_user'))) {
+    if (typeof showToast === 'function') showToast('You do not have authority to reset two-factor.', { type: 'error' });
     return;
   }
   var msg = 'Reset two-factor for ' + email + '? They will sign in with just their password until they set it up again.';
@@ -10526,26 +10599,31 @@ function _wlCollectMatch(ctx) {
 }
 
 // ── 6. Inventory / unit approvals pending ────────────────────────────────
-// Shows units where an HM or ED approval decision has been initiated but
-// not yet set (decision field is blank). HM sees their pending block;
-// ED sees ED-pending items and any HM-deferred items.
+// A unit's renovation budget needs ONE sign-off from any role holding the
+// approveUnitBudget authority (default HM or ED; Settings -> Approval
+// Authority -> Inventory). A unit is pending when a sign-off was started but
+// neither the HM nor the ED block carries a final decision (approved /
+// declined). An HM "Deferred to ED" stays pending until the ED decides.
+function _unitApprovalFinal(sig) {
+  return !!(sig && (sig.decision === 'approved' || sig.decision === 'declined'));
+}
 function _wlCollectUnitApprovals(ctx) {
-  var canFinal = ctx.canFinal;
   var unitApprItems = [];
-  if (ctx.isManagement) {
+  var canApprove = (typeof APPROVAL_AUTHORITY !== 'undefined')
+    ? APPROVAL_AUTHORITY.can('approveUnitBudget', ctx.role)
+    : ctx.isManagement;
+  if (canApprove) {
     var allUnitsAppr = (typeof housingUnits !== 'undefined' && housingUnits) ? housingUnits : [];
     allUnitsAppr.forEach(function(u) {
       if (!u) return;
-      var needsHm = !canFinal && u.unitHmSig && !u.unitHmSig.decision;
-      var needsEd = canFinal && (
-        (u.unitEdSig && !u.unitEdSig.decision) ||
-        (u.unitHmSig && u.unitHmSig.decision === 'deferred')
-      );
-      if (!needsHm && !needsEd) return;
+      var hm = u.unitHmSig, ed = u.unitEdSig;
+      if (!hm && !ed) return;
+      var deferred = !!(hm && hm.decision === 'deferred');
+      // Final when the ED decided, or the HM decided without deferring.
+      var done = _unitApprovalFinal(ed) || (!deferred && _unitApprovalFinal(hm));
+      if (done) return;
       var addr = ((u.num||'') + ' ' + (u.street||'')).trim() || u.id;
-      var lbl = needsEd
-        ? (u.unitHmSig && u.unitHmSig.decision === 'deferred' ? 'Deferred to ED' : 'Awaiting ED Decision')
-        : 'Awaiting HM Decision';
+      var lbl = deferred ? 'Deferred to ED' : 'Awaiting HM or ED Decision';
       unitApprItems.push({ id: u.id, addr: addr, lbl: lbl });
     });
     unitApprItems = unitApprItems.slice(0, 8);
@@ -11285,14 +11363,14 @@ function renderWorklist() {
   // Inventory approvals
   if (unitApprItems.length) {
     var unitApprRows = unitApprItems.map(function(u) {
-      var href = 'inventory.html?unit=' + encodeURIComponent(u.id);
+      var href = 'inventory.html?unit=' + encodeURIComponent(u.id) + '&tab=approvals';
       return actionRow(href, [
         { text: u.addr, style: 'flex:1;font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' },
         { text: u.lbl,  style: 'font-size:11px;color:var(--muted);width:200px;flex-shrink:0;' }
       ], { text: 'Review →', href: href }, 'home');
     }).join('');
     var unitApprCards = unitApprItems.map(function(u) {
-      var open = 'if(typeof setNavReferrer===\'function\')setNavReferrer(\'home\');window.location.href=\'inventory.html?unit=' + encodeURIComponent(u.id) + '\'';
+      var open = 'if(typeof setNavReferrer===\'function\')setNavReferrer(\'home\');window.location.href=\'inventory.html?unit=' + encodeURIComponent(u.id) + '&tab=approvals\'';
       return wlCard({ title:u.addr, pill:{text:u.lbl}, open:open, metas:[], actions:[{text:'Review →',onclick:open}] });
     }).join('');
     html += sectionWrap('🏘️', 'Inventory Approvals', unitApprItems.length, 'inventory.html', _view==='cards' ? wlGrid(unitApprCards) : unitApprRows, 0, 'inventory');
@@ -12795,7 +12873,9 @@ function saveSowList(unitId, sowList){
 
 async function saveStaffEdit(id, original, modal) {
   var name = (document.getElementById('edit_staff_name')||{}).value || '';
-  var hrole = (document.getElementById('edit_staff_role')||{}).value || 'housing_employee_l1';
+  var _picked = (document.getElementById('edit_staff_role')||{}).value || 'housing_employee_l1';
+  var _rp = _splitRolePosition(_picked);
+  var hrole = _rp.role;
   var saveBtn = document.getElementById('editStaffSave');
   if(saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
 
@@ -12810,6 +12890,16 @@ async function saveStaffEdit(id, original, modal) {
       body: JSON.stringify(patch)
     });
     if(r.ok) {
+      // Custom position — only written when it changes (or is being set), so a
+      // nation without the staff.position column never sees a failed PATCH.
+      if ((original.position || null) !== (_rp.position || null)) {
+        var _posOk = await _saveStaffPosition('id=eq.' + id, _rp.position);
+        if (!_posOk && _rp.position) {
+          showToast('Role saved, but the position could not be — run the staff.position migration (20261209_staff_position.sql).', {type:'error'});
+        } else if (_posOk) {
+          auditEntry('SETTINGS', 'settings_user_position', 'Position for '+name+': '+(_rp.position ? CLFN_PERMS.roleLabel(_rp.position) : 'none (plain '+CLFN_PERMS.roleLabel(hrole)+')'), window.currentRole||'ed');
+        }
+      }
       // Feature access: subset of registry => restrict to it; all (or none)
       // ticked => null (no restriction). Sent as a SEPARATE best-effort PATCH so
       // that, before the staff.feature_access migration is applied, the name/role

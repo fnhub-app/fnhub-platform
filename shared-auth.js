@@ -309,6 +309,12 @@ async function resolveHousingRole() {
 
       HOUSING_SESSION.name = staffRow.name || HOUSING_SESSION.name;
       HOUSING_SESSION.role = housingRole;
+      // Custom position (Settings -> Nation -> Position names). staff.role stays
+      // the BASE role (data access, RLS, every capability check); the position
+      // only changes the displayed title and the person's approvals (see
+      // APPROVAL_AUTHORITY.can). Absent column / null = no custom position.
+      HOUSING_SESSION.position = (staffRow.position && String(staffRow.position).indexOf('pos_') === 0) ? String(staffRow.position) : null;
+      window.currentPosition = HOUSING_SESSION.position;
       window.currentRole   = housingRole;
       window._realRole     = housingRole;
       window._viewAsRole   = '';
@@ -1101,6 +1107,10 @@ async function _mfaEnforceEnrollment(token, role) {
     var rows = await r.json().catch(function () { return []; });
     var pol = (rows && rows[0] && rows[0].value) || {};
     required = pol[role] || 'none';
+    // A custom position (staff.position) with its own requirement overrides
+    // its base role's. Unset / 'inherit' = follow the base role.
+    var _pos = (window.HOUSING_SESSION && HOUSING_SESSION.position) || '';
+    if (_pos && pol[_pos] && pol[_pos] !== 'inherit') required = pol[_pos];
   } catch (e) { return { ok: true }; }
   if (required === 'none') return { ok: true };
 

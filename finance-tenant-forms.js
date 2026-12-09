@@ -556,6 +556,7 @@ function hmDeclineLoan(loanId) {
 }
 
 function approveLoan(loanId) {
+  if (!finCan('approveLoan')) { toast('You do not have authority to approve loans.'); return; }
   var d = getData();
   var l = d.loanList.find(function(x){ return x.id === loanId; });
   if (!l) return;
@@ -661,6 +662,7 @@ function approveLoan(loanId) {
 // 'approved' (active) state every arrangement consumer filters on. No interest
 // math (unlike a loan) \u2014 an arrangement is a repayment schedule, not a debt.
 function approveArrangement(arrId) {
+  if (!finCan('approveArrangement')) { toast('You do not have authority to approve payment arrangements.'); return; }
   var d = getData();
   var a = (d.arrangements || []).find(function(x){ return x.id === arrId; });
   if (!a) return;

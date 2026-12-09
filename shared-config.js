@@ -28,6 +28,7 @@ window.NATIONS_DIRECTORY = window.NATIONS_DIRECTORY || {
     primary_color: '#2E5E4E',
     logo:          '',   // set to HLH_LOGO_DATA_URL after that constant is defined below
     role_labels:   {},
+    role_short:    {},
     // MUST stay blank. This entry resolves for any host that is not a mapped
     // nation (the shared fnhub.app sign-in, previews, localhost), and
     // nationPortalBase() falls back to location.origin when it is empty --
@@ -57,6 +58,7 @@ window.NATIONS_DIRECTORY = window.NATIONS_DIRECTORY || {
     supabase_url:  'https://fkhzrbalumzeripzolph.supabase.co',
     supabase_anon: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZraHpyYmFsdW16ZXJpcHpvbHBoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUzMTAwODYsImV4cCI6MjA5MDg4NjA4Nn0.0nazS2W-0xzxWyFOuSe2jHhamC0N2WqKgAjrlRY6NQo',
     role_labels:   {},
+    role_short:    {},
     // Canonical public URL for this nation's site. QR codes + public links
     // (report.html, apply.html) are built from this so they always point at the
     // stable domain regardless of where staff happen to generate them (a
@@ -411,6 +413,7 @@ window._mapNationRow = function(r){
     // email_config falls back to the nation's own housing_email or empty.
     email:         (r.email && typeof r.email === 'object') ? r.email : null,
     role_labels:   {},
+    role_short:    {},
     modules_licensed: (r.modules_licensed && typeof r.modules_licensed === 'object')
                         ? r.modules_licensed : null
   };
@@ -982,6 +985,7 @@ window.NATION_CONFIG = window.NATION_CONFIG || (function(){
     primary_color: n.primary_color || null,   // brand accent (--yellow) applied by _applyTheme
     logo:          n.logo || '',              // brand mark; '' → platform default (Nation Pathways)
     role_labels:  n.role_labels || {}, // empty for CLFN — CLFN_PERMS.ROLE_LABELS defaults apply
+    role_short:   n.role_short  || {}, // empty → CLFN_PERMS.ROLE_SHORTS defaults (ED, HM, …)
     email_domain:  n.email_domain  || '',
     housing_email: n.housing_email || '',
     finance_email: n.finance_email || '',

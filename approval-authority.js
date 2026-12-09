@@ -7,7 +7,6 @@
  * USAGE:
  *   APPROVAL_AUTHORITY.can('reviewApplication', role)    → true/false
  *   APPROVAL_AUTHORITY.who('finalApproveApp')            → ['ed']
- *   APPROVAL_AUTHORITY.get('sowEdThreshold')             → 25000
  *
  * LOADING:
  *   Defaults are defined here. At login, initApprovalAuthority() is called
@@ -78,20 +77,33 @@ var APPROVAL_AUTHORITY = (function() {
     approveArrangement:       ['ed'],
     // Who can authorize an arrears eviction (after the 12.4 precondition gate)
     authorizeEviction:        ['ed'],
+    // Who can set up a repayment arrangement BELOW the policy minimum
+    // (Policy 12.2 flexibility clause; a documented reason is still required).
+    overrideRepaymentMinimum: ['ed'],
 
     // ── Application signatures ────────────────────────────────────────────
     // Who can unlock (override) applicant signatures after an app is submitted
     unlockSignatures:         ['housing_manager', 'ed'],
 
     // ── SOW / Renovation Budget ───────────────────────────────────────────
-    // Dollar threshold — above this, ED approval required
-    sowEdThreshold:           25000,
+    // (The dollar threshold that splits HM-final from ED approval is the
+    // hmBudgetLimit setting -- edited at the top of the Approval Authority
+    // panel and on Settings -> Reno Budget. The old sowEdThreshold key here
+    // was never read by the app and has been removed.)
     // Who can approve SOW under the threshold
     approveSowUnderThreshold: ['housing_manager'],
     // Who can approve SOW over the threshold
     approveSowOverThreshold:  ['ed'],
-    // Who can lock a completed SOW
+    // Who can REOPEN a completed or cancelled Maintenance Request (completed
+    // and cancelled requests are locked; reopening unlocks them). Key name
+    // kept as lockSow so any saved overrides carry over.
     lockSow:                  ['ed'],
+    // Who can cancel a saved Maintenance Request (terminal state; contractor
+    // may be sent a cancellation notice).
+    cancelSow:                ['housing_manager', 'ed'],
+    // Who can edit a Maintenance Request's Payments tab (PO draw-downs,
+    // invoices) and its direct-to-contractor Contract tab.
+    manageSowPayments:        ['housing_manager', 'ed'],
     // Who can assign a work order to the in-house field crew (a key person).
     // Field Employees only see work orders assigned to them.
     assignWorkOrder:          ['housing_manager', 'ed'],
@@ -104,12 +116,20 @@ var APPROVAL_AUTHORITY = (function() {
     recommendContractor:      ['housing_employee_l2', 'housing_manager'],
     // Who gives final contractor approval — HM or ED.
     approveContractor:        ['housing_manager', 'ed'],
-    // Who can decline a contractor
-    declineContractor:        ['housing_manager', 'ed'],
+    // Who can decline a contractor (or revoke an approval). HE-L2 included so
+    // recommenders keep the Decline option they had before this was enforced.
+    declineContractor:        ['housing_employee_l2', 'housing_manager', 'ed'],
     // Who can UNLOCK adding files to contractor emails after a contract has
     // been emailed (the RFQ Documents "attach to email" list locks once the
     // contract is sent, to freeze what was shared).
     unlockEmailAttachments:   ['housing_manager', 'ed'],
+
+    // ── RFQs / tendering ──────────────────────────────────────────────────
+    // Who can edit, issue, record bids on, award and cancel an RFQ.
+    // Everyone else sees RFQs read-only.
+    editRfq:                  ['housing_manager', 'ed'],
+    // Who can unlock an ISSUED RFQ back to draft (override; real role).
+    unlockRfq:                ['ed'],
 
     // ── Score model ───────────────────────────────────────────────────────
     // Who can edit the scoring model criteria and weights
@@ -137,6 +157,23 @@ var APPROVAL_AUTHORITY = (function() {
     manageStaff:              ['housing_manager', 'ed'],
 
     // ── Inventory ─────────────────────────────────────────────────────────
+    // Who can sign off a unit's renovation budget (Edit Unit card ->
+    // Approvals tab). ONE sign-off from any role listed here completes the
+    // approval -- e.g. either the HM or the ED. The HM can still choose
+    // "Deferred to ED" to hand a specific unit up.
+    approveUnitBudget:        ['housing_manager', 'ed'],
+    // ── Settings & administration pages (all default ED; super_user inherits)
+    manageNotifications:      ['ed'],   // Settings -> Notifications (templates, recipients)
+    viewAuditLog:             ['ed'],   // Settings -> Audit Log
+    editTermsContracts:       ['ed'],   // Settings -> Terms & Conditions + Contracts
+    manageConfig:             ['ed'],   // Settings -> Config (integrations, policy text, thresholds)
+    manageUnitLabels:         ['ed'],   // Settings -> Unit Labels (maintenance QR)
+    editOccupancyStandards:   ['ed'],   // Settings -> Occupancy
+    editRentModel:            ['ed'],   // Settings -> Rent Model
+    manageTwoFactor:          ['ed'],   // 2FA policy per role + reset a user's 2FA
+    manageAiFeatures:         ['ed'],   // Settings -> Nation -> AI features
+    editSupportFaq:           ['ed'],   // Settings -> Nation -> Support FAQ + data sharing
+    signOffPriceReference:    ['ed'],   // Settings -> Reno Budget -> External Price Reference
     // Who can archive a unit (soft-delete from Inventory)
     archiveUnit:              ['ed'],
     // Who can set a unit's GPS coordinates and house photo
@@ -152,6 +189,8 @@ var APPROVAL_AUTHORITY = (function() {
 
     // ── Tenants ───────────────────────────────────────────────────────────
     // Who can add to / lift from the BCR (banished, housing-ineligible) list
+    // Who can issue eviction notices from the Tenant Information Card.
+    issueEvictionNotice:      ['housing_manager', 'ed'],
     manageBcr:                ['housing_manager', 'ed'],
     // Who can merge duplicate tenant records into one person
     mergeTenants:             ['housing_manager', 'ed'],
@@ -183,7 +222,17 @@ var APPROVAL_AUTHORITY = (function() {
     createInvoice:            ['housing_manager', 'cfo', 'finance_l1', 'ed'],
     createArrangement:        ['housing_manager', 'ed'],
     manageLoan:               ['ed'],
-    reverseTransaction:       ['housing_manager', 'ed'],
+    // Who can void / reverse a posted finance transaction (rent, loan or
+    // arrangement payment, invoice, journal entry). Defaults to every role
+    // with finance access -- the access they had before this was enforced.
+    reverseTransaction:       ['housing_manager', 'ed', 'housing_employee_l2', 'cfo', 'finance_l1'],
+    // Final approval of finance items that wait in the "pending ED" state.
+    // Default ED only (unchanged); the ED can delegate e.g. to the CFO.
+    // Payment arrangements use approveArrangement (Arrears & Policy group).
+    approveJournalEntry:      ['ed'],
+    approveLoan:              ['ed'],
+    // Approve or decline a tenant balance write-off recommendation.
+    approveWriteOff:          ['ed'],
 
     // ── Leadership / reporting ────────────────────────────────────────────
     // Who can open the Chief & Council (leadership) KPI dashboard. Read-only
@@ -263,6 +312,26 @@ var APPROVAL_AUTHORITY = (function() {
       }
       var allowed = _live[action];
       if (!Array.isArray(allowed)) return false;
+      // Custom positions (keys "pos_…"): explicitly granted ("pos_x") or
+      // denied ("!pos_x") per action, otherwise they INHERIT their base
+      // role's answer. A caller asking about the signed-in person's own base
+      // role is answered for their position (most call sites pass the session
+      // role), unless they're previewing another role via "view as".
+      var P = window.CLFN_PERMS;
+      if (P && P.customPosition) {
+        var pos = null;
+        if (String(role).indexOf('pos_') === 0) pos = P.customPosition(role);
+        else if (P.sessionPosition) {
+          var sp = P.sessionPosition();
+          if (sp && sp.base === role) pos = sp;
+        }
+        if (String(role).indexOf('pos_') === 0 && !pos) return false;
+        if (pos) {
+          if (allowed.indexOf(pos.key) !== -1) return true;
+          if (allowed.indexOf('!' + pos.key) !== -1) return false;
+          role = pos.base;
+        }
+      }
       if (allowed.indexOf(role) !== -1) return true;
       // Super User inherits everything granted to ED. If admin later removes
       // ED's authority for an action, super_user loses it too — they're a tier.
@@ -326,6 +395,30 @@ var APPROVAL_AUTHORITY = (function() {
      * Used by the Settings UI to render the editor.
      * @returns {Object}
      */
+    /**
+     * The base roles allowed to do `action`, for building data-roles lists
+     * (nav items, hub tiles). Custom-position entries ("pos_x" / "!pos_x")
+     * are dropped, then adjusted for the signed-in person's own position so
+     * a granted position shows the item and a blocked one hides it.
+     * super_user inherits the ED tier.
+     * @returns {Array|null} null when the action isn't a role list
+     */
+    rolesFor: function(action) {
+      var arr = _live[action];
+      if (!Array.isArray(arr)) return null;
+      var out = arr.filter(function(r){ var s = String(r); return s.indexOf('pos_') !== 0 && s.indexOf('!') !== 0; });
+      var P = window.CLFN_PERMS;
+      var sp = (P && P.sessionPosition) ? P.sessionPosition() : null;
+      if (sp) {
+        var ok = APPROVAL_AUTHORITY.can(action, sp.base);
+        var i = out.indexOf(sp.base);
+        if (ok && i === -1) out.push(sp.base);
+        if (!ok && i !== -1) out.splice(i, 1);
+      }
+      if (out.indexOf('ed') !== -1 && out.indexOf('super_user') === -1) out.push('super_user');
+      return out;
+    },
+
     allRoleEntries: function() {
       var out = {};
       Object.keys(_live).forEach(function(k) {
@@ -424,7 +517,7 @@ var APPROVAL_AUTHORITY = (function() {
     allRoles: function() {
       if (window.CLFN_PERMS && window.CLFN_PERMS.ROLE_LABELS) {
         return Object.keys(window.CLFN_PERMS.ROLE_LABELS).map(function(k) {
-          return { value: k, label: window.CLFN_PERMS.ROLE_LABELS[k] };
+          return { value: k, label: window.CLFN_PERMS.roleLabel ? window.CLFN_PERMS.roleLabel(k) : window.CLFN_PERMS.ROLE_LABELS[k] };
         });
       }
       // Static fallback
@@ -457,18 +550,22 @@ var APPROVAL_AUTHORITY = (function() {
       editRentAgeFactors:       'Edit rent age-adjustment schedule',
       editPolicyRules:          'Edit Policy Rules parameters',
       manageArrears:            'Manage repayment arrangements & arrears reviews',
-      approveArrangement:       'Approve repayment arrangements',
+      approveArrangement:       'Approve repayment / payment arrangements',
       authorizeEviction:        'Authorize arrears eviction (Policy 12.4 gate)',
+      overrideRepaymentMinimum: 'Allow a repayment arrangement below the policy minimum',
       unlockSignatures:         'Unlock applicant signatures after submission',
-      sowEdThreshold:           'Maintenance Request dollar threshold for ED approval ($)',
       approveSowUnderThreshold: 'Approve Maintenance Request under threshold',
       approveSowOverThreshold:  'Approve Maintenance Request over threshold',
-      lockSow:                  'Lock completed Maintenance Request',
+      lockSow:                  'Reopen a completed or cancelled Maintenance Request',
+      cancelSow:                'Cancel a Maintenance Request',
+      manageSowPayments:        'Edit Maintenance Request payments &amp; contract',
       assignWorkOrder:          'Assign work order to field crew',
       recommendContractor:      'Approve contractor (first stage — HM)',
       approveContractor:        'Final contractor approval',
       declineContractor:        'Decline contractor',
       unlockEmailAttachments:   'Unlock adding files to contractor emails',
+      editRfq:                  'Edit / issue / award / cancel an RFQ',
+      unlockRfq:                'Unlock an issued RFQ back to draft',
       editScoreModel:           'Edit scoring model',
       scoreApplication:         'Score an application (complete the assessment)',
       applyScoreAdjustment:     'Apply manual score adjustment',
@@ -476,10 +573,23 @@ var APPROVAL_AUTHORITY = (function() {
       accessSettings:           'Access settings page',
       editApprovalAuthority:    'Edit approval authorities',
       manageStaff:              'Add / edit staff',
+      approveUnitBudget:        'Approve unit renovation budget (any one listed role completes it)',
+      manageNotifications:      'Notifications &mdash; templates &amp; recipients',
+      viewAuditLog:             'View the Audit Log',
+      editTermsContracts:       'Edit Terms &amp; Conditions and Contracts',
+      manageConfig:             'Config &amp; nation settings &mdash; integrations, policy text, thresholds',
+      manageUnitLabels:         'Unit Labels (maintenance QR)',
+      editOccupancyStandards:   'Edit occupancy standards',
+      editRentModel:            'Edit the rent model',
+      manageTwoFactor:          'Two-factor policy &amp; reset a user&rsquo;s 2FA',
+      manageAiFeatures:         'Turn AI features on / off',
+      editSupportFaq:           'Edit the Support FAQ &amp; data-sharing page',
+      signOffPriceReference:    'Sign off the External Price Reference',
       archiveUnit:              'Archive a unit',
       setUnitLocation:          'Set unit GPS location &amp; house photo',
       managePhases:             'Add / manage unit &amp; project phases',
       approveInspection:        'Approve inspection report',
+      issueEvictionNotice:      'Issue eviction notices (Tenant card)',
       manageBcr:                'Manage BCR / ineligibility list',
       mergeTenants:             'Merge duplicate records (tenants & applications)',
       archiveTenantFiles:       'Archive / restore tenant files',
@@ -494,6 +604,9 @@ var APPROVAL_AUTHORITY = (function() {
       createArrangement:        'Create payment arrangements',
       manageLoan:               'Create and manage loans',
       reverseTransaction:       'Reverse posted transactions',
+      approveJournalEntry:      'Approve / decline journal entries',
+      approveLoan:              'Final approval &mdash; tenant loans',
+      approveWriteOff:          'Approve / decline balance write-offs',
       accessLeadershipDashboard:'Access the Chief &amp; Council dashboard',
       manageProjects:           'Create / edit capital projects',
       allocateProjectCosts:     'Allocate project costs to units',
@@ -505,15 +618,17 @@ var APPROVAL_AUTHORITY = (function() {
       'Housing Application':  ['reviewApplication','finalApproveApp','declineApplication','returnApplication','deleteApplication','unlockSignatures','viewApplicationScore'],
       'File Update':          ['reviewFileUpdate','approveFileUpdate'],
       'Unit Assignment':      ['assignUnit','overrideMatch','overrideArrears','assignTiedBand','assignRentAmount','overrideRent','editRentAgeFactors'],
-      'Arrears & Policy':     ['editPolicyRules','manageArrears','approveArrangement','authorizeEviction'],
-      'Maintenance Request & Renovation': ['sowEdThreshold','approveSowUnderThreshold','approveSowOverThreshold','lockSow','assignWorkOrder','editRenoProgress'],
+      'Arrears & Policy':     ['editPolicyRules','manageArrears','approveArrangement','authorizeEviction','overrideRepaymentMinimum'],
+      'Maintenance Request & Renovation': ['approveSowUnderThreshold','approveSowOverThreshold','lockSow','cancelSow','manageSowPayments','assignWorkOrder','editRenoProgress'],
       'Contractors & Professional Services': ['recommendContractor','approveContractor','declineContractor','unlockEmailAttachments'],
+      'RFQs & Tendering':     ['editRfq','unlockRfq'],
       'Scoring':              ['scoreApplication','editScoreModel','applyScoreAdjustment','editMatchPriority'],
-      'Inventory':            ['archiveUnit', 'setUnitLocation', 'managePhases'],
+      'Inventory':            ['approveUnitBudget', 'archiveUnit', 'setUnitLocation', 'managePhases'],
       'Inspections':          ['approveInspection'],
-      'Tenants':              ['manageBcr','mergeTenants','archiveTenantFiles','manageRentals'],
+      'Tenants':              ['issueEvictionNotice','manageBcr','mergeTenants','archiveTenantFiles','manageRentals'],
+      'Settings & Administration': ['manageNotifications','viewAuditLog','editTermsContracts','manageConfig','manageUnitLabels','editOccupancyStandards','editRentModel','manageTwoFactor','manageAiFeatures','editSupportFaq','signOffPriceReference'],
       'System':               ['accessSettings','editApprovalAuthority','manageStaff','manageStaffRecord','manageAllStaffRoles'],
-      'Finance':              ['viewFinanceCard','recordPayment','createInvoice','createArrangement','manageLoan','reverseTransaction'],
+      'Finance':              ['viewFinanceCard','recordPayment','createInvoice','createArrangement','manageLoan','reverseTransaction','approveJournalEntry','approveLoan','approveWriteOff'],
       'Leadership Dashboard': ['accessLeadershipDashboard'],
       'Capital Projects':     ['manageProjects','allocateProjectCosts'],
       'Documents & Files':    ['deleteDocuments'],

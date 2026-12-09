@@ -321,9 +321,12 @@
     var pct = (typeof policyParam === 'function') ? policyParam('repayment_extra_pct', 'pct', 50) : 50;
     var minPay = Math.round((rent * pct / 100) * 100) / 100;
     if (rent > 0 && payment < minPay && _ruleOn('repayment_extra_pct')) {
-      var isEd = (typeof ROLE !== 'undefined' && window.currentRole === 'ed') || window.currentRole === 'super_user';
+      // Configurable: Settings -> Approval Authority -> Arrears & Policy.
+      var isEd = (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can)
+        ? APPROVAL_AUTHORITY.can('overrideRepaymentMinimum', window.currentRole || '')
+        : ((typeof ROLE !== 'undefined' && window.currentRole === 'ed') || window.currentRole === 'super_user');
       if (!isEd || !(opts.reason || '').trim()) {
-        showToast('Below the policy minimum ($' + minPay.toFixed(2) + ' = ' + pct + '% of rent). An ED-approved documented reason is required to go lower.', { type: 'error' });
+        showToast('Below the policy minimum ($' + minPay.toFixed(2) + ' = ' + pct + '% of rent). Going lower needs the below-minimum authority and a documented reason.', { type: 'error' });
         return null;
       }
     }
@@ -340,7 +343,7 @@
       frequency: 'monthly',
       start_date: opts.startDate || _todayISO(),
       end_date: null,
-      reason: (opts.reason || '') + (rent > 0 && payment < minPay ? ' [ED-approved below policy minimum $' + minPay.toFixed(2) + ']' : ''),
+      reason: (opts.reason || '') + (rent > 0 && payment < minPay ? ' [Approved below policy minimum $' + minPay.toFixed(2) + ']' : ''),
       status: 'pending-ed',
       created_by: (window.HOUSING_SESSION || {}).email || 'housing'
     };
@@ -560,7 +563,7 @@
     var pct = (typeof policyParam === 'function') ? policyParam('repayment_extra_pct', 'pct', 50) : 50;
     var minPay = Math.round((rent * pct / 100) * 100) / 100;
     var p = (typeof showPrompt === 'function')
-      ? showPrompt({ title: 'Repayment arrangement', message: 'Monthly payment amount. Policy minimum is ' + pct + '% of rent = $' + minPay.toFixed(2) + ' (going lower needs the ED tier + a reason).', placeholder: String(minPay), confirmText: 'Next' })
+      ? showPrompt({ title: 'Repayment arrangement', message: 'Monthly payment amount. Policy minimum is ' + pct + '% of rent = $' + minPay.toFixed(2) + ' (going lower needs the below-minimum authority + a reason).', placeholder: String(minPay), confirmText: 'Next' })
       : Promise.resolve(window.prompt('Monthly payment amount (min $' + minPay.toFixed(2) + '):', String(minPay)));
     p.then(function (amt) {
       if (amt == null || String(amt).trim() === '') return;

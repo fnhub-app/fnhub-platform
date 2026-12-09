@@ -51,7 +51,25 @@
       // Arm the return so CLOSING the card sends the user back where they came
       // from instead of stranding them on inventory.html.
       window._ueDeepLinkReturn = true;
-      setTimeout(function(){ openUnitEditModal(deepUnit); }, 100);
+      // ?tab=<name> lands on a specific tab of the unit card. The worklist's
+      // Inventory Approvals links pass tab=approvals so the HM/ED arrives at
+      // the sign-off blocks instead of Overview (where there is no way to
+      // record a decision).
+      var deepTab = qp.get('tab');
+      setTimeout(function(){
+        openUnitEditModal(deepUnit);
+        if (deepTab && typeof _ueSwitchTab === 'function') {
+          _ueSwitchTab(deepTab);
+          if (deepTab === 'approvals') {
+            var role = window._viewAsRole || window.currentRole || '';
+            var canFinal = typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can('finalApproveApp', role);
+            var target = document.getElementById(canFinal ? 'ue_sig_ed_decision' : 'ue_sig_hm_decision');
+            if (target && target.offsetParent !== null) {
+              try { target.scrollIntoView({ block: 'center' }); target.focus({ preventScroll: true }); } catch (e) {}
+            }
+          }
+        }
+      }, 100);
     }
     if (qp.get('action') === 'newUnit' && typeof openAddUnitModal === 'function') {
       setTimeout(function(){ openAddUnitModal(); }, 100);

@@ -20,6 +20,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { positionsPromptNote } from '../_shared/positions.ts'
 
 const ANTHROPIC_KEY        = Deno.env.get('ANTHROPIC_API_KEY')
 const SUPABASE_URL         = Deno.env.get('SUPABASE_URL')
@@ -197,7 +198,11 @@ serve(async (req) => {
       } catch (_e) { /* fall back to the client-passed faq */ }
     }
 
-    const res = await callClaude(buildSystem(source, nationName, faqText), messages)
+    let positionsNote = ''
+    if (SUPABASE_SERVICE_KEY) {
+      try { positionsNote = await positionsPromptNote(createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY)) } catch (_e) { positionsNote = '' }
+    }
+    const res = await callClaude(buildSystem(source, nationName, faqText) + positionsNote, messages)
     const data = res.data || {}
     // Join ALL text blocks (not just content[0]), matching ai-chat, so a leading
     // non-text block does not blank the answer.

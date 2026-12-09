@@ -19,6 +19,7 @@
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { positionsPromptNote } from '../_shared/positions.ts'
 
 const ANTHROPIC_KEY        = Deno.env.get('ANTHROPIC_API_KEY')
 const SUPABASE_URL         = Deno.env.get('SUPABASE_URL')
@@ -628,6 +629,13 @@ serve(async (req) => {
     const history = body.history
     const context = body.context || {}
     context.role = role  // trust the verified role, never the client-supplied one
+    // Renamed positions (Settings -> Nation -> Position names) so every mode
+    // answers with the nation's own titles. Best-effort.
+    try {
+      if (SUPABASE_URL && SUPABASE_SERVICE_KEY) {
+        context.positionsNote = await positionsPromptNote(createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY))
+      }
+    } catch (_) { /* default names are fine */ }
 
     // --- Draft mode: single call, no tools ---
     if (type === 'draft') {
@@ -1052,6 +1060,10 @@ managed in the platform admin portal, so the in-app Modules list is read-only
 `
 
 function buildSystem(type: string, ctx: any): string {
+  return buildSystemCore(type, ctx) + String((ctx && ctx.positionsNote) || '')
+}
+
+function buildSystemCore(type: string, ctx: any): string {
   if (type === 'project_milestones') {
     const nation = ctx?.nation || 'the First Nation'
     const ptype = ctx?.projectType || 'capital project'

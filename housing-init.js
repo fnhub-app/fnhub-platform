@@ -1387,7 +1387,7 @@ function showAddHousingStaff() {
       : ['housing_employee_l1','housing_employee_l2'];  // HM: employee levels only
     return allowed.map(function(k){
       return '<option value="'+k+'">'+perms.roleLabel(k)+'</option>';
-    }).join('');
+    }).join('') + ((typeof _staffPositionOptionsHtml === 'function') ? _staffPositionOptionsHtml('', allowed) : '');
   })();
 
   overlay.innerHTML = '<div style="background:var(--surface);border-radius:14px;width:100%;max-width:520px;box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden;">'
@@ -1498,7 +1498,11 @@ async function submitAddHousingStaff() {
   var name  = ((document.getElementById('hs-name')||{}).value||'').trim();
   var email = ((document.getElementById('hs-email')||{}).value||'').trim().toLowerCase();
   var dept  = (document.getElementById('hs-dept')||{}).value||'';
-  var role  = (document.getElementById('hs-role')||{}).value||'housing_employee_l1';
+  var _rp   = (typeof _splitRolePosition === 'function')
+    ? _splitRolePosition((document.getElementById('hs-role')||{}).value||'housing_employee_l1')
+    : { role: (document.getElementById('hs-role')||{}).value||'housing_employee_l1', position: null };
+  var role  = _rp.role;           // base role (staff.role)
+  var position = _rp.position;    // custom position key, or null
   var smsRaw   = ((document.getElementById('hs-sms')||{}).value||'').trim();
   var smsOptIn = !!(document.getElementById('hs-sms-optin') && document.getElementById('hs-sms-optin').checked);
   var btn   = document.getElementById('hs-submit-btn');
@@ -1664,6 +1668,13 @@ async function submitAddHousingStaff() {
       }
       if(btn){btn.disabled=false;btn.textContent='+ Add to Staff Directory';}
       return;
+    }
+
+    // Custom position (staff.position) — best-effort, separate PATCH so a
+    // nation without the column still gets the staff row.
+    if ((position || reviving) && typeof _saveStaffPosition === 'function') {   // reviving: clear any stale position
+      var _pOk = await _saveStaffPosition('email=eq.' + encodeURIComponent(email), position);
+      if (!_pOk && position && typeof showToast === 'function') showToast('Staff added, but the position could not be saved — run the staff.position migration (20261209_staff_position.sql).', {type:'error'});
     }
 
     // Cell phone for text notifications. Best-effort, SEPARATE PATCH (keyed by
@@ -2441,12 +2452,8 @@ function renderHeaderNav(){
       // so Settings > Approval Authority controls who sees this nav item.
       var roleList = item.roles || '';
       if(item.authority && window.APPROVAL_AUTHORITY && typeof APPROVAL_AUTHORITY.get==='function'){
-        var ar = APPROVAL_AUTHORITY.get(item.authority);
-        if(Array.isArray(ar)){
-          var rr = ar.slice();
-          if(rr.indexOf('ed')!==-1 && rr.indexOf('super_user')===-1) rr.push('super_user'); // ED tier
-          roleList = rr.join(',');
-        }
+        var rr = APPROVAL_AUTHORITY.rolesFor ? APPROVAL_AUTHORITY.rolesFor(item.authority) : null; // incl. ED tier + own position
+        if(Array.isArray(rr)) roleList = rr.join(',');
       }
       var roles = roleList ? ' data-roles="'+roleList+'"' : '';
       html += '<button class="'+cls+'" data-nav="'+item.key+'"'+roles+_featAttr(item.key)+'>'+item.svg+' '+item.label+'</button>';

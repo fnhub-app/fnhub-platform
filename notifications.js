@@ -903,7 +903,10 @@ function _renderEmailTemplate(eventKey, tokens) {
 
   // Global tokens merged for every event (entity builders never need to
   // remember them): {brandBtnStyle} styles CTA buttons in the brand colour.
-  var t = Object.assign({ brandBtnStyle: _brandBtnStyle() }, tokens || {});
+  // Position-name tokens ({edTitle}, {edShort}, {hmTitle}, …) are always
+  // available so templates can name positions the nation has renamed.
+  var _pos = (window.CLFN_PERMS && CLFN_PERMS.positionTokens) ? CLFN_PERMS.positionTokens() : {};
+  var t = Object.assign({ brandBtnStyle: _brandBtnStyle() }, _pos, tokens || {});
   return {
     subject:  _substitutePlaceholders(subject,  t),
     bodyHtml: _substitutePlaceholders(bodyHtml, t)
@@ -3982,7 +3985,8 @@ function _renderSmsText(eventKey, tokens) {
             && window._appSettings.email_templates[eventKey]) || {};
   var tpl = (typeof saved.smsBody === 'string' && saved.smsBody) || (cfg && cfg.sms) || '';
   if (!tpl) return '';
-  tokens = tokens || {};
+  var _pos = (window.CLFN_PERMS && CLFN_PERMS.positionTokens) ? CLFN_PERMS.positionTokens() : {};
+  tokens = Object.assign({}, _pos, tokens || {});
   var out = String(tpl).replace(/\{(\w+)\}/g, function(m, k){
     return (tokens[k] == null) ? '' : String(tokens[k]);
   });
@@ -4103,13 +4107,36 @@ async function _sendEventSms(eventKey, toNumber, tokens, entity) {
 // matches first), but within a role the order is whatever PostgREST
 // returned (no specific guarantee).
 async function _resolveActiveStaffForRoles(roles) {
+  // Role lists may carry custom positions (housing_settings.custom_positions):
+  //   'pos_x'  → also send to people in that position
+  //   '!pos_x' → don't send to people in that position
+  //   absent   → people in a position follow their base role's tick
+  var P = window.CLFN_PERMS;
+  var list = (roles || []).map(String);
+  var plain = [], posGrant = {}, posDeny = {};
+  list.forEach(function(r){
+    if (r.charAt(0) === '!') posDeny[r.slice(1)] = true;
+    else if (r.indexOf('pos_') === 0) posGrant[r] = true;
+    else plain.push(r);
+  });
+  var posDef = function(key){ return (P && P.customPosition) ? P.customPosition(key) : null; };
+  // Base roles to load: ticked roles + the base of each granted position.
+  var bases = plain.slice();
+  Object.keys(posGrant).forEach(function(k){ var d = posDef(k); if (d && bases.indexOf(d.base) === -1) bases.push(d.base); });
   var seen = {};
   var out  = [];
-  for (var i = 0; i < roles.length; i++) {
-    var rcps = await _sbLoadActiveStaffByRole(roles[i]);
+  for (var i = 0; i < bases.length; i++) {
+    var base = bases[i];
+    var baseTicked = plain.indexOf(base) !== -1;
+    var rcps = await _sbLoadActiveStaffByRole(base);
     for (var j = 0; j < rcps.length; j++) {
       var r = rcps[j];
       if (!r || !r.email) continue;
+      var d = (r.position && posDef(r.position)) || null;
+      var include;
+      if (d && d.base === base) include = posGrant[d.key] ? true : (posDeny[d.key] ? false : baseTicked);
+      else include = baseTicked;
+      if (!include) continue;
       var k = r.email.toLowerCase();
       if (seen[k]) continue;
       seen[k] = true;
@@ -4384,6 +4411,22 @@ function _ntfRenderEditorHtml(eventKey) {
            +   '<input type="checkbox" ' + gridDataAttr + '="' + _ntfEsc(rk) + '"' + checked + '/>'
            +   '<span>' + _ntfEsc(label) + '</span>'
            + '</label>';
+    }).join('') + _buildPositionSelects(checkedRoles, gridDataAttr);
+  }
+  // Added positions: a small Same-as-base / Yes / No select each.
+  function _buildPositionSelects(checkedRoles, gridDataAttr) {
+    var P = window.CLFN_PERMS;
+    if (!P || !P.customPositions) return '';
+    var arr = checkedRoles || [];
+    return P.customPositions().filter(function(p){ return NTF_ROLE_CHOICES.indexOf(p.base) !== -1; }).map(function(p){
+      var st = arr.indexOf(p.key) !== -1 ? 'grant' : (arr.indexOf('!' + p.key) !== -1 ? 'deny' : 'inherit');
+      var opt = function(v, t){ return '<option value="' + v + '"' + (st === v ? ' selected' : '') + '>' + t + '</option>'; };
+      return '<label class="ntf-role-check" style="gap:6px;">'
+           +   '<span>' + _ntfEsc(p.title) + '</span>'
+           +   '<select ' + gridDataAttr + '-pos="' + _ntfEsc(p.key) + '" style="font-size:11px;padding:2px 4px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text);">'
+           +     opt('inherit', 'Same as ' + _ntfEsc(P.roleShort(p.base))) + opt('grant', 'Yes') + opt('deny', 'No')
+           +   '</select>'
+           + '</label>';
     }).join('');
   }
 
@@ -4450,7 +4493,7 @@ function _ntfRenderEditorHtml(eventKey) {
               + _buildRoleChecks(ccRoles, 'data-ntf-cc-role')
               + '</div>';
 
-  var chips = (cfg.placeholders || []).map(function(t){
+  var chips = (cfg.placeholders || []).concat(['edTitle', 'hmTitle', 'edShort', 'hmShort']).map(function(t){
     return '<button type="button" class="ntf-chip" data-ntf-token="' + _ntfEsc(t) + '" '
          + 'title="Insert {' + _ntfEsc(t) + '} at cursor">{' + _ntfEsc(t) + '}</button>';
   }).join('');
@@ -4663,7 +4706,7 @@ function _ntfSanitizeNode(node) {
 // Uses the existing PostgREST upsert pattern from saveScoringModelED.
 // ED-only: same gate as the rest of the editable settings surfaces.
 function saveNotificationTemplate() {
-  if (!_cfgEdGuard('Only the Executive Director can edit notification templates')) return;
+  if (!_cfgEdGuard('You do not have authority to edit notification templates', 'manageNotifications')) return;
   var ed = _ntfReadEditorState();
   if (!ed) return;
   var all  = (window._appSettings && window._appSettings.email_templates) || {};
@@ -4722,12 +4765,16 @@ function resetNotificationTemplate() {
     rolesEl.querySelectorAll('input[type="checkbox"][data-ntf-role]').forEach(function(cb){
       cb.checked = !!defaultRoles[cb.getAttribute('data-ntf-role')];
     });
+    rolesEl.querySelectorAll('select[data-ntf-role-pos]').forEach(function(sel){ sel.value = 'inherit'; });
   }
   var defaultCc = (cfg.defaultCcRoles || []).reduce(function(m,r){ m[r] = true; return m; }, {});
   var ccEl = document.getElementById('ntf_cc_roles');
   if (ccEl) {
     ccEl.querySelectorAll('input[type="checkbox"][data-ntf-cc-role]').forEach(function(cb){
       cb.checked = !!defaultCc[cb.getAttribute('data-ntf-cc-role')];
+    });
+    ccEl.querySelectorAll('select[data-ntf-cc-role-pos]').forEach(function(sel){
+      sel.value = 'inherit';
     });
   }
   showToast('Reverted to default. Click Save to persist.', {type:'info'});
@@ -4872,6 +4919,10 @@ function _ntfReadEditorState() {
     rolesEl.querySelectorAll('input[type="checkbox"][data-ntf-role]').forEach(function(cb){
       if (cb.checked) roles.push(cb.getAttribute('data-ntf-role'));
     });
+    rolesEl.querySelectorAll('select[data-ntf-role-pos]').forEach(function(sel){
+      var k = sel.getAttribute('data-ntf-role-pos');
+      if (sel.value === 'grant') roles.push(k); else if (sel.value === 'deny') roles.push('!' + k);
+    });
   }
   var ccRoles = [];
   var ccEl = document.getElementById('ntf_cc_roles');
@@ -4879,9 +4930,15 @@ function _ntfReadEditorState() {
     ccEl.querySelectorAll('input[type="checkbox"][data-ntf-cc-role]').forEach(function(cb){
       if (cb.checked) ccRoles.push(cb.getAttribute('data-ntf-cc-role'));
     });
+    ccEl.querySelectorAll('select[data-ntf-cc-role-pos]').forEach(function(sel){
+      var k = sel.getAttribute('data-ntf-cc-role-pos');
+      if (sel.value === 'grant') ccRoles.push(k); else if (sel.value === 'deny') ccRoles.push('!' + k);
+    });
   }
+  // "Pick at least one" counts real recipients, not blocks.
+  var _anyRecipient = roles.some(function(r){ return String(r).charAt(0) !== '!'; });
   var isImplicitRecipient = cfg && (cfg.recipientType === 'applicant' || cfg.recipientType === 'tenant' || cfg.recipientType === 'contractor' || cfg.recipientType === 'rfq_contractor' || cfg.recipientType === 'field_employee' || cfg.recipientType === 'finance' || cfg.recipientType === 'letter');
-  if (!isImplicitRecipient && !roles.length) {
+  if (!isImplicitRecipient && !_anyRecipient) {
     showToast('Pick at least one recipient role', {type:'info'});
     return null;
   }
@@ -5103,7 +5160,7 @@ async function renderConfigPanel() {
     +       '</div>'
     +     '</div>'
     +   '</div>'
-    +   '<div style="font-size:11px;color:var(--muted);margin-top:8px;padding:0 0 4px;">Only the Executive Director can change this. Support sessions always appear in the Audit Log (action &ldquo;support_session_started&rdquo;).</div>'
+    +   '<div style="font-size:11px;color:var(--muted);margin-top:8px;padding:0 0 4px;">Only staff with the Config authority can change this. Support sessions always appear in the Audit Log (action &ldquo;support_session_started&rdquo;).</div>'
     + '</div>'
 
     + '<div class="cfg-section">'
@@ -5158,17 +5215,22 @@ function _cfgCopyValue(btn) {
 // ED-tier gate for the Settings > Config save handlers (super_user inherits
 // ED authority platform-wide). One definition — six hand-copies drifted
 // before (one had even dropped super_user).
-function _cfgEdGuard(msg){
-  var role = window.currentRole || window._realRole;
-  if (role !== 'ed' && role !== 'super_user') {
-    showToast(msg || 'Only the Executive Director can change this setting', {type:'error'});
+function _cfgEdGuard(msg, action){
+  // Configurable via Settings -> Approval Authority -> Settings & Administration
+  // (default ED; super_user inherits). `action` picks the authority key.
+  var role = window._realRole || window.currentRole || '';
+  var ok = (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can)
+    ? APPROVAL_AUTHORITY.can(action || 'manageConfig', role)
+    : (role === 'ed' || role === 'super_user');
+  if (!ok) {
+    showToast(msg || 'You do not have authority to change this setting', {type:'error'});
     return false;
   }
   return true;
 }
 
 function saveRfqThreshold() {
-  if (!_cfgEdGuard('Only the Executive Director can change the RFQ threshold')) return;
+  if (!_cfgEdGuard('You do not have authority to change the RFQ threshold', 'manageConfig')) return;
   var inp = document.getElementById('cfg_rfq_threshold');
   if (!inp) return;
   var val = parseFloat(inp.value);
@@ -5181,7 +5243,7 @@ function saveRfqThreshold() {
 }
 
 function saveToastTimeout() {
-  if (!_cfgEdGuard('Only the Executive Director can change this setting')) return;
+  if (!_cfgEdGuard('You do not have authority to change this setting', 'manageConfig')) return;
   var inp = document.getElementById('cfg_toast_timeout');
   if (!inp) return;
   var val = parseInt(inp.value, 10);
@@ -5196,7 +5258,7 @@ window.saveToastTimeout = saveToastTimeout;
 
 // Applicant portal master switch (external self-serve applications).
 function saveExternalAppsEnabled() {
-  if (!_cfgEdGuard('Only the Executive Director can change this setting')) return;
+  if (!_cfgEdGuard('You do not have authority to change this setting', 'manageConfig')) return;
   var cb = document.getElementById('cfg_external_apps');
   if (!cb) return;
   var on = !!cb.checked;
@@ -5214,7 +5276,7 @@ window.saveExternalAppsEnabled = saveExternalAppsEnabled;
 // band-number verification: registry numbers must be 10 digits starting with
 // this prefix. Blank clears the setting and disables the check.
 function saveNationBandNumber() {
-  if (!_cfgEdGuard('Only the Executive Director can change this setting')) return;
+  if (!_cfgEdGuard('You do not have authority to change this setting', 'manageConfig')) return;
   var inp = document.getElementById('cfg_nation_band');
   if (!inp) return;
   var val = (inp.value || '').trim();
@@ -5233,7 +5295,7 @@ window.saveNationBandNumber = saveNationBandNumber;
 // updated_by }; the PDF lives at a fixed path in the nation's OWN bucket.
 var HOUSING_POLICY_PDF_PATH = 'policy/housing-policy.pdf';
 async function saveHousingPolicy() {
-  if (!_cfgEdGuard('Only the Executive Director can change the housing policy')) return;
+  if (!_cfgEdGuard('You do not have authority to change the housing policy', 'manageConfig')) return;
   var ta = document.getElementById('cfg_policy_text');
   var fi = document.getElementById('cfg_policy_pdf');
   var text = ta ? (ta.value || '').trim() : '';
@@ -5286,7 +5348,7 @@ async function viewHousingPolicyPdf() {
 window.viewHousingPolicyPdf = viewHousingPolicyPdf;
 
 function saveEldersAgeMin() {
-  if (!_cfgEdGuard('Only the Executive Director can change this setting')) return;
+  if (!_cfgEdGuard('You do not have authority to change this setting', 'manageConfig')) return;
   var inp = document.getElementById('cfg_elders_age_min');
   if (!inp) return;
   var val = parseInt(inp.value, 10);
@@ -5301,7 +5363,7 @@ function saveEldersAgeMin() {
 // Toggle whether the platform operator may open a support session on this
 // nation (OCAP consent switch; read server-side by the support-login function).
 function saveSupportLoginEnabled() {
-  if (!_cfgEdGuard('Only the Executive Director can change platform support access')) return;
+  if (!_cfgEdGuard('You do not have authority to change platform support access', 'manageConfig')) return;
   var inp = document.getElementById('cfg_support_login');
   if (!inp) return;
   var enabled = !!inp.checked;
@@ -5724,7 +5786,7 @@ function _termsWireEditor() {
 }
 
 function saveTermsDoc() {
-  if (!_cfgEdGuard('Only the Executive Director can edit terms & conditions')) return;
+  if (!_cfgEdGuard('You do not have authority to edit terms & conditions', 'editTermsContracts')) return;
   if (!_termsSelectedDoc) { showToast('Select a document first', {type:'error'}); return; }
 
   var bodyEl = document.getElementById('terms_body');
@@ -6671,7 +6733,7 @@ function _contractsReadClauses() {
 }
 
 function saveContractsDoc() {
-  if (!_cfgEdGuard('Only the Executive Director can edit contracts')) return;
+  if (!_cfgEdGuard('You do not have authority to edit contracts', 'editTermsContracts')) return;
   if (!_contractsSelectedDoc) { showToast('Select a document first', {type:'error'}); return; }
 
   var bodyEl = document.getElementById('contracts_body');
@@ -6759,7 +6821,7 @@ function _rfqDocEditorHtml() {
     + '</div>';
 }
 function saveRfqDocumentStrings() {
-  if (!_cfgEdGuard('Only the Executive Director can edit contracts')) return;
+  if (!_cfgEdGuard('You do not have authority to edit contracts', 'editTermsContracts')) return;
   var g = function(id){ var e = document.getElementById(id); return e ? e.value.trim() : ''; };
   var obj = {};
   _RFQDOC_EDIT_KEYS.forEach(function(grp){
@@ -6793,7 +6855,7 @@ window.saveRfqDocumentStrings  = saveRfqDocumentStrings;
 window.resetRfqDocumentStrings = resetRfqDocumentStrings;
 
 function toggleHideSignatures(el) {
-  if (!_cfgEdGuard('Only the Executive Director can change this')) { if (el) el.checked = _docSigsHidden(); return; }
+  if (!_cfgEdGuard('You do not have authority to change this', 'editTermsContracts')) { if (el) el.checked = _docSigsHidden(); return; }
   var on = !!(el && el.checked);
   persistSetting('hide_signatures', on, {
     auditAction: 'contracts_hide_signatures',
