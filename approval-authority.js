@@ -77,6 +77,9 @@ var APPROVAL_AUTHORITY = (function() {
     approveArrangement:       ['ed'],
     // Who can authorize an arrears eviction (after the 12.4 precondition gate)
     authorizeEviction:        ['ed'],
+    // Who can set up a repayment arrangement BELOW the policy minimum
+    // (Policy 12.2 flexibility clause; a documented reason is still required).
+    overrideRepaymentMinimum: ['ed'],
 
     // ── Application signatures ────────────────────────────────────────────
     // Who can unlock (override) applicant signatures after an app is submitted
@@ -95,6 +98,12 @@ var APPROVAL_AUTHORITY = (function() {
     // and cancelled requests are locked; reopening unlocks them). Key name
     // kept as lockSow so any saved overrides carry over.
     lockSow:                  ['ed'],
+    // Who can cancel a saved Maintenance Request (terminal state; contractor
+    // may be sent a cancellation notice).
+    cancelSow:                ['housing_manager', 'ed'],
+    // Who can edit a Maintenance Request's Payments tab (PO draw-downs,
+    // invoices) and its direct-to-contractor Contract tab.
+    manageSowPayments:        ['housing_manager', 'ed'],
     // Who can assign a work order to the in-house field crew (a key person).
     // Field Employees only see work orders assigned to them.
     assignWorkOrder:          ['housing_manager', 'ed'],
@@ -114,6 +123,13 @@ var APPROVAL_AUTHORITY = (function() {
     // been emailed (the RFQ Documents "attach to email" list locks once the
     // contract is sent, to freeze what was shared).
     unlockEmailAttachments:   ['housing_manager', 'ed'],
+
+    // ── RFQs / tendering ──────────────────────────────────────────────────
+    // Who can edit, issue, record bids on, award and cancel an RFQ.
+    // Everyone else sees RFQs read-only.
+    editRfq:                  ['housing_manager', 'ed'],
+    // Who can unlock an ISSUED RFQ back to draft (override; real role).
+    unlockRfq:                ['ed'],
 
     // ── Score model ───────────────────────────────────────────────────────
     // Who can edit the scoring model criteria and weights
@@ -161,6 +177,8 @@ var APPROVAL_AUTHORITY = (function() {
 
     // ── Tenants ───────────────────────────────────────────────────────────
     // Who can add to / lift from the BCR (banished, housing-ineligible) list
+    // Who can issue eviction notices from the Tenant Information Card.
+    issueEvictionNotice:      ['housing_manager', 'ed'],
     manageBcr:                ['housing_manager', 'ed'],
     // Who can merge duplicate tenant records into one person
     mergeTenants:             ['housing_manager', 'ed'],
@@ -478,15 +496,20 @@ var APPROVAL_AUTHORITY = (function() {
       manageArrears:            'Manage repayment arrangements & arrears reviews',
       approveArrangement:       'Approve repayment / payment arrangements',
       authorizeEviction:        'Authorize arrears eviction (Policy 12.4 gate)',
+      overrideRepaymentMinimum: 'Allow a repayment arrangement below the policy minimum',
       unlockSignatures:         'Unlock applicant signatures after submission',
       approveSowUnderThreshold: 'Approve Maintenance Request under threshold',
       approveSowOverThreshold:  'Approve Maintenance Request over threshold',
       lockSow:                  'Reopen a completed or cancelled Maintenance Request',
+      cancelSow:                'Cancel a Maintenance Request',
+      manageSowPayments:        'Edit Maintenance Request payments &amp; contract',
       assignWorkOrder:          'Assign work order to field crew',
       recommendContractor:      'Approve contractor (first stage — HM)',
       approveContractor:        'Final contractor approval',
       declineContractor:        'Decline contractor',
       unlockEmailAttachments:   'Unlock adding files to contractor emails',
+      editRfq:                  'Edit / issue / award / cancel an RFQ',
+      unlockRfq:                'Unlock an issued RFQ back to draft',
       editScoreModel:           'Edit scoring model',
       scoreApplication:         'Score an application (complete the assessment)',
       applyScoreAdjustment:     'Apply manual score adjustment',
@@ -499,6 +522,7 @@ var APPROVAL_AUTHORITY = (function() {
       setUnitLocation:          'Set unit GPS location &amp; house photo',
       managePhases:             'Add / manage unit &amp; project phases',
       approveInspection:        'Approve inspection report',
+      issueEvictionNotice:      'Issue eviction notices (Tenant card)',
       manageBcr:                'Manage BCR / ineligibility list',
       mergeTenants:             'Merge duplicate records (tenants & applications)',
       archiveTenantFiles:       'Archive / restore tenant files',
@@ -527,13 +551,14 @@ var APPROVAL_AUTHORITY = (function() {
       'Housing Application':  ['reviewApplication','finalApproveApp','declineApplication','returnApplication','deleteApplication','unlockSignatures','viewApplicationScore'],
       'File Update':          ['reviewFileUpdate','approveFileUpdate'],
       'Unit Assignment':      ['assignUnit','overrideMatch','overrideArrears','assignTiedBand','assignRentAmount','overrideRent','editRentAgeFactors'],
-      'Arrears & Policy':     ['editPolicyRules','manageArrears','approveArrangement','authorizeEviction'],
-      'Maintenance Request & Renovation': ['approveSowUnderThreshold','approveSowOverThreshold','lockSow','assignWorkOrder','editRenoProgress'],
+      'Arrears & Policy':     ['editPolicyRules','manageArrears','approveArrangement','authorizeEviction','overrideRepaymentMinimum'],
+      'Maintenance Request & Renovation': ['approveSowUnderThreshold','approveSowOverThreshold','lockSow','cancelSow','manageSowPayments','assignWorkOrder','editRenoProgress'],
       'Contractors':          ['recommendContractor','approveContractor','declineContractor','unlockEmailAttachments'],
+      'RFQs & Tendering':     ['editRfq','unlockRfq'],
       'Scoring':              ['scoreApplication','editScoreModel','applyScoreAdjustment','editMatchPriority'],
       'Inventory':            ['approveUnitBudget', 'archiveUnit', 'setUnitLocation', 'managePhases'],
       'Inspections':          ['approveInspection'],
-      'Tenants':              ['manageBcr','mergeTenants','archiveTenantFiles','manageRentals'],
+      'Tenants':              ['issueEvictionNotice','manageBcr','mergeTenants','archiveTenantFiles','manageRentals'],
       'System':               ['accessSettings','editApprovalAuthority','manageStaff','manageStaffRecord','manageAllStaffRoles'],
       'Finance':              ['viewFinanceCard','recordPayment','createInvoice','createArrangement','manageLoan','reverseTransaction','approveJournalEntry','approveLoan','approveWriteOff'],
       'Leadership Dashboard': ['accessLeadershipDashboard'],

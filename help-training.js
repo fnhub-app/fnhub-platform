@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-09', change: 'More approvals moved into Settings &rarr; Approval Authority (current access unchanged by default): cancel a Maintenance Request, edit its payments &amp; contract, edit / unlock RFQs (new <strong>RFQs &amp; Tendering</strong> group), issue eviction notices (Tenants), and allow a repayment arrangement below the policy minimum (Arrears &amp; Policy).' },
     { date: '2026-12-09', change: 'Finance: approval of <strong>journal entries, tenant loans, payment arrangements and balance write-offs</strong> is now configurable in Settings &rarr; Approval Authority (default: the Executive Director, unchanged).' },
     { date: '2026-12-09', change: 'Approval Authority clean-up: the unused Maintenance Request dollar-threshold row was removed (the single threshold is the box at the top of the tab, also on Reno Budget); <strong>Reopen a completed or cancelled Maintenance Request</strong>, <strong>Decline contractor</strong>, <strong>Reverse posted transactions</strong> and <strong>View Financial Information Card</strong> are now enforced as configured.' },
     { date: '2026-12-09', change: 'Inventory: a unit&rsquo;s renovation budget is now approved by <strong>either the Housing Manager or the Executive Director</strong> &mdash; one sign-off completes it (configurable in Settings &rarr; Approval Authority &rarr; Inventory &rarr; <strong>Approve unit renovation budget</strong>). The worklist&rsquo;s Inventory Approvals open the unit on its Approvals tab.' },
@@ -596,7 +597,7 @@
     <h2>Completing and cancelling</h2>
     <ul>
     <li><strong>Complete:</strong> when the work is done, mark the request complete (optionally capture a note). Completing frees the unit if no other active requests remain.</li>
-    <li><strong>Cancel:</strong> management can Cancel Request on a saved request. If a contractor was assigned, you can send a cancellation notice. A cancelled request is frozen and badged Cancelled. Who can Reopen a completed or cancelled request is set in Settings &rarr; Approval Authority &rarr; Maintenance Request &amp; Renovation (default: the ED).</li>
+    <li><strong>Cancel:</strong> staff with the <em>Cancel a Maintenance Request</em> authority (default HM/ED) can Cancel Request on a saved request. If a contractor was assigned, you can send a cancellation notice. A cancelled request is frozen and badged Cancelled. Who can Reopen a completed or cancelled request is set in Settings &rarr; Approval Authority &rarr; Maintenance Request &amp; Renovation (default: the ED).</li>
     </ul>
     <h2>Notes and cautions</h2>
     <ul>
@@ -655,7 +656,7 @@
     </ol>
     <h2>Notes and cautions</h2>
     <ul>
-    <li><strong>Editing an issued RFQ does not re-notify</strong> contractors who already got the package. To materially change it, use the ED Unlock RFQ (back to draft) and re-issue.</li>
+    <li><strong>Editing an issued RFQ does not re-notify</strong> contractors who already got the package. To materially change it, use Unlock RFQ (back to draft) and re-issue. Who can edit RFQs and who can unlock them are set in Settings &rarr; Approval Authority &rarr; RFQs &amp; Tendering.</li>
     <li>The winning bid amount flows automatically into the Award and the generated contract.</li>
     <li>Subcontractors must provide WSIB clearance and liability insurance of at least $2,000,000; the contract prints this clause even when no subs are listed.</li>
     <li>The RFQ module must be enabled. All actions are recorded in the Audit Log.</li>

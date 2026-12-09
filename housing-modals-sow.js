@@ -2060,7 +2060,8 @@ function _applySowModalLock(sow){
   var cxBtn = document.getElementById('sow_cancel_btn');
   if(cxBtn){
     var _cxRole = window._realRole || window.currentRole || '';
-    var _cxMgmt = (typeof ROLE !== 'undefined' && ROLE.isManagement) ? ROLE.isManagement(_cxRole) : true;
+    var _cxMgmt = (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) ? APPROVAL_AUTHORITY.can('cancelSow', _cxRole)
+                : ((typeof ROLE !== 'undefined' && ROLE.isManagement) ? ROLE.isManagement(_cxRole) : true);
     var showCx  = _cxMgmt && !cancelled && !completed && !!_sowUnitId && !!(sow && sow.project_number);
     cxBtn.style.display = showCx ? 'flex' : 'none';
   }
@@ -2545,8 +2546,10 @@ function cancelSow(){
     return;
   }
   var _cxRole = window._realRole || window.currentRole || '';
-  if(!(typeof ROLE !== 'undefined' && ROLE.isManagement && ROLE.isManagement(_cxRole))){
-    showToast('Only the Housing Manager or Executive Director can cancel a request.', {type:'error'});
+  var _cxOk = (typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) ? APPROVAL_AUTHORITY.can('cancelSow', _cxRole)
+            : !!(typeof ROLE !== 'undefined' && ROLE.isManagement && ROLE.isManagement(_cxRole));
+  if(!_cxOk){
+    showToast('You do not have authority to cancel a Maintenance Request.', {type:'error'});
     return;
   }
   var pn  = window._sowEditingProjectNumber;
@@ -3566,6 +3569,7 @@ function _sowPayEditable(){
     if(typeof canReopenSow === 'function' && !canReopenSow()) return false;
   }
   var role = window._realRole || window.currentRole || 'staff';
+  if(typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) return APPROVAL_AUTHORITY.can('manageSowPayments', role);
   if(typeof ROLE !== 'undefined' && ROLE.isManagement) return !!ROLE.isManagement(role);
   return true;
 }
@@ -4010,6 +4014,7 @@ function _sowContractEditable(){
     if(typeof canReopenSow === 'function' && !canReopenSow()) return false;
   }
   var role = window._realRole || window.currentRole || 'staff';
+  if(typeof APPROVAL_AUTHORITY !== 'undefined' && APPROVAL_AUTHORITY.can) return APPROVAL_AUTHORITY.can('manageSowPayments', role);
   if(typeof ROLE !== 'undefined' && ROLE.isManagement) return !!ROLE.isManagement(role);
   return true;
 }
