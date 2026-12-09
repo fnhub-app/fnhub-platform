@@ -11235,14 +11235,14 @@ function renderWorklist() {
   // Inventory approvals
   if (unitApprItems.length) {
     var unitApprRows = unitApprItems.map(function(u) {
-      var href = 'inventory.html?unit=' + encodeURIComponent(u.id);
+      var href = 'inventory.html?unit=' + encodeURIComponent(u.id) + '&tab=approvals';
       return actionRow(href, [
         { text: u.addr, style: 'flex:1;font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' },
         { text: u.lbl,  style: 'font-size:11px;color:var(--muted);width:200px;flex-shrink:0;' }
       ], { text: 'Review →', href: href }, 'home');
     }).join('');
     var unitApprCards = unitApprItems.map(function(u) {
-      var open = 'if(typeof setNavReferrer===\'function\')setNavReferrer(\'home\');window.location.href=\'inventory.html?unit=' + encodeURIComponent(u.id) + '\'';
+      var open = 'if(typeof setNavReferrer===\'function\')setNavReferrer(\'home\');window.location.href=\'inventory.html?unit=' + encodeURIComponent(u.id) + '&tab=approvals\'';
       return wlCard({ title:u.addr, pill:{text:u.lbl}, open:open, metas:[], actions:[{text:'Review →',onclick:open}] });
     }).join('');
     html += sectionWrap('🏘️', 'Inventory Approvals', unitApprItems.length, 'inventory.html', _view==='cards' ? wlGrid(unitApprCards) : unitApprRows, 0, 'inventory');
