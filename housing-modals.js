@@ -930,6 +930,47 @@ function ueUpdateBudgetRouting() {
   });
 }
 
+// Inline unit-budget approval from the landing-page "Inventory Approvals"
+// worklist. Mirrors _wlApproveSow: approve in place (one confirm, no modal) so
+// renderWorklist() clears the row immediately from the in-memory unit the save
+// just mutated. The old flow navigated to inventory.html, so the Home queue only
+// updated on a later fresh reload -- any hiccup in that round-trip left the row
+// stuck. Falls back to opening the full Edit-Unit card where this isn't loaded.
+function _wlApproveUnit(unitId){
+  var role = window._realRole || window.currentRole || '';
+  var canApprove = (typeof APPROVAL_AUTHORITY === 'undefined') || APPROVAL_AUTHORITY.can('approveUnitBudget', role);
+  if(!canApprove){
+    if(typeof showToast === 'function') showToast('Your role (' + (role || 'unknown') + ') is not set up to approve unit budgets. Check Settings -> Approval Authority.', {type:'error'});
+    return;
+  }
+  var units = (typeof getAllUnits === 'function') ? getAllUnits() : (window.housingUnits || []);
+  var u = units.find(function(x){ return x && x.id === unitId; });
+  if(!u){ if(typeof showToast === 'function') showToast('Unit not found.', {type:'error'}); return; }
+  var addr = ((u.num||'') + ' ' + (u.street||'')).trim() || unitId;
+  var isEd = (role === (typeof ROLE !== 'undefined' ? ROLE.ED : 'ed') || role === 'super_user');
+  if(typeof showConfirm !== 'function'){
+    if(typeof openUnitEditModal === 'function') openUnitEditModal(unitId);
+    return;
+  }
+  showConfirm({
+    title: 'Approve renovation budget?',
+    message: 'Record your ' + (isEd ? 'Executive Director' : 'Housing Manager') + ' approval of the renovation budget for <strong>' + escapeHtml(addr) + '</strong>? One sign-off completes this approval and clears it from the worklist.',
+    confirmText: 'Approve'
+  }).then(function(ok){
+    if(!ok) return;
+    var today = new Date().toISOString().split('T')[0];
+    var name  = (typeof HOUSING_SESSION !== 'undefined' && HOUSING_SESSION.name) || role;
+    var sig = { name: name, date: today, decision: 'approved', notes: '', savedAt: today };
+    if(isEd) u.unitEdSig = sig; else u.unitHmSig = sig;
+    if(typeof saveUnitWithDraftFallback === 'function') saveUnitWithDraftFallback(u);
+    if(typeof auditEntry === 'function') auditEntry('UNIT:' + u.id, 'unit_edit', (isEd ? 'ED' : 'HM') + ' approved renovation budget for ' + addr + ' (from worklist)', window.currentRole || 'staff');
+    if(typeof renderWorklist === 'function') renderWorklist();
+    if(typeof updateDashStats === 'function') updateDashStats();
+    if(typeof showToast === 'function') showToast('✓ Approved - ' + addr + ' cleared from the approval queue.', {type:'info'});
+  });
+}
+window._wlApproveUnit = _wlApproveUnit;
+
 // ── Unit edit sig pads removed (no signature canvases in unit edit form) ──
 
 
