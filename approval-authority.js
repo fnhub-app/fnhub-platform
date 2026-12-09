@@ -473,7 +473,7 @@ var APPROVAL_AUTHORITY = (function() {
     allRoles: function() {
       if (window.CLFN_PERMS && window.CLFN_PERMS.ROLE_LABELS) {
         return Object.keys(window.CLFN_PERMS.ROLE_LABELS).map(function(k) {
-          return { value: k, label: window.CLFN_PERMS.ROLE_LABELS[k] };
+          return { value: k, label: window.CLFN_PERMS.roleLabel ? window.CLFN_PERMS.roleLabel(k) : window.CLFN_PERMS.ROLE_LABELS[k] };
         });
       }
       // Static fallback

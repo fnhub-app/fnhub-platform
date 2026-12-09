@@ -428,9 +428,74 @@ window.loadJsPdf = function loadJsPdf(opts) {
   if (opts.autotable) p = p.then(function(){ return haveAt() ? null : addScript(AT_SRC); });
   return p.then(function(){
     if (!haveJs()) throw new Error('jsPDF unavailable');
+    if (typeof window._posHookJsPdf === 'function') window._posHookJsPdf();
     return window.jspdf.jsPDF;
   });
 };
+
+// ── Position names in generated documents ─────────────────────────────────
+// PDFs (jsPDF + autotable) and print windows draw text straight from the
+// built-in position names. These two hooks pass that text through posify()
+// so a renamed position (Settings -> Nation -> Position names) appears on
+// notices, agreements, vouchers and reports. Both are no-ops until a position
+// is renamed.
+window._posHookJsPdf = function(){
+  try {
+    var J = window.jspdf && window.jspdf.jsPDF;
+    if (!J || !J.API || J.__posHooked) return;
+    J.__posHooked = true;
+    if (!Array.isArray(J.API.events)) J.API.events = [];
+    // jsPDF plugin hook: runs on every new document, with `this` = the doc.
+    J.API.events.push(['initialized', function(){
+      var doc = this;
+      if (!doc || typeof window.posify !== 'function') return;
+      function px(t){
+        if (typeof t === 'string') return window.posify(t);
+        if (Array.isArray(t)) return t.map(function(x){ return typeof x === 'string' ? window.posify(x) : x; });
+        return t;
+      }
+      ['text', 'splitTextToSize', 'getTextWidth', 'textWithLink'].forEach(function(fn){
+        var orig = doc[fn];
+        if (typeof orig !== 'function') return;
+        doc[fn] = function(t){
+          var args = Array.prototype.slice.call(arguments);
+          args[0] = px(t);
+          return orig.apply(doc, args);
+        };
+      });
+    }]);
+  } catch(e) { /* never block PDF generation */ }
+};
+(function(){
+  function hook(){ if (typeof window._posHookJsPdf === 'function') window._posHookJsPdf(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hook); else hook();
+  window.addEventListener('load', hook);
+  // Print windows: translate the HTML written into a new blank window.
+  try {
+    var _open = window.open;
+    if (typeof _open === 'function' && !_open.__posWrapped) {
+      var wrapped = function(){
+        var w = _open.apply(window, arguments);
+        try {
+          if (w && w.document && typeof window.posifyActive === 'function' && window.posifyActive()) {
+            var d = w.document;
+            ['write', 'writeln'].forEach(function(fn){
+              var orig = d[fn];
+              if (typeof orig !== 'function') return;
+              d[fn] = function(){
+                var a = Array.prototype.map.call(arguments, function(x){ return typeof x === 'string' ? window.posify(x) : x; });
+                return orig.apply(d, a);
+              };
+            });
+          }
+        } catch(e) { /* cross-origin or blocked popup: leave as-is */ }
+        return w;
+      };
+      wrapped.__posWrapped = true;
+      window.open = wrapped;
+    }
+  } catch(e) {}
+})();
 
 // ── PWA / offline (Phase O1) ──────────────────────────────────────────────
 // Register the service worker (sw.js) so the app shell + PDF libraries are
@@ -892,6 +957,21 @@ window._compressBlobToJpeg = function(blob, maxEdge, quality){
 
   var VALID_KEYS = Object.freeze(Object.keys(ROLE_LABELS));
 
+  // Short names (abbreviations) used on status badges, avatars and compact
+  // labels ("Pending ED", "HM Approved"). Overridable per nation the same way
+  // as the full titles: housing_settings.role_short -> NATION_CONFIG.role_short
+  // -> these defaults.
+  var ROLE_SHORTS = Object.freeze({
+    'ed':                   'ED',
+    'housing_manager':      'HM',
+    'housing_employee_l2':  'HE-L2',
+    'housing_employee_l1':  'HE-L1',
+    'field_employee':       'FE',
+    'cfo':                  'CFO',
+    'finance_l1':           'FC',
+    'super_user':           'SU'
+  });
+
   // ── Core helpers ──────────────────────────────────────────────────────
 
   function normalizeRole(role){
@@ -929,6 +1009,29 @@ window._compressBlobToJpeg = function(blob, maxEdge, quality){
     var natCfg = (window.NATION_CONFIG && window.NATION_CONFIG.role_labels) || null;
     if (natCfg && r && natCfg[r]) return natCfg[r];
     return ROLE_LABELS[r] || String(role||'');
+  }
+
+  // Short name for a position (badges / avatars). Same 3-layer fallback.
+  function roleShort(role){
+    var r = normalizeRole(role);
+    var db = (window._appSettings && window._appSettings.role_short) || null;
+    if (db && r && db[r]) return db[r];
+    var natCfg = (window.NATION_CONFIG && window.NATION_CONFIG.role_short) || null;
+    if (natCfg && r && natCfg[r]) return natCfg[r];
+    return ROLE_SHORTS[r] || String(role||'').toUpperCase();
+  }
+
+  // Template tokens for every position: {edTitle, edShort, hmTitle, hmShort,
+  // ...}. Used by notification templates and document generators so a
+  // renamed position flows into emails, texts and PDFs.
+  var _TOKEN_PREFIX = { ed:'ed', housing_manager:'hm', housing_employee_l2:'hel2', housing_employee_l1:'hel1', field_employee:'fe', cfo:'cfo', finance_l1:'fc', super_user:'su' };
+  function positionTokens(){
+    var out = {};
+    Object.keys(_TOKEN_PREFIX).forEach(function(k){
+      out[_TOKEN_PREFIX[k] + 'Title'] = roleLabel(k);
+      out[_TOKEN_PREFIX[k] + 'Short'] = roleShort(k);
+    });
+    return out;
   }
 
   // ── Effective vs. real role ───────────────────────────────────────────
@@ -1036,6 +1139,9 @@ window._compressBlobToJpeg = function(blob, maxEdge, quality){
     isValidRole:            isValidRole,
     assertRole:             assertRole,
     roleLabel:              roleLabel,
+    roleShort:              roleShort,
+    positionTokens:         positionTokens,
+    ROLE_SHORTS:            ROLE_SHORTS,
     effectiveRole:          effectiveRole,
     realRole:               realRole,
     hasHousingAccess:       hasHousingAccess,
@@ -1050,6 +1156,82 @@ window._compressBlobToJpeg = function(blob, maxEdge, quality){
     canReopenSow:           canReopenSow,
     getViewAsOptions:       getViewAsOptions
   });
+
+  // ── posify(): translate default position names in any text ─────────────
+  // Rewrites the BUILT-IN titles / short names ("Executive Director", "ED",
+  // "Housing Manager", "HM", …) to the nation's configured ones. A no-op
+  // until a position is actually renamed. Used by the on-screen translator
+  // (shared-ui.js), PDF generation (jsPDF hook below), print windows, and
+  // outgoing email / text messages, so a rename reaches every surface without
+  // touching each call site. Single-pass alternation, so a new name that
+  // contains an old one can't be re-expanded.
+  var _POS_ALIASES = {
+    'ed':                  ['Executive Director'],
+    'housing_manager':     ['Housing Manager'],
+    'housing_employee_l2': ['Housing Employee L2'],
+    'housing_employee_l1': ['Housing Employee L1'],
+    'field_employee':      ['Field Employee'],
+    'cfo':                 ['CFO'],
+    'finance_l1':          ['Finance Clerk L1', 'Finance Clerk'],
+    'super_user':          ['Super User']
+  };
+  var _posCache = { sig: null, re: null, map: null };
+  function _posEsc(x){ return String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function _posState(){
+    var sig = JSON.stringify([
+      (window._appSettings && window._appSettings.role_labels) || {},
+      (window._appSettings && window._appSettings.role_short)  || {},
+      (window.NATION_CONFIG && window.NATION_CONFIG.role_labels) || {},
+      (window.NATION_CONFIG && window.NATION_CONFIG.role_short)  || {}
+    ]);
+    if (sig === _posCache.sig) return _posCache;
+    var map = {}, keys = [];
+    var titleDefaults = {};
+    Object.keys(_POS_ALIASES).forEach(function(k){ _POS_ALIASES[k].forEach(function(a){ titleDefaults[a] = true; }); });
+    Object.keys(_POS_ALIASES).forEach(function(k){
+      var t = roleLabel(k);
+      // Only map a position whose title was actually renamed (aliases such as
+      // the bare "Finance Clerk" must not be rewritten to the default title).
+      if (t && t !== ROLE_LABELS[k]) {
+        _POS_ALIASES[k].forEach(function(a){ if (t !== a) { map[a] = t; keys.push(a); } });
+      }
+      var defS = ROLE_SHORTS[k], sh = roleShort(k);
+      // A short name equal to a default TITLE (e.g. "CFO") is handled by the
+      // title mapping above, so it isn't mapped twice.
+      if (defS && sh && sh !== defS && !titleDefaults[defS] && !map[defS]) { map[defS] = sh; keys.push(defS); }
+    });
+    keys.sort(function(a, b){ return b.length - a.length; });
+    _posCache = {
+      sig: sig,
+      map: map,
+      re: keys.length ? new RegExp('(^|[^A-Za-z0-9_-])(' + keys.map(_posEsc).join('|') + ')(?![A-Za-z0-9_])', 'g') : null
+    };
+    return _posCache;
+  }
+  function posify(s){
+    if (typeof s !== 'string' || !s) return s;
+    var st = _posState();
+    if (!st.re) return s;
+    st.re.lastIndex = 0;
+    return s.replace(st.re, function(m, pre, word, offset, whole){
+      var rep = st.map[word] || word;
+      // Idempotent: leave text that already reads as the new name (a new
+      // title may contain the old one, e.g. "Executive Director of Housing").
+      var at = offset + pre.length;
+      if (whole.substr(at, rep.length) === rep) return m;
+      return pre + rep;
+    });
+  }
+  // True when at least one position has been renamed (posify is active).
+  function posifyActive(){ return !!_posState().re; }
+
+  // Convenience globals for display code: the nation's configured position
+  // title / short name. Always use these (never a literal "Executive
+  // Director" / "ED") so Settings -> Nation -> Position names flows through.
+  window.posTitle = function(role){ return roleLabel(role); };
+  window.posShort = function(role){ return roleShort(role); };
+  window.posify = posify;
+  window.posifyActive = posifyActive;
 })();
 
 // \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550

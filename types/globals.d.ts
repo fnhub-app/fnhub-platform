@@ -52,6 +52,8 @@ interface ClfnModules {
 }
 
 interface Window {
+  posTitle: (role: string) => string;
+  posShort: (role: string) => string;
   // --- Supabase / platform connection (shared-config.js) ---
   SUPABASE_URL: string;
   SUPABASE_ANON: string;
@@ -273,6 +275,9 @@ declare var SUPABASE_URL: string;
 // --- Cross-file globals used by shared-sow.js (defined elsewhere in the app) ---
 /** Permission helpers (shared-config.js / CLFN_PERMS). */
 declare var CLFN_PERMS: any;
+/** Configured position title / short name (shared.js). */
+declare function posTitle(role: string): string;
+declare function posShort(role: string): string;
 /** Effective role for permission checks. */
 declare var currentRole: string | null;
 /** SOW cache keyed by unit id: { [unitId]: { sows: any[] } } (shared-data.js). */

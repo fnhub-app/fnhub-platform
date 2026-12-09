@@ -29,7 +29,7 @@ function renderApprovalAuthorityPanel() {
   // relevant to operational approvals — SOW/renovation, contractors, inspections —
   // and housing applications, but NOT to finance. Finance adds CFO + Finance Clerk.
   var _aaRoleLabel = function(v) {
-    if (window.CLFN_PERMS && CLFN_PERMS.ROLE_LABELS && CLFN_PERMS.ROLE_LABELS[v]) return CLFN_PERMS.ROLE_LABELS[v];
+    if (window.CLFN_PERMS && CLFN_PERMS.roleLabel) return CLFN_PERMS.roleLabel(v);
     var fb = { ed:'Executive Director', housing_manager:'Housing Manager', housing_employee_l2:'Housing Employee L2',
                housing_employee_l1:'Housing Employee L1', field_employee:'Field Employee', cfo:'CFO', finance_l1:'Finance Clerk L1' };
     return fb[v] || v;
@@ -341,7 +341,7 @@ function renderMfaPolicyPanel() {
   if (!_mfaPolicyIsEd()) { el.innerHTML = ''; return; }   // ED-only; hidden for everyone else
   var pol = getMfaPolicy();
   var roleLabel = function (v) {
-    if (window.CLFN_PERMS && CLFN_PERMS.ROLE_LABELS && CLFN_PERMS.ROLE_LABELS[v]) return CLFN_PERMS.ROLE_LABELS[v];
+    if (window.CLFN_PERMS && CLFN_PERMS.roleLabel) return CLFN_PERMS.roleLabel(v);
     var fb = { ed:'Executive Director', cfo:'CFO', housing_manager:'Housing Manager', housing_employee_l2:'Housing Employee L2', housing_employee_l1:'Housing Employee L1', field_employee:'Field Employee', finance_l1:'Finance Clerk L1' };
     return fb[v] || v;
   };

@@ -4880,7 +4880,7 @@
       'residence_allocation_date': tokens.residenceAllocDate,
       'rent_amount':               tokens.rentAmount,
       'sig_landlord_name':         tokens.landlordName,
-      'sig_landlord_title':        'Housing Manager',
+      'sig_landlord_title':        (typeof posTitle === 'function') ? posTitle('housing_manager') : 'Housing Manager',
       'sig_landlord_date':         execDate,
       'sig_tenant1_name':          tokens.tenantName,
       'sig_tenant1_date':          execDate,

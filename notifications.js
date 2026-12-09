@@ -889,7 +889,10 @@ function _renderEmailTemplate(eventKey, tokens) {
 
   // Global tokens merged for every event (entity builders never need to
   // remember them): {brandBtnStyle} styles CTA buttons in the brand colour.
-  var t = Object.assign({ brandBtnStyle: _brandBtnStyle() }, tokens || {});
+  // Position-name tokens ({edTitle}, {edShort}, {hmTitle}, …) are always
+  // available so templates can name positions the nation has renamed.
+  var _pos = (window.CLFN_PERMS && CLFN_PERMS.positionTokens) ? CLFN_PERMS.positionTokens() : {};
+  var t = Object.assign({ brandBtnStyle: _brandBtnStyle() }, _pos, tokens || {});
   return {
     subject:  _substitutePlaceholders(subject,  t),
     bodyHtml: _substitutePlaceholders(bodyHtml, t)
@@ -3968,7 +3971,8 @@ function _renderSmsText(eventKey, tokens) {
             && window._appSettings.email_templates[eventKey]) || {};
   var tpl = (typeof saved.smsBody === 'string' && saved.smsBody) || (cfg && cfg.sms) || '';
   if (!tpl) return '';
-  tokens = tokens || {};
+  var _pos = (window.CLFN_PERMS && CLFN_PERMS.positionTokens) ? CLFN_PERMS.positionTokens() : {};
+  tokens = Object.assign({}, _pos, tokens || {});
   var out = String(tpl).replace(/\{(\w+)\}/g, function(m, k){
     return (tokens[k] == null) ? '' : String(tokens[k]);
   });
@@ -4436,7 +4440,7 @@ function _ntfRenderEditorHtml(eventKey) {
               + _buildRoleChecks(ccRoles, 'data-ntf-cc-role')
               + '</div>';
 
-  var chips = (cfg.placeholders || []).map(function(t){
+  var chips = (cfg.placeholders || []).concat(['edTitle', 'hmTitle', 'edShort', 'hmShort']).map(function(t){
     return '<button type="button" class="ntf-chip" data-ntf-token="' + _ntfEsc(t) + '" '
          + 'title="Insert {' + _ntfEsc(t) + '} at cursor">{' + _ntfEsc(t) + '}</button>';
   }).join('');

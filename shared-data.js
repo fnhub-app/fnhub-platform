@@ -6660,6 +6660,13 @@ window.sendNotification = async function(opts) {
   if(!opts || !opts.to || !opts.subject || (!opts.message && !opts.html && !opts.bodyHtml)) {
     throw new Error('sendNotification: requires to + subject + (message|html|bodyHtml)');
   }
+  // Renamed positions (Settings -> Nation -> Position names) apply to every
+  // outgoing email: subject + text + HTML bodies. No-op when none renamed.
+  if (typeof window.posify === 'function') {
+    ['subject', 'message', 'html', 'bodyHtml', 'brand'].forEach(function(k){
+      if (typeof opts[k] === 'string') opts[k] = window.posify(opts[k]);
+    });
+  }
   // Nation branding for the email footer + reply-to. The send-notification Edge
   // Function reads these (falling back to its own secret/default), so each
   // nation's mail is branded without per-nation code. Harmless on the legacy
@@ -6777,6 +6784,7 @@ window.sendSms = async function(opts) {
   if(!opts || !opts.to || !opts.body) {
     throw new Error('sendSms: requires to (E.164) + body');
   }
+  if (typeof window.posify === 'function' && typeof opts.body === 'string') opts.body = window.posify(opts.body);
   // Per-nation SMS delivery method (provider + sender). The Edge Function
   // honours the requested provider only when its keys exist server-side, else
   // falls back to its SMS_PROVIDER secret. Credentials never come from here.
