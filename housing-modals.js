@@ -971,6 +971,63 @@ function _wlApproveUnit(unitId){
 }
 window._wlApproveUnit = _wlApproveUnit;
 
+// All units awaiting a budget decision (uncapped) — the same "pending" rule as
+// _wlCollectUnitApprovals, used by the bulk "Approve all" action.
+function _wlFindPendingUnitApprovals(){
+  var units = (typeof getAllUnits === 'function') ? getAllUnits() : (window.housingUnits || []);
+  var out = [];
+  (units || []).forEach(function(u){
+    if(!u) return;
+    var hm = u.unitHmSig, ed = u.unitEdSig;
+    if(!hm && !ed) return;
+    var deferred = !!(hm && hm.decision === 'deferred');
+    var fin = function(sig){ return !!(sig && (sig.decision === 'approved' || sig.decision === 'declined')); };
+    var done = fin(ed) || (!deferred && fin(hm));
+    if(done) return;
+    out.push(u);
+  });
+  return out;
+}
+window._wlFindPendingUnitApprovals = _wlFindPendingUnitApprovals;
+
+// Bulk-approve every pending unit budget in one action (for clearing a large
+// backlog without a confirm per row). Gated by approveUnitBudget; signs the
+// ED block for ED/super_user else the HM block; persists + refreshes once.
+window._wlApproveAllUnits = function(){
+  var role = window._realRole || window.currentRole || '';
+  var canApprove = (typeof APPROVAL_AUTHORITY === 'undefined') || APPROVAL_AUTHORITY.can('approveUnitBudget', role);
+  if(!canApprove){
+    if(typeof showToast === 'function') showToast('Your role (' + (role || 'unknown') + ') is not set up to approve unit budgets. Check Settings -> Approval Authority.', {type:'error'});
+    return;
+  }
+  var pending = _wlFindPendingUnitApprovals();
+  if(!pending.length){ if(typeof showToast === 'function') showToast('No pending unit budget approvals.', {type:'info'}); return; }
+  var isEd = (role === (typeof ROLE !== 'undefined' ? ROLE.ED : 'ed') || role === 'super_user');
+  var go = function(){
+    var today = new Date().toISOString().split('T')[0];
+    var name  = (typeof HOUSING_SESSION !== 'undefined' && HOUSING_SESSION.name) || role;
+    var n = 0;
+    pending.forEach(function(u){
+      try {
+        var sig = { name: name, date: today, decision: 'approved', notes: '', savedAt: today };
+        if(isEd) u.unitEdSig = sig; else u.unitHmSig = sig;
+        if(typeof saveUnitWithDraftFallback === 'function') saveUnitWithDraftFallback(u);
+        if(typeof auditEntry === 'function') auditEntry('UNIT:' + u.id, 'unit_edit', (isEd ? 'ED' : 'HM') + ' approved renovation budget for ' + (((u.num||'') + ' ' + (u.street||'')).trim() || u.id) + ' (bulk from worklist)', window.currentRole || 'staff');
+        n++;
+      } catch(e){}
+    });
+    if(typeof renderWorklist === 'function') renderWorklist();
+    if(typeof updateDashStats === 'function') updateDashStats();
+    if(typeof showToast === 'function') showToast('✓ Approved ' + n + ' unit budget' + (n === 1 ? '' : 's') + ' - cleared from the approval queue.', {type:'info'});
+  };
+  if(typeof showConfirm !== 'function'){ go(); return; }
+  showConfirm({
+    title: 'Approve all pending budgets?',
+    message: 'Record your ' + (isEd ? 'Executive Director' : 'Housing Manager') + ' approval on <strong>' + pending.length + '</strong> unit renovation budget' + (pending.length === 1 ? '' : 's') + ' awaiting a decision? This clears them all from the worklist at once.',
+    confirmText: 'Approve all ' + pending.length
+  }).then(function(ok){ if(ok) go(); });
+};
+
 // ── Unit edit sig pads removed (no signature canvases in unit edit form) ──
 
 

@@ -10626,7 +10626,13 @@ function _wlCollectUnitApprovals(ctx) {
       var lbl = deferred ? 'Deferred to ED' : 'Awaiting HM or ED Decision';
       unitApprItems.push({ id: u.id, addr: addr, lbl: lbl });
     });
+    var _fullCount = unitApprItems.length;
     unitApprItems = unitApprItems.slice(0, 8);
+    // Remember the TRUE pending count so the section header shows the real number
+    // and a "+N more" overflow (mirrors _wlCollectSows). Without this the header
+    // was stuck at "8" and refilled as rows cleared, so a large backlog looked
+    // like it was never clearing even though each Approve did clear its row.
+    unitApprItems._total = _fullCount;
   }
   return unitApprItems;
 }
@@ -11385,7 +11391,16 @@ function renderWorklist() {
       var approveCall = 'event.stopPropagation();if(typeof _wlApproveUnit===\'function\'){_wlApproveUnit(\'' + idJs + '\');}else{' + open + '}';
       return wlCard({ title:u.addr, pill:{text:u.lbl}, open:open, metas:[], actions:[{text:'Approve',onclick:approveCall},{text:'Review →',onclick:open,ghost:true}] });
     }).join('');
-    html += sectionWrap('🏘️', 'Inventory Approvals', unitApprItems.length, 'inventory.html', _view==='cards' ? wlGrid(unitApprCards) : unitApprRows, 0, 'inventory');
+    var _unitApprTotal = (typeof unitApprItems._total === 'number') ? unitApprItems._total : unitApprItems.length;
+    // Bulk "Approve all" (for clearing a large backlog without a confirm per row).
+    var _unitBulk = _unitApprTotal > 1
+      ? '<div style="display:flex;justify-content:flex-end;padding:8px 14px;border-top:1px solid var(--border);background:var(--surface);">'
+        + '<button class="btn btn-primary btn-sm" onclick="if(typeof _wlApproveAllUnits===\'function\'){_wlApproveAllUnits();}">Approve all ' + _unitApprTotal + '</button></div>'
+      : '';
+    // "Renovation Budget Approvals" (was "Inventory Approvals") — matches the
+    // approve dialog ("Approve renovation budget?"); these are the unit-level
+    // HM/ED renovation-budget sign-offs, not a generic inventory queue.
+    html += sectionWrap('🏘️', 'Renovation Budget Approvals', _unitApprTotal, 'inventory.html', _unitBulk + (_view==='cards' ? wlGrid(unitApprCards) : unitApprRows), Math.max(0, _unitApprTotal - unitApprItems.length), 'inventory');
   }
 
   // Match queue — pill colors mirror the Match page's own tierColor map

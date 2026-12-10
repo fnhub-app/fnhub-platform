@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-09', change: 'Worklist: the <strong>Inventory Approvals</strong> section is now <strong>Renovation Budget Approvals</strong> (it is the unit&rsquo;s HM/ED renovation-budget sign-off). You can <strong>Approve</strong> a unit right on the row, use <strong>Approve all</strong> to clear the whole list at once, or <strong>Review &rarr;</strong> to open the unit first; the header now shows the true pending count instead of capping at 8.' },
     { date: '2026-12-09', change: 'New <strong>Added positions</strong> (Settings &rarr; Nation &amp; Modules &rarr; Position names): a nation can add its own positions, such as a Director of Housing. Each needs a full title and a short name and is <strong>based on</strong> a built-in position (not the Executive Director), whose access and approvals it starts with. Assign people under Settings &rarr; Users; in Approval Authority each added position has its own pill (dashed = same as its base, filled = allowed, struck = blocked); Notifications and the two-factor policy list it too. A position can\'t be deleted while anyone holds it.' },
     { date: '2026-12-09', change: '<strong>Position names</strong> (Settings &rarr; Nation &amp; Modules) now include Field Employee and a required <strong>short name</strong> for each position. A rename now appears everywhere &mdash; screens, status badges, these procedures, notices and agreements, PDFs, print-outs, emails, texts and the AI assistants. Email/text templates can also use {edTitle}, {hmTitle}, {edShort} and {hmShort}.' },
     { date: '2026-12-09', change: 'Settings pages that were fixed to the Executive Director are now configurable in a new <strong>Settings &amp; Administration</strong> group in Approval Authority: Notifications, Audit Log, Terms &amp; Contracts, Config &amp; nation settings, Unit Labels, Occupancy, Rent Model, two-factor policy &amp; reset, AI features, Support FAQ and the External Price Reference sign-off (default ED). The ED always keeps access to Approval Authority itself.' },
@@ -395,7 +396,7 @@
     <ul>
     <li><strong>Tenancy lives on the unit.</strong> Assigning a tenant to a unit marks it occupied and writes the tenancy back to the application. An application does not read as housed until a unit is assigned to that applicant.</li>
     <li>Some fields (CMHC value) enable only for certain funders.</li>
-    <li>A unit's renovation budget needs <strong>one</strong> sign-off on the unit card's <strong>Approvals</strong> tab &mdash; from the Housing Manager <em>or</em> the Executive Director, whoever gets to it first. Who may sign is set in Settings &rarr; Approval Authority &rarr; Inventory (<strong>Approve unit renovation budget</strong>). The HM can still choose <em>Deferred to ED</em> to hand a unit up. The worklist's <strong>Inventory Approvals</strong> opens the unit straight on the Approvals tab.</li>
+    <li>A unit's renovation budget needs <strong>one</strong> sign-off on the unit card's <strong>Approvals</strong> tab &mdash; from the Housing Manager <em>or</em> the Executive Director, whoever gets to it first. Who may sign is set in Settings &rarr; Approval Authority &rarr; Inventory (<strong>Approve unit renovation budget</strong>). The HM can still choose <em>Deferred to ED</em> to hand a unit up. The worklist's <strong>Renovation Budget Approvals</strong> section lets you <strong>Approve</strong> a unit on the spot, <strong>Approve all</strong> to clear the whole backlog at once, or <strong>Review &rarr;</strong> to open the unit's Approvals tab first.</li>
     <li>Changes are recorded in the Audit Log.</li>
     </ul>`;
 
@@ -468,7 +469,7 @@
     <tr><td>RFQs Open for Bids</td><td>Issued RFQs awaiting bids.</td><td>Open the RFQ.</td></tr>
     <tr><td>Contractors Waiting Approval</td><td>Contractors pending recommend/approve.</td><td>Open the contractor card.</td></tr>
     <tr><td>Contractor Submissions</td><td>Photos, notes, invoices from the Contractor Portal (management).</td><td>Approve/Reject invoices; View/Mark-read photos and notes.</td></tr>
-    <tr><td>Inventory Approvals</td><td>Units with HM/ED budget approvals pending.</td><td>Opens the unit.</td></tr>
+    <tr><td>Renovation Budget Approvals</td><td>Units with HM/ED renovation-budget sign-offs pending.</td><td>Approve inline, Approve all, or open the unit.</td></tr>
     <tr><td>Ready to Match</td><td>Approved applicants with no unit yet.</td><td>Go to Match.</td></tr>
     </tbody></table>
     <h2>Work your queue</h2>
