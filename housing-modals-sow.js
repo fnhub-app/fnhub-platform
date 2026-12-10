@@ -2443,6 +2443,99 @@ function _wlApproveSow(uid, pn){
 }
 window._wlApproveSow = _wlApproveSow;
 
+// All Maintenance Requests waiting for the viewer's approval (uncapped) --
+// mirrors the _wlCollectSows inclusion rule. `approver` is 'ed' or 'hm'.
+function _wlFindPendingSows(approver){
+  var out = [];
+  var cache = window._sowCache || {};
+  Object.keys(cache).forEach(function(uid){
+    var list = (typeof getUnitSowList === 'function') ? getUnitSowList(uid) : [];
+    list.forEach(function(sow){
+      if(!sow || sow.cancelled || sow.archived) return;
+      var status = sow.approval_status || '';
+      if(status === 'ed_approved' || status === 'completed') return;
+      var cost = parseFloat(String((sow.totalCost != null ? sow.totalCost : (sow.amount != null ? sow.amount : sow.cost)) || '').replace(/[^0-9.-]/g, '')) || 0;
+      var hasSubstance = (sow.items && sow.items.length) || cost > 0
+        || (sow.description && String(sow.description).trim()) || (sow.notes && String(sow.notes).trim())
+        || sow.contractor || sow.assignedTo || sow.assignedToName
+        || (['submitted', 'signed', 'hm_approved'].indexOf(status) !== -1);
+      if(!hasSubstance) return;
+      // A draft the current user prepared lives under "My Drafts" -- not here.
+      if(status === '' || status === 'draft'){
+        var myName = (typeof HOUSING_SESSION !== 'undefined' && HOUSING_SESSION.name) || '';
+        var prep = (sow.preparedBy || sow.prepared_by || '').trim();
+        if(myName && prep === myName) return;
+      }
+      var needsHm = (status === '' || status === 'draft' || status === 'signed' || status === 'submitted');
+      var needsEd = ((status === 'hm_approved' && (typeof sowRequiresEdApproval === 'function') && sowRequiresEdApproval(sow))
+                     || status === '' || status === 'draft' || status === 'signed' || status === 'submitted');
+      if(approver === 'ed'){ if(!needsEd) return; } else { if(!needsHm) return; }
+      out.push({ uid: uid, pn: sow.project_number || '', sow: sow });
+    });
+  });
+  return out;
+}
+window._wlFindPendingSows = _wlFindPendingSows;
+
+// Bulk-approve every Maintenance Request waiting for the viewer, for clearing a
+// large backlog without a confirm per row. Reuses _wlApproveSow's approve core
+// (sig -> _sowComputeApprovalStatus -> stamp -> upsert -> unit flip) but SKIPS
+// the per-request notification emails (a batch would blast dozens) and the
+// per-request after-approval prompt. The Work Order button still notifies a
+// contractor individually.
+window._wlApproveAllSows = function(){
+  var role = window._realRole || window.currentRole || '';
+  var _edTier = (typeof _isEdApprovalTier === 'function') && _isEdApprovalTier(role);
+  var canHm = _edTier || ((typeof APPROVAL_AUTHORITY !== 'undefined') && APPROVAL_AUTHORITY.can('approveSowUnderThreshold', role));
+  var canEd = _edTier || ((typeof APPROVAL_AUTHORITY !== 'undefined') && APPROVAL_AUTHORITY.can('approveSowOverThreshold', role));
+  if(!canHm && !canEd){
+    if(typeof showToast === 'function') showToast('Your role (' + (role || 'unknown') + ') is not set up to approve Maintenance Requests. Check Settings -> Approval Authority.', {type:'error'});
+    return;
+  }
+  var approver = canEd ? 'ed' : 'hm';
+  var pending = _wlFindPendingSows(approver);
+  if(!pending.length){ if(typeof showToast === 'function') showToast('No Maintenance Requests are waiting for your approval.', {type:'info'}); return; }
+  var go = function(){
+    var today = new Date().toISOString().split('T')[0];
+    var name  = (typeof HOUSING_SESSION !== 'undefined' && HOUSING_SESSION.name) || role;
+    var n = 0;
+    pending.forEach(function(it){
+      try {
+        var sow = it.sow, uid = it.uid, prevStatus = sow.approval_status || '';
+        if(approver === 'ed'){ sow.edName = name; sow.edDate = today; }
+        else                 { sow.hmName = name; sow.hmDate = today; }
+        if(typeof _sowComputeApprovalStatus === 'function') _sowComputeApprovalStatus(sow, sow, role, 'submit');
+        if(approver === 'ed'){ sow.approval_status = 'ed_approved'; sow.approval_auto = false; }
+        else if(sow.approval_status !== 'ed_approved'){ sow.approval_status = 'hm_approved'; }
+        if(typeof upsertSowInList === 'function') upsertSowInList(uid, sow);
+        if(typeof auditEntry === 'function'){
+          auditEntry('SOW:' + uid, approver === 'ed' ? 'sow_ed_approval' : 'sow_hm_approval',
+            (approver === 'ed' ? 'ED' : 'HM') + ' approval recorded (bulk worklist) - ' + name + ' on ' + today + ' · ' + (it.pn || ''), role);
+        }
+        try {
+          var units = (typeof housingUnits !== 'undefined' && housingUnits.length) ? housingUnits : [];
+          var u = units.find(function(x){ return x && x.id === uid; });
+          if(u && typeof maybeAutoFlipUnitForSow === 'function' && maybeAutoFlipUnitForSow(u, sow, prevStatus)
+             && typeof saveUnitWithDraftFallback === 'function'){
+            saveUnitWithDraftFallback(u);
+          }
+        } catch(e){}
+        n++;
+      } catch(e){}
+    });
+    if(typeof renderWorklist === 'function') renderWorklist();
+    if(typeof updateDashStats === 'function') updateDashStats();
+    if(typeof showToast === 'function') showToast('✓ Approved ' + n + ' Maintenance Request' + (n === 1 ? '' : 's') + ' - cleared from the approval queue.', {type:'info'});
+  };
+  if(typeof showConfirm !== 'function'){ go(); return; }
+  var noteOver = (approver === 'hm') ? ' Any over the budget limit move to the Executive Director for final approval.' : '';
+  showConfirm({
+    title: 'Approve all waiting requests?',
+    message: 'Record your ' + (approver === 'ed' ? 'Executive Director' : 'Housing Manager') + ' approval on <strong>' + pending.length + '</strong> Maintenance Request' + (pending.length === 1 ? '' : 's') + ' waiting for review?' + noteOver + ' Tenant/contractor notification emails are not sent for a batch - use a request\'s Work Order button to notify.',
+    confirmText: 'Approve all ' + pending.length
+  }).then(function(ok){ if(ok) go(); });
+};
+
 // One-step completion: a single dialog carries the lock warning AND the
 // optional tenant-file note (they used to be two dialogs, followed by a
 // manual save + manual close — five steps for one action). Confirming marks

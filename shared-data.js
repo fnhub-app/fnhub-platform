@@ -11283,7 +11283,12 @@ function renderWorklist() {
         actions:[{text:(s.status==='hm_approved'?'Final Approve':'Approve'),onclick:approveCall}] });
     }).join('');
     var _sowTotal = (typeof sowItems._total === 'number') ? sowItems._total : sowItems.length;
-    html += sectionWrap('🔨', 'Renovations Waiting Approval', _sowTotal, 'renos.html', _view==='cards' ? wlGrid(sowCards) : sowRows, Math.max(0, _sowTotal - sowItems.length), 'reno');
+    // Bulk "Approve all" for clearing a backlog of requests without a confirm per row.
+    var _sowBulk = _sowTotal > 1
+      ? '<div style="display:flex;justify-content:flex-end;padding:8px 14px;border-top:1px solid var(--border);background:var(--surface);">'
+        + '<button class="btn btn-primary btn-sm" onclick="if(typeof _wlApproveAllSows===\'function\'){_wlApproveAllSows();}">Approve all ' + _sowTotal + '</button></div>'
+      : '';
+    html += sectionWrap('🔨', 'Renovations Waiting Approval', _sowTotal, 'renos.html', _sowBulk + (_view==='cards' ? wlGrid(sowCards) : sowRows), Math.max(0, _sowTotal - sowItems.length), 'reno');
   }
 
   // Field Employee — approved work orders to complete
