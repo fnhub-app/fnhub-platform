@@ -11024,7 +11024,11 @@ function renderWorklist() {
         acts.push({ t:'✓ Approve & complete', fn:'_wlApproveContractorCompletion(\'' + idJs + '\')', primary:true });
         acts.push({ t:'Reject',               fn:'_wlRejectContractorCompletion(\'' + idJs + '\')', primary:false });
       } else {
-        acts.push({ t:'View',      fn:'_wlViewContractorSub(\'' + idJs + '\')', primary:true });
+        // A note linked to a maintenance request gets a Reply button that posts
+        // to the contractor's portal thread (no need to open the request).
+        var _canReply = (s.kind === 'note' && s.unit_id && s.sow_project_number);
+        if (_canReply) acts.push({ t:'↩ Reply', fn:'_wlReplyContractorSub(\'' + idJs + '\')', primary:true });
+        acts.push({ t:'View',      fn:'_wlViewContractorSub(\'' + idJs + '\')', primary:!_canReply });
         acts.push({ t:'Mark read', fn:'_wlMarkContractorSubRead(\'' + idJs + '\')', primary:false });
       }
       // Card/row tap opens the maintenance request when one is linked; else the

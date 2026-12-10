@@ -1167,6 +1167,39 @@ function sowSendOfficeMessage(){
 }
 window.sowSendOfficeMessage = sowSendOfficeMessage;
 
+// Reply to a contractor's note straight from the landing-page worklist
+// ("Contractor Submissions") -- no need to open the Maintenance Request. Posts
+// to the SOW's two-way thread (officeMessages[]) + the portal projection, the
+// same as sowSendOfficeMessage, and marks the note read.
+window._wlReplyContractorSub = async function(id){
+  var subs = (typeof window !== 'undefined' && window._contractorSubmissions) ? window._contractorSubmissions : [];
+  var s = subs.find(function(x){ return String(x.id) === String(id); });
+  if(!s){ if(typeof showToast === 'function') showToast('Submission not found.', {type:'error'}); return; }
+  var uid = s.unit_id, pn = s.sow_project_number;
+  if(!uid || !pn){ if(typeof showToast === 'function') showToast('This note is not linked to a maintenance request, so there is no thread to reply on. Open the contractor to message them.', {type:'error'}); return; }
+  var sow = (typeof getSowByProjectNumber === 'function') ? getSowByProjectNumber(uid, pn) : null;
+  if(!sow){ if(typeof showToast === 'function') showToast('Request not found.', {type:'error'}); return; }
+  var text;
+  if(typeof showPrompt === 'function'){
+    text = await showPrompt({ title: 'Reply to contractor', message: 'Your reply posts to the contractor’s portal message thread:', placeholder: 'Type your reply...', confirmText: 'Send reply', multiline: true });
+  } else {
+    text = window.prompt('Reply to contractor:');
+  }
+  if(text == null) return;
+  text = String(text).trim();
+  if(!text) return;
+  if(!Array.isArray(sow.officeMessages)) sow.officeMessages = [];
+  var by = (window.HOUSING_SESSION && HOUSING_SESSION.email) || (window.currentRole || 'staff');
+  sow.officeMessages.push({ text: text, by: by, at: new Date().toISOString() });
+  if(typeof upsertSowInList === 'function') upsertSowInList(uid, sow);
+  if(typeof _sowSyncPortalProjection === 'function') _sowSyncPortalProjection(sow);
+  if(typeof auditEntry === 'function') auditEntry('SOW:' + uid, 'sow_contractor_message', 'Reply to contractor on ' + pn + ': ' + text.slice(0, 120), by);
+  // Mark the note read now that it has been answered; falls back to a plain refresh.
+  if(typeof window._wlMarkContractorSubRead === 'function') window._wlMarkContractorSubRead(id);
+  else if(typeof renderWorklist === 'function') renderWorklist();
+  if(typeof showToast === 'function') showToast('Reply sent — it appears in the contractor’s portal.', {type:'info'});
+};
+
 // Read-only "Messages Sent" log for THIS request — pulled live from the audit
 // trail (keyed entity_type 'sow' + project number). Hidden until the request is
 // saved (an unsaved draft has no project number to key on).
