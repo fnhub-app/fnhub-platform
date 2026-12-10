@@ -836,6 +836,12 @@ window.showPrompt = function(opts) {
     var field = opts.multiline
       ? '<textarea id="' + fieldId + '" rows="3" placeholder="' + (opts.placeholder || '') + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;font-family:var(--sans);background:var(--surface);color:var(--text);resize:vertical;">' + (opts.value || '') + '</textarea>'
       : '<input id="' + fieldId + '" type="text" placeholder="' + (opts.placeholder || '') + '" value="' + (opts.value || '') + '" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;font-family:var(--sans);background:var(--surface);color:var(--text);"/>';
+    // Optional checkbox under the field. When opts.checkbox is given, the dialog
+    // resolves { text, checked } instead of the bare string (back-compatible:
+    // callers that don't pass a checkbox still get a plain string).
+    var checkboxHtml = (opts.checkbox && opts.checkbox.label)
+      ? '<label style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:13px;cursor:pointer;line-height:1.4;"><input type="checkbox" data-sp-checkbox' + (opts.checkbox.defaultChecked ? ' checked' : '') + ' style="margin-top:3px;flex-shrink:0;cursor:pointer;accent-color:var(--yellow);"/><span>' + opts.checkbox.label + '</span></label>'
+      : '';
     ov.innerHTML =
       '<div class="modal-body modal-body-sm">' +
         '<div class="dlg-hdr">' +
@@ -844,7 +850,7 @@ window.showPrompt = function(opts) {
         '</div>' +
         '<div class="modal-body-stack">' +
           (opts.message ? '<p class="txt-help m-0" style="margin-bottom:8px;">' + opts.message + '</p>' : '') +
-          field +
+          field + checkboxHtml +
         '</div>' +
         '<div class="modal-footer">' +
           '<button type="button" class="btn btn-ghost" data-cn-cancel>' + (opts.cancelText || 'Cancel') + '</button>' +
@@ -865,7 +871,8 @@ window.showPrompt = function(opts) {
         if(input){ input.style.borderColor = 'var(--danger)'; input.focus(); }
         return;   // keep the dialog open until a value is entered
       }
-      close(val);
+      if(opts.checkbox && opts.checkbox.label){ var _cb = ov.querySelector('[data-sp-checkbox]'); close({ text: val, checked: _cb ? !!_cb.checked : false }); }
+      else close(val);
     }
     if(input){
       input.addEventListener('input', function(){ if(input.style.borderColor) input.style.borderColor = ''; });
