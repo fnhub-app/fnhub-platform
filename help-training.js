@@ -32,12 +32,13 @@
   // BUMP THIS whenever the procedures are updated to match app changes so staff
   // can see how current the guidance is. A single doc may override it with its
   // own `rev` field once its content diverges from the rest of the set.
-  var SOP_REVISION = '2026-12-09';
+  var SOP_REVISION = '2026-12-10';
 
   // Revision history shown at the foot of every document. Add a new entry
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-10', change: 'Worklist: <strong>Renovations Waiting Approval</strong> now has an <strong>Approve all</strong> button to approve every Maintenance Request waiting for your sign-off at once (over-budget ones still route to the Executive Director). Per-request tenant/contractor notification emails are not sent for a batch &mdash; use a request&rsquo;s <strong>Work Order</strong> button to notify.' },
     { date: '2026-12-09', change: 'Worklist: the <strong>Inventory Approvals</strong> section is now <strong>Renovation Budget Approvals</strong> (it is the unit&rsquo;s HM/ED renovation-budget sign-off). You can <strong>Approve</strong> a unit right on the row, use <strong>Approve all</strong> to clear the whole list at once, or <strong>Review &rarr;</strong> to open the unit first; the header now shows the true pending count instead of capping at 8.' },
     { date: '2026-12-09', change: 'New <strong>Added positions</strong> (Settings &rarr; Nation &amp; Modules &rarr; Position names): a nation can add its own positions, such as a Director of Housing. Each needs a full title and a short name and is <strong>based on</strong> a built-in position (not the Executive Director), whose access and approvals it starts with. Assign people under Settings &rarr; Users; in Approval Authority each added position has its own pill (dashed = same as its base, filled = allowed, struck = blocked); Notifications and the two-factor policy list it too. A position can\'t be deleted while anyone holds it.' },
     { date: '2026-12-09', change: '<strong>Position names</strong> (Settings &rarr; Nation &amp; Modules) now include Field Employee and a required <strong>short name</strong> for each position. A rename now appears everywhere &mdash; screens, status badges, these procedures, notices and agreements, PDFs, print-outs, emails, texts and the AI assistants. Email/text templates can also use {edTitle}, {hmTitle}, {edShort} and {hmShort}.' },
