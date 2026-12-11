@@ -111,7 +111,16 @@
     + '.bk-jl-rm{background:none;border:1px solid var(--hair);border-radius:8px;cursor:pointer;color:var(--danger,#b91c1c);font-size:16px;line-height:1;padding:6px 0}'
     + '.bk-modal-ft{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:6px 18px 18px;align-items:center}'
     + '.bk-modal-ft .sp{flex:1 1 auto}'
-    + '.bk-err{color:var(--danger,#b91c1c);font-size:12.5px;font-weight:600;margin-top:10px;min-height:1px}';
+    + '.bk-err{color:var(--danger,#b91c1c);font-size:12.5px;font-weight:600;margin-top:10px;min-height:1px}'
+    // Drag & drop upload zone (used in #bk-root AND in the modal, so unscoped).
+    + '.bk-drop{display:block;border:2px dashed var(--hair);border-radius:12px;background:var(--bg);padding:26px 18px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s;box-sizing:border-box}'
+    + '.bk-drop:hover{border-color:var(--accent)}'
+    + '.bk-drop.bk-drop-over{border-color:var(--accent);background:var(--accent-light,#ecf3f0)}'
+    + '.bk-drop input[type=file]{display:none}'
+    + '.bk-drop .ic{font-size:26px;line-height:1;display:block;color:var(--accent)}'
+    + '.bk-drop .t{display:block;font-weight:700;font-size:14px;margin-top:8px;color:var(--ink)}'
+    + '.bk-drop .s{display:block;font-size:12px;color:var(--muted);margin-top:3px}'
+    + '.bk-drop.compact{padding:14px 16px}.bk-drop.compact .ic{font-size:20px}.bk-drop.compact .t{font-size:13px;margin-top:4px}';
     document.head.appendChild(s);
   }
 
@@ -393,10 +402,20 @@
     return d;
   }
 
+  // Drag & drop zone wrapping a hidden file input. Clicking opens the native
+  // picker (label); dropping is handled by the delegated listeners below. The
+  // input carries the data-act so the existing change handler routes it.
+  function dropHtml(act, title, accept, compact){
+    return '<label class="bk-drop' + (compact ? ' compact' : '') + '">'
+      + '<input type="file" accept="' + accept + '" data-act="' + act + '"/>'
+      + '<span class="ic">↑</span><span class="t">' + esc(title) + '</span>'
+      + '<span class="s">Drag &amp; drop a file here, or click to choose</span></label>';
+  }
+
   // ---- Scan invoice ----------------------------------------------------------
   function viewScan(){
     return '<div class="bk-card"><div class="bk-card-h"><div><h3>Scan an invoice</h3><p class="sub">Upload a photo or PDF of a bill. AI reads the vendor, date, amount and HST, suggests the expense account, and opens a pre-filled entry with the file attached for you to confirm.</p></div></div>'
-      + '<div style="padding:16px"><input type="file" id="bk-scan-input" accept="image/*,application/pdf" data-act="bk-scan-file"/>'
+      + '<div style="padding:16px">' + dropHtml('bk-scan-file', 'Upload a bill to scan', 'image/*,application/pdf')
       + '<div id="bk-scan-status" class="note"></div></div></div>'
       + '<p class="note">Nothing is posted until you review the pre-filled entry and click Post. The uploaded file is attached to that entry.</p>';
   }
@@ -436,7 +455,7 @@
   function viewReconcile(){
     if (!S.bank){
       return '<div class="bk-card"><div class="bk-card-h"><div><h3>Bank reconciliation</h3><p class="sub">Upload a bank statement (PDF or image). AI reads every line; we match them to your journal entries and flag anything missing, so the bank balance agrees to the books.</p></div></div>'
-        + '<div style="padding:16px"><input type="file" id="bk-bank-input" accept="application/pdf,image/*" data-act="bk-bank-file"/><div id="bk-bank-status" class="note"></div></div></div>';
+        + '<div style="padding:16px">' + dropHtml('bk-bank-file', 'Upload a bank statement', 'application/pdf,image/*') + '<div id="bk-bank-status" class="note"></div></div></div>';
     }
     var bank = S.bank, codes = _bankCodes();
     var bookEntries = S.entries.filter(function(e){ return !e.void && (e.lines || []).some(function(l){ return codes[l.account_code]; }); });
@@ -640,7 +659,7 @@
       + '<div><label>HST rate (%)</label><input type="number" step="0.01" id="bk-f-rate" value="' + esc(rate) + '"/></div>'
       + '<div><label>Reference</label><input type="text" id="bk-f-ref" placeholder="' + (isInc ? 'Invoice no.' : 'Vendor / cheque no.') + '"/></div>'
       + '<div class="full"><label>Memo</label><input type="text" id="bk-f-memo" placeholder="' + (isInc ? 'e.g. Subscription - Example Nation' : 'e.g. Supabase hosting - June') + '"/></div>'
-      + '<div class="full"><label>Attach invoice / receipt <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)">(optional - PDF or image)</span></label><input type="file" id="bk-f-doc" accept="image/*,application/pdf"/><div id="bk-f-doc-name" class="muted" style="font-size:12px;margin-top:4px"></div></div>'
+      + '<div class="full"><label>Attach invoice / receipt <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)">(optional - PDF or image)</span></label><label class="bk-drop compact"><input type="file" id="bk-f-doc" accept="image/*,application/pdf"/><span class="ic">↑</span><span class="t">Attach a file</span><span class="s">Drag &amp; drop or click to choose</span></label><div id="bk-f-doc-name" class="muted" style="font-size:12px;margin-top:4px"></div></div>'
       + '</div>'
       + '<div class="bk-prev" id="bk-prev"></div>'
       + '<div class="bk-err" id="bk-err"></div>';
@@ -944,4 +963,17 @@
     else if (act === 'bk-scan-file'){ _bkScan(el.files && el.files[0]); el.value = ''; }
     else if (act === 'bk-bank-file'){ _bkBank(el.files && el.files[0]); el.value = ''; }
   });
+  // Drag & drop onto any .bk-drop: set the dropped file on its input and fire a
+  // change, so the existing change handlers (scan / bank / attach) run unchanged.
+  if (!window.__bkDropWired){
+    window.__bkDropWired = true;
+    function _bkZone(e){ return e.target && e.target.closest ? e.target.closest('.bk-drop') : null; }
+    document.addEventListener('dragover', function(e){ var z = _bkZone(e); if (z){ e.preventDefault(); z.classList.add('bk-drop-over'); } });
+    document.addEventListener('dragleave', function(e){ var z = _bkZone(e); if (z && !z.contains(e.relatedTarget)) z.classList.remove('bk-drop-over'); });
+    document.addEventListener('drop', function(e){
+      var z = _bkZone(e); if (!z) return; e.preventDefault(); z.classList.remove('bk-drop-over');
+      var inp = z.querySelector('input[type=file]'), files = e.dataTransfer && e.dataTransfer.files;
+      if (inp && files && files.length){ try { inp.files = files; } catch(err){} inp.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+  }
 })();

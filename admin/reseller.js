@@ -103,7 +103,14 @@
     + '.pill.draft,.pill.submitted,.pill.none{background:#f4f4f0;color:#696960}'
     + '.pill.signed,.pill.issued,.pill.terminating{background:#fffbeb;color:#7a5c00;border:1px solid #fde68a}'
     + '.pill.registered,.pill.paid{background:#dcfce7;color:#166534}'
-    + '.pill.terminated,.pill.declined,.pill.inactive,.pill.overdue{background:#fee2e2;color:#991b1b}';
+    + '.pill.terminated,.pill.declined,.pill.inactive,.pill.overdue{background:#fee2e2;color:#991b1b}'
+    + '.rs-drop{display:block;border:2px dashed var(--hair);border-radius:12px;background:var(--bg);padding:24px 18px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s;box-sizing:border-box;margin-top:10px}'
+    + '.rs-drop:hover{border-color:var(--accent)}'
+    + '.rs-drop.rs-drop-over{border-color:var(--accent);background:var(--accent-light,#ecf3f0)}'
+    + '.rs-drop input[type=file]{display:none}'
+    + '.rs-drop .ic{font-size:24px;line-height:1;display:block;color:var(--accent)}'
+    + '.rs-drop .t{display:block;font-weight:700;font-size:14px;margin-top:7px;color:var(--ink)}'
+    + '.rs-drop .s{display:block;font-size:12px;color:var(--muted);margin-top:3px}';
     document.head.appendChild(s);
   }
 
@@ -396,10 +403,12 @@
     return '<div class="card" id="rs-corp-card"><h3>Corporate documents</h3>'
       + '<p class="sub" style="margin:0 0 4px;">The minute book, articles of incorporation, bylaws, GST/HST registration, shareholder register, tax filings and the like &mdash; kept in one place with the business profile. Stored privately on the control plane; super-admins only.</p>'
       + '<div class="btns" style="align-items:center;">'
-      +   '<label class="btn sm ghost" for="rs-corp-file" style="cursor:pointer;">Upload document</label>'
-      +   '<input type="file" id="rs-corp-file" accept="application/pdf,image/*" style="display:none;"/>'
+      +   '<label for="rs-corp-cat" style="margin:0 8px 0 0;font-size:12px;font-weight:700;">Document type</label>'
       +   '<select id="rs-corp-cat" style="max-width:240px;">' + CORP_CATS.map(function(c){ return '<option value="' + c[0] + '">' + esc(c[1]) + '</option>'; }).join('') + '</select>'
       + '</div>'
+      + '<label class="rs-drop"><input type="file" id="rs-corp-file" accept="application/pdf,image/*"/>'
+      +   '<span class="ic">↑</span><span class="t">Upload a document</span>'
+      +   '<span class="s">Drag &amp; drop a file here, or click to choose</span></label>'
       + msgBox('rs-corp-msg')
       + '<div id="rs-corp-list" style="margin-top:12px;"><p class="sub">Loading&hellip;</p></div>'
       + '</div>';
@@ -1805,4 +1814,16 @@
     if (t.id === 'rs-o-logo-file') handleOwnerLogoPick(t);
     if (t.id === 'rs-corp-file'){ corpUpload(t.files && t.files[0]); t.value = ''; }
   });
+  // Drag & drop onto the corporate-docs .rs-drop zone -> set the file + fire change.
+  if (!window.__rsDropWired){
+    window.__rsDropWired = true;
+    function _rsZone(e){ return e.target && e.target.closest ? e.target.closest('.rs-drop') : null; }
+    document.addEventListener('dragover', function(e){ var z = _rsZone(e); if (z){ e.preventDefault(); z.classList.add('rs-drop-over'); } });
+    document.addEventListener('dragleave', function(e){ var z = _rsZone(e); if (z && !z.contains(e.relatedTarget)) z.classList.remove('rs-drop-over'); });
+    document.addEventListener('drop', function(e){
+      var z = _rsZone(e); if (!z) return; e.preventDefault(); z.classList.remove('rs-drop-over');
+      var inp = z.querySelector('input[type=file]'), files = e.dataTransfer && e.dataTransfer.files;
+      if (inp && files && files.length){ try { inp.files = files; } catch(err){} inp.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+  }
 })();
