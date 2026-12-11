@@ -29,6 +29,9 @@ create table if not exists public.ps_gl_accounts (
   archived       boolean not null default false,  -- hidden from pickers; history preserved
   created_at     timestamptz not null default now()
 );
+-- drop-then-add so re-running this file is idempotent (ADD CONSTRAINT has no
+-- IF NOT EXISTS form; without the drop a re-run errors 42710).
+alter table public.ps_gl_accounts drop constraint if exists ps_gl_accounts_type_chk;
 alter table public.ps_gl_accounts
   add constraint ps_gl_accounts_type_chk
   check (type in ('asset','liability','equity','income','expense')) not valid;
