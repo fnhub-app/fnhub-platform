@@ -1179,14 +1179,25 @@ window._wlReplyContractorSub = async function(id){
   if(!uid || !pn){ if(typeof showToast === 'function') showToast('This note is not linked to a maintenance request, so there is no thread to reply on. Open the contractor to message them.', {type:'error'}); return; }
   var sow = (typeof getSowByProjectNumber === 'function') ? getSowByProjectNumber(uid, pn) : null;
   if(!sow){ if(typeof showToast === 'function') showToast('Request not found.', {type:'error'}); return; }
-  var text;
+  // Offer a "text them" toggle only when SMS is actually possible: the SMS
+  // module is on, the job is contractor-assigned, and the contractor has a
+  // mobile on file. Mirrors the in-modal composer's text-the-contractor option.
+  var ct = (window._contractors || []).find(function(c){ return c && String(c.id) === String(sow.contractorId || sow.contractor_id); });
+  var hasMobile = !!(ct && (ct.phone || (Array.isArray(ct.people) && ct.people.some(function(p){ return p && p.phone; }))));
+  var smsOn = ((typeof moduleOn !== 'function') || moduleOn('sms_notifications')) && typeof window.sendSms === 'function';
+  var canText = !!(smsOn && hasMobile && sow.assignedTeam === 'contractor');
+  var res;
   if(typeof showPrompt === 'function'){
-    text = await showPrompt({ title: 'Reply to contractor', message: 'Your reply posts to the contractor’s portal message thread:', placeholder: 'Type your reply...', confirmText: 'Send reply', multiline: true });
+    var _opts = { title: 'Reply to contractor', message: 'Your reply posts to the contractor’s portal message thread:', placeholder: 'Type your reply...', confirmText: 'Send reply', multiline: true };
+    if(canText) _opts.checkbox = { label: 'Also text the contractor a heads-up (with a link to the portal)', defaultChecked: false };
+    res = await showPrompt(_opts);
   } else {
-    text = window.prompt('Reply to contractor:');
+    res = window.prompt('Reply to contractor:');
   }
-  if(text == null) return;
-  text = String(text).trim();
+  if(res == null) return;
+  var text, doText = false;
+  if(res && typeof res === 'object'){ text = res.text; doText = !!res.checked; } else { text = res; }
+  text = String(text || '').trim();
   if(!text) return;
   if(!Array.isArray(sow.officeMessages)) sow.officeMessages = [];
   var by = (window.HOUSING_SESSION && HOUSING_SESSION.email) || (window.currentRole || 'staff');
@@ -1194,10 +1205,17 @@ window._wlReplyContractorSub = async function(id){
   if(typeof upsertSowInList === 'function') upsertSowInList(uid, sow);
   if(typeof _sowSyncPortalProjection === 'function') _sowSyncPortalProjection(sow);
   if(typeof auditEntry === 'function') auditEntry('SOW:' + uid, 'sow_contractor_message', 'Reply to contractor on ' + pn + ': ' + text.slice(0, 120), by);
+  var texted = 0;
+  if(doText && typeof window.notifyContractorMessage === 'function'){
+    var unit = (typeof housingUnits !== 'undefined' ? housingUnits : []).find(function(u){ return u && u.id === uid; }) || null;
+    texted = window.notifyContractorMessage(Object.assign({}, sow, { unitId: uid }), unit, text) || 0;
+  }
   // Mark the note read now that it has been answered; falls back to a plain refresh.
   if(typeof window._wlMarkContractorSubRead === 'function') window._wlMarkContractorSubRead(id);
   else if(typeof renderWorklist === 'function') renderWorklist();
-  if(typeof showToast === 'function') showToast('Reply sent — it appears in the contractor’s portal.', {type:'info'});
+  if(typeof showToast === 'function') showToast(texted
+    ? ('Reply sent — texted ' + texted + ' mobile' + (texted > 1 ? 's' : '') + ' and posted to the portal.')
+    : 'Reply sent — it appears in the contractor’s portal.', {type:'info'});
 };
 
 // Read-only "Messages Sent" log for THIS request — pulled live from the audit
