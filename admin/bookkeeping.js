@@ -306,18 +306,30 @@
     var hstAcct = S.accounts.filter(function(a){ return a.subtype === 'hst'; })[0];
     var hstCode = (hstAcct && hstAcct.code) || '2100';
     var collected = 0, itc = 0, listing = [];
+    var salesByTreat = { taxable: 0, zero: 0, exempt: 0, other: 0 };
     S.entries.forEach(function(e){
       if (e.void) return;
       if (from && e.entry_date < from) return;
       if (to && e.entry_date > to) return;
-      var c = 0, d = 0;
-      (e.lines || []).forEach(function(l){ if (l.account_code === hstCode){ c += num(l.credit); d += num(l.debit); } });
+      var c = 0, d = 0, inc = 0;
+      (e.lines || []).forEach(function(l){
+        if (l.account_code === hstCode){ c += num(l.credit); d += num(l.debit); }
+        var a = acctByCode(l.account_code); if (a && a.type === 'income') inc += num(l.credit) - num(l.debit);
+      });
       if (c > 0.005){ collected += c; listing.push({ date: e.entry_date, memo: e.memo || '', ref: e.ref || '', kind: 'collected', amount: r2(c) }); }
       if (d > 0.005){ itc += d; listing.push({ date: e.entry_date, memo: e.memo || '', ref: e.ref || '', kind: 'itc', amount: r2(d) }); }
+      if (inc > 0.005){
+        var bk = e.tax_treatment === 'zero_rated' ? 'zero'
+               : e.tax_treatment === 'exempt' ? 'exempt'
+               : (e.tax_treatment === 'taxable_incl' || e.tax_treatment === 'taxable_add') ? 'taxable'
+               : (c > 0.005 ? 'taxable' : 'other');   // legacy: treat HST-bearing as taxable
+        salesByTreat[bk] += inc;
+      }
     });
     var m = balances(from, to), sales = 0;
     S.accounts.forEach(function(a){ if (a.type === 'income') sales += -m[a.code].net; });
     collected = r2(collected); itc = r2(itc); sales = r2(sales);
+    ['taxable', 'zero', 'exempt', 'other'].forEach(function(k){ salesByTreat[k] = r2(salesByTreat[k]); });
     var net = r2(collected - itc);
     listing.sort(function(a, b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
     var listRows = listing.map(function(r){
@@ -332,6 +344,10 @@
       + '<label class="note" style="margin:0">To</label><input type="date" data-act="bk-hst-to" value="' + esc(to) + '" style="padding:6px 8px;font-size:13px;border:1px solid var(--hair);border-radius:8px"/></div></div>'
       + '<div class="tbl-wrap"><table><tbody>'
       + '<tr><td style="width:60px;color:var(--muted);font-variant-numeric:tabular-nums">101</td><td>Sales &amp; other revenue <span class="muted">(net of tax)</span></td><td class="num">' + money(sales) + '</td></tr>'
+      + (sales > 0.005 ? '<tr><td></td><td class="muted" style="padding-left:28px">Taxable sales</td><td class="num muted">' + money(salesByTreat.taxable) + '</td></tr>'
+        + (salesByTreat.zero > 0.005 ? '<tr><td></td><td class="muted" style="padding-left:28px">Zero-rated sales (0%)</td><td class="num muted">' + money(salesByTreat.zero) + '</td></tr>' : '')
+        + (salesByTreat.exempt > 0.005 ? '<tr><td></td><td class="muted" style="padding-left:28px">Exempt sales</td><td class="num muted">' + money(salesByTreat.exempt) + '</td></tr>' : '')
+        + (salesByTreat.other > 0.005 ? '<tr><td></td><td class="muted" style="padding-left:28px">Other / unclassified</td><td class="num muted">' + money(salesByTreat.other) + '</td></tr>' : '') : '')
       + '<tr><td style="color:var(--muted)">103</td><td>HST collected on sales</td><td class="num">' + money(collected) + '</td></tr>'
       + '<tr><td style="color:var(--muted)">106</td><td>Input tax credits (ITCs)</td><td class="num">' + money(itc) + '</td></tr>'
       + '<tr class="tot"><td style="color:var(--muted)">109</td><td>Net tax &mdash; ' + (net >= 0 ? 'owing to CRA' : 'refund from CRA') + '</td><td class="num ' + (net >= 0 ? '' : 'ok') + '">' + money(Math.abs(net)) + '</td></tr>'
@@ -634,7 +650,13 @@
     if (r2(td) <= 0) throw new Error('Enter an amount.');
     if (Math.abs(r2(td) - r2(tc)) >= 0.005) throw new Error('Debits (' + money(td) + ') must equal credits (' + money(tc) + ').');
     var eBody = { entry_date: entry.entry_date || today(), memo: entry.memo || null, source: entry.source || 'manual', ref: entry.ref || null, created_by: K().jwtEmail() };
+    if (entry.tax_treatment) eBody.tax_treatment = entry.tax_treatment;
     var er = await K().api('POST', '/ps_journal_entries', eBody, 'return=representation');
+    if (!er.ok && eBody.tax_treatment){
+      // The tax_treatment column may not be migrated yet - degrade gracefully.
+      var t0 = ''; try { t0 = await er.text(); } catch(e){}
+      if (/tax_treatment/.test(t0)){ delete eBody.tax_treatment; er = await K().api('POST', '/ps_journal_entries', eBody, 'return=representation'); }
+    }
     if (!er.ok) throw new Error('Could not save the entry (' + er.status + ').');
     var saved = (await er.json())[0];
     var lBody = lines.map(function(l, i){
@@ -681,6 +703,20 @@
     if (treatment === 'add' && rt > 0){ var hst = r2(amt * rt); return { net: r2(amt), hst: hst, total: r2(amt + hst) }; }
     return { net: r2(amt), hst: 0, total: r2(amt) };
   }
+  // CRA HST treatments. taxable_* compute HST; zero-rated / exempt / out-of-scope
+  // carry no tax but are recorded so the GST/HST return can tell them apart
+  // (zero-rated and exempt are still reported supplies; out-of-scope is not).
+  var TAX_TREATMENTS = [
+    ['taxable_add',  'Taxable - add HST'],
+    ['taxable_incl', 'Taxable - HST included'],
+    ['zero_rated',   'Zero-rated (0%)'],
+    ['exempt',       'Exempt'],
+    ['out_of_scope', 'Out of scope / No HST']
+  ];
+  function taxModeFor(t){ return t === 'taxable_incl' ? 'incl' : (t === 'taxable_add' ? 'add' : 'none'); }
+  function taxTreatmentLabel(t){ for (var i = 0; i < TAX_TREATMENTS.length; i++){ if (TAX_TREATMENTS[i][0] === t) return TAX_TREATMENTS[i][1]; } return t ? t : 'No HST'; }
+  // Legacy prefill values (from scan / reconcile) mapped to treatment keys.
+  function _treatFromLegacy(v){ return v === 'add' ? 'taxable_add' : (v === 'incl' ? 'taxable_incl' : (v === 'none' ? 'out_of_scope' : v)); }
 
   // Income / Expense share one form shape (deposit-to vs paid-from, income vs
   // expense account). kind: 'income' | 'expense'.
@@ -699,7 +735,7 @@
       + '<div><label>' + esc(cashLabel) + '</label><select id="bk-f-cash">' + acctOptions(assetTypes, cashDefault) + '</select></div>'
       + '<div class="full"><label>' + esc(catLabel) + '</label><select id="bk-f-cat">' + acctOptions([isInc ? 'income' : 'expense'], catDefault) + '</select></div>'
       + '<div><label>Amount</label><input type="number" step="0.01" id="bk-f-amt" placeholder="0.00"/></div>'
-      + '<div><label>HST</label><select id="bk-f-hst"><option value="none">No HST</option><option value="incl">Amount includes HST</option><option value="add">Add HST on top</option></select></div>'
+      + '<div><label>HST treatment</label><select id="bk-f-hst">' + TAX_TREATMENTS.map(function(t){ return '<option value="' + t[0] + '"' + (t[0] === 'out_of_scope' ? ' selected' : '') + '>' + esc(t[1]) + '</option>'; }).join('') + '</select></div>'
       + '<div><label>HST rate (%)</label><input type="number" step="0.01" id="bk-f-rate" value="' + esc(rate) + '"/></div>'
       + '<div><label>Reference</label><input type="text" id="bk-f-ref" placeholder="' + (isInc ? 'Invoice no.' : 'Vendor / cheque no.') + '"/></div>'
       + '<div class="full"><label>Memo</label><input type="text" id="bk-f-memo" placeholder="' + (isInc ? 'e.g. Subscription - Example Nation' : 'e.g. Supabase hosting - June') + '"/></div>'
@@ -714,7 +750,7 @@
     (function applyPrefill(){
       function sv(id, val){ if (val == null || val === '') return; var el = document.getElementById(id); if (el) el.value = val; }
       sv('bk-f-date', prefill.date); sv('bk-f-cash', prefill.cash); sv('bk-f-cat', prefill.cat);
-      sv('bk-f-amt', prefill.amount); sv('bk-f-hst', prefill.hst); sv('bk-f-rate', prefill.rate);
+      sv('bk-f-amt', prefill.amount); sv('bk-f-hst', _treatFromLegacy(prefill.hst)); sv('bk-f-rate', prefill.rate);
       sv('bk-f-ref', prefill.ref); sv('bk-f-memo', prefill.memo);
       if (prefill.attachFile){ attachFile = prefill.attachFile; var nm = document.getElementById('bk-f-doc-name'); if (nm) nm.textContent = 'Attached: ' + prefill.attachFile.name + ' (from scan)'; }
       var fi = document.getElementById('bk-f-doc');
@@ -727,7 +763,7 @@
       var rt = num(document.getElementById('bk-f-rate').value);
       var cashCode = document.getElementById('bk-f-cash').value;
       var catCode = document.getElementById('bk-f-cat').value;
-      var sp = hstSplit(amt, treat, rt);
+      var sp = hstSplit(amt, taxModeFor(treat), rt);
       var lines;
       if (isInc){
         lines = [{ account_code: cashCode, debit: sp.total, credit: 0 },
@@ -747,13 +783,13 @@
           if (nondedNet + nondedHst > 0) lines.push({ account_code: nondedCode, debit: r2(nondedNet + nondedHst), credit: 0 });
           if (itc > 0) lines.push({ account_code: '2100', debit: itc, credit: 0 });
           lines.push({ account_code: cashCode, debit: 0, credit: sp.total });
-          return { sp: sp, lines: lines, me: true };
+          return { sp: sp, lines: lines, me: true, treatment: treat };
         }
         lines = [{ account_code: catCode, debit: sp.net, credit: 0 }];
         if (sp.hst > 0) lines.push({ account_code: '2100', debit: sp.hst, credit: 0 });
         lines.push({ account_code: cashCode, debit: 0, credit: sp.total });
       }
-      return { sp: sp, lines: lines, me: false };
+      return { sp: sp, lines: lines, me: false, treatment: treat };
     }
     function recalc(){
       var c = current();
@@ -763,8 +799,10 @@
         var cside = num(l.credit) > 0 ? money(l.credit) : '';
         return '<tr><td>' + esc(l.account_code + ' - ' + (a ? a.name : '')) + '</td><td class="num">' + side + '</td><td class="num">' + cside + '</td></tr>';
       }).join('');
+      var taxable = (c.treatment === 'taxable_incl' || c.treatment === 'taxable_add');
+      var rateEl = document.getElementById('bk-f-rate'); if (rateEl){ rateEl.disabled = !taxable; rateEl.style.opacity = taxable ? '' : '0.45'; }
       document.getElementById('bk-prev').innerHTML =
-        '<div class="bk-prev-h"><span>Journal preview (double-entry)</span><span>' + (c.sp.hst > 0 ? 'HST ' + money(c.sp.hst) : 'No HST') + '</span></div>'
+        '<div class="bk-prev-h"><span>Journal preview (double-entry)</span><span>' + esc(taxTreatmentLabel(c.treatment)) + (c.sp.hst > 0 ? ' &middot; HST ' + money(c.sp.hst) : '') + '</span></div>'
         + '<table><thead style="display:none"></thead><tbody>'
         + '<tr class="muted" style="font-size:10px;text-transform:uppercase;letter-spacing:.4px"><td>Account</td><td class="num">Debit</td><td class="num">Credit</td></tr>'
         + rows + '</tbody></table>'
@@ -790,7 +828,7 @@
           entry_date: document.getElementById('bk-f-date').value || today(),
           memo: document.getElementById('bk-f-memo').value.trim(),
           ref: document.getElementById('bk-f-ref').value.trim(),
-          source: kind
+          source: kind, tax_treatment: c.treatment
         }, c.lines, attachFile);
         closeModal(); await window.renderBookkeeping(true);
       } catch (e){ err.textContent = String(e && e.message || e); this.disabled = false; }
@@ -922,7 +960,7 @@
         + '<td class="num">' + (num(l.credit) > 0 ? money(l.credit) : '') + '</td></tr>';
     }).join('');
     var td = 0, tc = 0; (e.lines || []).forEach(function(l){ td += num(l.debit); tc += num(l.credit); });
-    var body = '<p class="note" style="margin-top:0">' + esc(e.entry_date) + ' &middot; <span class="pill ' + esc(e.source || 'manual') + '">' + esc(e.source || 'manual') + '</span>' + (e.ref ? ' &middot; Ref: ' + esc(e.ref) : '') + '</p>'
+    var body = '<p class="note" style="margin-top:0">' + esc(e.entry_date) + ' &middot; <span class="pill ' + esc(e.source || 'manual') + '">' + esc(e.source || 'manual') + '</span>' + (e.ref ? ' &middot; Ref: ' + esc(e.ref) : '') + (e.tax_treatment ? ' &middot; ' + esc(taxTreatmentLabel(e.tax_treatment)) : '') + '</p>'
       + '<p style="font-weight:700;margin:4px 0 0">' + esc(e.memo || '(no memo)') + '</p>'
       + '<div class="bk-prev" style="margin-top:12px"><table><tbody>'
       + '<tr class="muted" style="font-size:10px;text-transform:uppercase;letter-spacing:.4px"><td>Account</td><td class="num">Debit</td><td class="num">Credit</td></tr>'

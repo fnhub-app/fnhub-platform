@@ -130,3 +130,8 @@ alter table public.ps_journal_entries add column if not exists reconciled_on  da
 -- under bookkeeping/<entry id>/; its path + original name ride the entry.
 alter table public.ps_journal_entries add column if not exists attachment_path text;
 alter table public.ps_journal_entries add column if not exists attachment_name text;
+
+-- ---- HST treatment (added for the Taxable / Zero-rated / Exempt / Out-of-scope types) ----
+-- Records which CRA tax treatment an income/expense entry was recorded under,
+-- so the GST/HST return can tell taxable from zero-rated from exempt supplies.
+alter table public.ps_journal_entries add column if not exists tax_treatment text;
