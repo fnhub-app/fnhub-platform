@@ -6254,7 +6254,7 @@
   // internals stay closure-private; this is the deliberate, minimal surface.
   window._adminKit = {
     api: api, afetch: afetch, PBASE: PBASE, esc: esc, audit: audit, money: _money, setMsg: setMsg,
-    getAT: getAT,
+    getAT: getAT, STORE: STORE, DOC_BUCKET: DOC_BUCKET,
     setMsgWithView: setMsgWithView, ensureJsPdf: ensureJsPdf, renderMarkerPdf: renderMarkerPdf, loadLogoDataUrl: loadLogoDataUrl,
     dlgAlert: dlgAlert, dlgConfirm: dlgConfirm, dlgPrompt: dlgPrompt, dlgForm: dlgForm,
     estCost: estCost, jwtEmail: jwtEmail, nations: function(){ return _nations; },

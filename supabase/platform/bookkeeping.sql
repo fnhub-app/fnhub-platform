@@ -113,3 +113,15 @@ insert into public.ps_gl_accounts (code, name, type, subtype, normal_balance, is
   ('5080', 'Depreciation',                  'expense',   null,               'debit',  false, 85),
   ('5090', 'Other Expenses',                'expense',   null,               'debit',  false, 90)
 on conflict (code) do nothing;
+
+-- ---- Bank reconciliation (added for the Reconcile tab) ---------------------
+-- Re-run this file to add these columns to an existing install. A journal
+-- entry is "reconciled" once it has been matched to a line on a bank statement.
+alter table public.ps_journal_entries add column if not exists reconciled    boolean not null default false;
+alter table public.ps_journal_entries add column if not exists reconciled_on  date;
+
+-- ---- Entry attachments (added for invoice/receipt attach) ------------------
+-- The uploaded invoice/receipt file lives in the control-plane storage bucket
+-- under bookkeeping/<entry id>/; its path + original name ride the entry.
+alter table public.ps_journal_entries add column if not exists attachment_path text;
+alter table public.ps_journal_entries add column if not exists attachment_name text;

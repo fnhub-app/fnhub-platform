@@ -39,7 +39,8 @@
   function rememberHstRate(r){ try { localStorage.setItem('bk_hst_rate', String(r)); } catch(e){} }
 
   var S = { loaded: false, accounts: [], entries: [], view: 'journal',
-            jFrom: '', jTo: '', rTB: today(), rPLfrom: yearStart(), rPLto: today(), rBS: today() };
+            jFrom: '', jTo: '', rTB: today(), rPLfrom: yearStart(), rPLto: today(), rBS: today(),
+            bank: null, scanBusy: false, invoices: null, invBusy: false };
 
   // ---- Styles (scoped to #bk-root, injected once) ----------------------------
   function ensureStyle(){
@@ -198,10 +199,13 @@
       return;
     }
     var body;
-    if (S.view === 'journal')      body = viewJournal();
-    else if (S.view === 'chart')   body = viewChart();
-    else if (S.view === 'reports') body = viewReports();
-    else                           body = viewStub(S.view);
+    if (S.view === 'journal')        body = viewJournal();
+    else if (S.view === 'chart')     body = viewChart();
+    else if (S.view === 'reports')   body = viewReports();
+    else if (S.view === 'scan')      body = viewScan();
+    else if (S.view === 'reconcile') body = viewReconcile();
+    else if (S.view === 'income')  { await loadInvoices(); body = viewIncome(); }
+    else                             body = '';
     root.innerHTML = kpis() + tabBar() + body;
   };
   function go(view){ S.view = view; window.renderBookkeeping(); try { window.scrollTo(0, 0); } catch(e){} }
@@ -246,7 +250,7 @@
           + '<td style="font-size:12px;line-height:1.5">' + accts + '</td>'
           + '<td><span class="pill ' + esc(e.source || 'manual') + '">' + esc(e.source || 'manual') + '</span>' + (e.void ? ' <span class="pill void">Void</span>' : '') + '</td>'
           + '<td class="num">' + money(amt) + '</td>'
-          + '<td class="right">' + (e.void ? '' : '<button class="btn sm ghost" type="button" data-act="bk-void" data-id="' + esc(e.id) + '">Void</button>') + '</td>'
+          + '<td class="right">' + (e.attachment_path ? '<button class="btn sm ghost" type="button" data-act="bk-view-doc" data-path="' + esc(e.attachment_path) + '" title="View attached document">&#128206;</button> ' : '') + (e.void ? '' : '<button class="btn sm ghost" type="button" data-act="bk-void" data-id="' + esc(e.id) + '">Void</button>') + '</td>'
           + '</tr>';
       });
     }
@@ -355,21 +359,211 @@
       + '<p class="note">Assets must equal Liabilities + Equity. Current earnings are this period\'s Profit &amp; Loss carried into equity until a year-end close posts them to Retained Earnings.</p>';
   }
 
-  // ---- Stubs (built in later slices) -----------------------------------------
-  function viewStub(view){
-    var copy = {
-      scan:    ['Scan an invoice', 'Upload a photo or PDF of a bill and let AI read the vendor, date, amount and HST, categorize it to the right expense account, and draft the journal entry for you to confirm.'],
-      reconcile:['Bank reconciliation', 'Upload a bank statement PDF, match each line to a journal entry (or add the ones you are missing), and tick off the statement so the bank balance agrees to the books.'],
-      income:  ['Income from invoices', 'Pull the invoices marked paid on the nation Finance tabs straight into the ledger as income, split by subscription / setup / add-ons / consulting, with HST handled automatically.']
-    }[view] || ['Coming soon', ''];
-    return '<div class="bk-card"><div class="bk-card-h"><div><h3>' + esc(copy[0]) + '</h3></div></div>'
-      + '<div class="empty">' + esc(copy[1]) + '<br><br><span class="pill">Coming in the next update</span></div></div>';
+  // ---- Documents (attachments to journal entries) ----------------------------
+  // Attachments reuse the control-plane 'nation-docs' storage bucket under a
+  // bookkeeping/<entryId>/ prefix; the path + name ride the journal entry.
+  function _safeName(n){ return String(n || 'file').replace(/[^\w.\- ]/g, '_').slice(0, 120); }
+  async function bkUpload(path, file){
+    var r = await K().afetch(K().STORE + '/object/' + K().DOC_BUCKET + '/' + encodeURI(path), {
+      method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+    if (!r.ok){ var t = ''; try { t = await r.text(); } catch(e){} throw new Error('Upload failed: ' + t.slice(0, 120)); }
+    return true;
+  }
+  async function bkOpenDoc(path){
+    var r = await K().afetch(K().STORE + '/object/sign/' + K().DOC_BUCKET + '/' + encodeURI(path), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600 }) });
+    var s = null; if (r.ok){ var d = {}; try { d = await r.json(); } catch(e){} s = (d && d.signedURL) ? (K().STORE + d.signedURL) : null; }
+    if (s) window.open(s, '_blank', 'noopener'); else K().dlgAlert('Could not open the document.');
+  }
+
+  // ---- AI document reading (platform-finance-ocr) ----------------------------
+  function fileToPayload(file, cb, onerr){
+    try {
+      var rd = new FileReader();
+      rd.onload = function(){ var s = String(rd.result || ''); var i = s.indexOf(','); cb({ name: file.name, contentType: file.type || '', dataBase64: i >= 0 ? s.slice(i + 1) : s }); };
+      rd.onerror = function(){ if (onerr) onerr(); };
+      rd.readAsDataURL(file);
+    } catch (e){ if (onerr) onerr(); }
+  }
+  async function ocr(kind, payload){
+    var r = await K().afetch(K().PBASE + '/functions/v1/platform-finance-ocr', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ kind: kind }, payload)) });
+    var d = {}; try { d = await r.json(); } catch(e){}
+    if (!r.ok || (d && d.error)) throw new Error((d && d.error) || ('Could not read the document (' + r.status + ').'));
+    return d;
+  }
+
+  // ---- Scan invoice ----------------------------------------------------------
+  function viewScan(){
+    return '<div class="bk-card"><div class="bk-card-h"><div><h3>Scan an invoice</h3><p class="sub">Upload a photo or PDF of a bill. AI reads the vendor, date, amount and HST, suggests the expense account, and opens a pre-filled entry with the file attached for you to confirm.</p></div></div>'
+      + '<div style="padding:16px"><input type="file" id="bk-scan-input" accept="image/*,application/pdf" data-act="bk-scan-file"/>'
+      + '<div id="bk-scan-status" class="note"></div></div></div>'
+      + '<p class="note">Nothing is posted until you review the pre-filled entry and click Post. The uploaded file is attached to that entry.</p>';
+  }
+  function _bkScan(file){
+    if (!file) return;
+    var st = document.getElementById('bk-scan-status');
+    if (st) st.textContent = 'Reading the bill...';
+    fileToPayload(file, async function(payload){
+      try {
+        var d = await ocr('invoice', { file: payload, accounts: expenseAccounts().map(function(a){ return { code: a.code, name: a.name }; }) });
+        var sub = num(d.subtotal), hstV = num(d.hst), tot = num(d.total);
+        var catOk = d.suggested_code && acctByCode(d.suggested_code) && acctByCode(d.suggested_code).type === 'expense';
+        var prefill = { date: d.invoice_date || today(), cat: catOk ? d.suggested_code : '5090',
+                        ref: d.vendor || '', memo: d.description || d.vendor || '', attachFile: file };
+        if (hstV > 0 && sub > 0){ prefill.amount = sub; prefill.hst = 'add'; prefill.rate = Math.round(hstV / sub * 1000) / 10; }
+        else if (tot > 0){ prefill.amount = tot; prefill.hst = 'none'; }
+        else if (sub > 0){ prefill.amount = sub; prefill.hst = 'none'; }
+        if (st) st.textContent = '';
+        openIncomeExpense('expense', prefill);
+      } catch (e){ if (st) st.innerHTML = '<span class="bad">' + esc(String(e && e.message || e)) + '</span>'; }
+    }, function(){ if (st) st.innerHTML = '<span class="bad">Could not read the file.</span>'; });
+  }
+
+  // ---- Reconcile (bank statement) --------------------------------------------
+  function _daysApart(a, b){ if (!a || !b) return 999; var da = new Date(a + 'T00:00:00Z'), db = new Date(b + 'T00:00:00Z'); return Math.abs((da - db) / 86400000); }
+  function _bkBank(file){
+    if (!file) return;
+    var st = document.getElementById('bk-bank-status');
+    if (st) st.textContent = 'Reading the statement...';
+    fileToPayload(file, async function(payload){
+      try { var d = await ocr('bank', { file: payload }); S.bank = d; await window.renderBookkeeping(); }
+      catch (e){ if (st) st.innerHTML = '<span class="bad">' + esc(String(e && e.message || e)) + '</span>'; }
+    }, function(){ if (st) st.innerHTML = '<span class="bad">Could not read the file.</span>'; });
+  }
+  function _bankCodes(){ var m = {}; S.accounts.forEach(function(a){ if (a.subtype === 'bank') m[a.code] = true; }); return m; }
+  function _bankEffect(e, codes){ var s = 0; (e.lines || []).forEach(function(l){ if (codes[l.account_code]) s += num(l.debit) - num(l.credit); }); return r2(s); }
+  function viewReconcile(){
+    if (!S.bank){
+      return '<div class="bk-card"><div class="bk-card-h"><div><h3>Bank reconciliation</h3><p class="sub">Upload a bank statement (PDF or image). AI reads every line; we match them to your journal entries and flag anything missing, so the bank balance agrees to the books.</p></div></div>'
+        + '<div style="padding:16px"><input type="file" id="bk-bank-input" accept="application/pdf,image/*" data-act="bk-bank-file"/><div id="bk-bank-status" class="note"></div></div></div>';
+    }
+    var bank = S.bank, codes = _bankCodes();
+    var bookEntries = S.entries.filter(function(e){ return !e.void && (e.lines || []).some(function(l){ return codes[l.account_code]; }); });
+    var used = {}, matchMap = [];
+    (bank.transactions || []).forEach(function(t){
+      var m = null;
+      for (var i = 0; i < bookEntries.length; i++){ var e = bookEntries[i]; if (used[e.id]) continue; if (Math.abs(_bankEffect(e, codes) - num(t.amount)) < 0.005 && _daysApart(e.entry_date, t.date) <= 9){ m = e; used[e.id] = true; break; } }
+      matchMap.push(m);
+    });
+    var cleared = 0; S.entries.forEach(function(e){ if (!e.void && e.reconciled && (!bank.period_end || e.entry_date <= bank.period_end)) cleared += _bankEffect(e, codes); });
+    cleared = r2(cleared);
+    var ending = bank.ending_balance == null ? null : r2(num(bank.ending_balance));
+    var diff = ending == null ? null : r2(ending - cleared);
+    var nUn = 0;
+    var rows = (bank.transactions || []).map(function(t, idx){
+      var e = matchMap[idx], right;
+      if (e){
+        right = '<label style="display:flex;gap:6px;align-items:center;justify-content:flex-end;font-size:12px">'
+          + '<input type="checkbox" class="bk-rc" data-id="' + esc(e.id) + '"' + (e.reconciled ? ' checked disabled' : ' checked') + ' style="width:auto"/> '
+          + esc((e.memo || '(entry)').slice(0, 40)) + (e.reconciled ? ' <span class="ok">cleared</span>' : '') + '</label>';
+      } else {
+        nUn++;
+        right = '<button class="btn sm ghost" type="button" data-act="bk-recon-add" data-amt="' + esc(t.amount) + '" data-date="' + esc(t.date || '') + '" data-desc="' + esc(t.description || '') + '">+ Add entry</button>';
+      }
+      return '<tr><td class="muted" style="white-space:nowrap">' + esc(t.date || '') + '</td><td>' + esc(t.description || '') + '</td><td class="num ' + (num(t.amount) < 0 ? 'bad' : 'ok') + '">' + money(t.amount) + '</td><td class="right">' + right + '</td></tr>';
+    }).join('');
+    var h = '<div class="bk-bar"><div class="btns"><button class="btn sm" type="button" data-act="bk-recon-reconcile">&#10003; Mark cleared as reconciled</button><button class="btn sm ghost" type="button" data-act="bk-recon-clear">Upload a different statement</button></div></div>';
+    h += '<div class="bk-kpis">'
+      + kpi('Statement period', (bank.period_start || '?') + ' to ' + (bank.period_end || '?'), (bank.transactions || []).length + ' transactions')
+      + kpi('Statement ending', ending == null ? '—' : money(ending), 'Per the bank')
+      + kpi('Cleared in books', money(cleared), 'Reconciled bank entries')
+      + kpi('Difference', diff == null ? '—' : money(diff), (diff != null && Math.abs(diff) < 0.005) ? 'Reconciled' : 'Not yet reconciled')
+      + '</div>';
+    h += '<div class="bk-card"><div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th class="right">Match in your books</th></tr></thead><tbody>'
+      + (rows || '<tr><td colspan="4"><div class="empty">No transactions read from the statement.</div></td></tr>')
+      + '</tbody></table></div></div>';
+    if (nUn) h += '<p class="note">' + nUn + ' statement line' + (nUn === 1 ? '' : 's') + ' had no matching entry — use "+ Add entry" to record them, then they match automatically.</p>';
+    return h;
+  }
+  async function reconcileCleared(){
+    var ids = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#bk-root .bk-rc'), function(b){ if (b.checked && !b.disabled) ids.push(b.getAttribute('data-id')); });
+    if (!ids.length){ await K().dlgAlert('Nothing new to reconcile.'); return; }
+    var on = (S.bank && S.bank.period_end) || today();
+    for (var i = 0; i < ids.length; i++){ await K().api('PATCH', '/ps_journal_entries?id=eq.' + encodeURIComponent(ids[i]), { reconciled: true, reconciled_on: on }, 'return=minimal'); }
+    await window.renderBookkeeping(true);
+  }
+  function reconAdd(amt, date, desc){
+    var a = num(amt);
+    openIncomeExpense(a >= 0 ? 'income' : 'expense', { date: date || today(), amount: Math.abs(a), memo: desc || '', hst: 'none' });
+  }
+
+  // ---- Income from invoices --------------------------------------------------
+  async function loadInvoices(){
+    if (S.invoices) return;
+    try {
+      var r = await K().api('GET', '/nation_invoices?select=number,subdomain,total,amount_paid,tax,subtotal,discount,status,issue_date,paid_date,currency,line_items&order=issue_date.desc');
+      S.invoices = r.ok ? (await r.json()) : [];
+    } catch (e){ S.invoices = []; }
+  }
+  function classifyIncome(desc){
+    var d = String(desc || '').toLowerCase();
+    if (/subscription|per-home|per home|flat plan/.test(d)) return '4000';
+    if (/setup|onboard|implementation/.test(d)) return '4010';
+    if (/\bai\b|assistant|sms|text|add-?on/.test(d)) return '4020';
+    if (/consult|advisory|travel|mileage|per diem|professional|time|hour/.test(d)) return '4030';
+    return '4090';
+  }
+  function invByNumber(n){ return (S.invoices || []).filter(function(x){ return String(x.number) === String(n); })[0]; }
+  function alreadyImported(n){ return S.entries.some(function(e){ return !e.void && e.source === 'invoice' && String(e.ref) === String(n); }); }
+  function _incPaid(x){ var tot = num(x.total); return tot > 0 && num(x.amount_paid) >= tot - 0.005; }
+  async function importInvoice(n){
+    var inv = invByNumber(n); if (!inv) throw new Error('Invoice not found.');
+    if (alreadyImported(n)) return;
+    var total = r2(num(inv.total)), tax = r2(num(inv.tax));
+    if (total <= 0) throw new Error('Invoice ' + n + ' has no total.');
+    var netIncome = r2(total - tax);
+    var buckets = {}, subAll = 0;
+    (inv.line_items || []).forEach(function(l){
+      var amt = (num(l.qty) || 0) * (num(l.unit_price) || 0); if (!amt) return;
+      var code = l.interest ? '4090' : classifyIncome(l.description || l.desc || '');
+      if (!acctByCode(code)) code = '4090';
+      buckets[code] = (buckets[code] || 0) + amt; subAll += amt;
+    });
+    var codes = Object.keys(buckets);
+    if (!codes.length || subAll <= 0){ codes = ['4000']; buckets['4000'] = 1; subAll = 1; }
+    var deposit = acctByCode('1000') ? '1000' : (cashFallback() || '1000');
+    var lines = [{ account_code: deposit, debit: total, credit: 0 }], allocated = 0;
+    codes.forEach(function(code, idx){
+      var share = (idx === codes.length - 1) ? r2(netIncome - allocated) : r2(netIncome * buckets[code] / subAll);
+      allocated = r2(allocated + share);
+      if (share) lines.push({ account_code: acctByCode(code) ? code : '4090', debit: 0, credit: share });
+    });
+    if (tax > 0) lines.push({ account_code: acctByCode('2100') ? '2100' : '4090', debit: 0, credit: tax });
+    await postEntry({ entry_date: String(inv.paid_date || inv.issue_date || today()).slice(0, 10),
+      memo: 'Invoice ' + inv.number + (inv.subdomain ? ' - ' + inv.subdomain : ''), source: 'invoice', ref: String(inv.number) }, lines);
+  }
+  function cashFallback(){ var a = S.accounts.filter(function(x){ return x.type === 'asset' && !x.archived; })[0]; return a ? a.code : null; }
+  async function importAllInvoices(){
+    var invs = (S.invoices || []).filter(function(x){ return _incPaid(x) && !alreadyImported(x.number); });
+    if (!invs.length){ await K().dlgAlert('Nothing new to import.'); return; }
+    var n = 0; for (var i = 0; i < invs.length; i++){ try { await importInvoice(invs[i].number); n++; } catch(e){} }
+    await window.renderBookkeeping(true);
+    await K().dlgAlert('Imported ' + n + ' invoice' + (n === 1 ? '' : 's') + ' as income.');
+  }
+  function viewIncome(){
+    var invs = (S.invoices || []).filter(_incPaid);
+    var anyNew = invs.some(function(x){ return !alreadyImported(x.number); });
+    var h = '<div class="bk-bar"><div class="btns">' + (anyNew ? '<button class="btn sm" type="button" data-act="bk-inc-import-all">Import all</button>' : '') + '</div>'
+      + '<span class="sp"></span><span class="note" style="margin:0">Fully-paid nation invoices become income, split by type (subscription / setup / add-ons / consulting), HST to GST/HST Payable.</span></div>';
+    h += '<div class="bk-card"><div class="tbl-wrap"><table><thead><tr><th>Invoice</th><th>Nation</th><th>Paid</th><th class="num">Total</th><th class="right"></th></tr></thead><tbody>';
+    if (!invs.length){ h += '<tr><td colspan="5"><div class="empty">No fully-paid invoices found.</div></td></tr>'; }
+    else invs.forEach(function(x){
+      var done = alreadyImported(x.number);
+      h += '<tr><td class="acode">' + esc(x.number) + '</td><td>' + esc(x.subdomain || '') + '</td>'
+        + '<td class="muted">' + esc(String(x.paid_date || x.issue_date || '').slice(0, 10)) + '</td>'
+        + '<td class="num">' + money(x.total) + '</td>'
+        + '<td class="right">' + (done ? '<span class="pill income">Imported</span>' : '<button class="btn sm" type="button" data-act="bk-inc-import" data-num="' + esc(x.number) + '">Import</button>') + '</td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+    return h;
   }
 
   // ---- Posting ---------------------------------------------------------------
   // lines: [{account_code, debit, credit, line_memo}]. Validates balance, then
   // inserts the entry and its lines (lines carry account_id resolved from code).
-  async function postEntry(entry, lines){
+  async function postEntry(entry, lines, attachFile){
     var td = 0, tc = 0;
     lines = lines.filter(function(l){ return num(l.debit) > 0 || num(l.credit) > 0; });
     lines.forEach(function(l){ td += num(l.debit); tc += num(l.credit); });
@@ -387,7 +581,15 @@
     });
     var lr = await K().api('POST', '/ps_journal_lines', lBody, 'return=minimal');
     if (!lr.ok){ await K().api('DELETE', '/ps_journal_entries?id=eq.' + encodeURIComponent(saved.id), null, 'return=minimal'); throw new Error('Could not save the lines (' + lr.status + ').'); }
+    if (attachFile){
+      try {
+        var apath = 'bookkeeping/' + saved.id + '/' + _safeName(attachFile.name);
+        await bkUpload(apath, attachFile);
+        await K().api('PATCH', '/ps_journal_entries?id=eq.' + encodeURIComponent(saved.id), { attachment_path: apath, attachment_name: attachFile.name }, 'return=minimal');
+      } catch (e){ console.warn('[bk] attachment upload failed', e); }
+    }
     S.loaded = false;
+    return saved;
   }
 
   // ---- Guided-entry modal ----------------------------------------------------
@@ -419,7 +621,8 @@
 
   // Income / Expense share one form shape (deposit-to vs paid-from, income vs
   // expense account). kind: 'income' | 'expense'.
-  function openIncomeExpense(kind){
+  function openIncomeExpense(kind, prefill){
+    prefill = prefill || {};
     var isInc = kind === 'income';
     var rate = defaultHstRate();
     var assetTypes = ['asset', 'liability'];
@@ -437,11 +640,22 @@
       + '<div><label>HST rate (%)</label><input type="number" step="0.01" id="bk-f-rate" value="' + esc(rate) + '"/></div>'
       + '<div><label>Reference</label><input type="text" id="bk-f-ref" placeholder="' + (isInc ? 'Invoice no.' : 'Vendor / cheque no.') + '"/></div>'
       + '<div class="full"><label>Memo</label><input type="text" id="bk-f-memo" placeholder="' + (isInc ? 'e.g. Subscription - Example Nation' : 'e.g. Supabase hosting - June') + '"/></div>'
+      + '<div class="full"><label>Attach invoice / receipt <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)">(optional - PDF or image)</span></label><input type="file" id="bk-f-doc" accept="image/*,application/pdf"/><div id="bk-f-doc-name" class="muted" style="font-size:12px;margin-top:4px"></div></div>'
       + '</div>'
       + '<div class="bk-prev" id="bk-prev"></div>'
       + '<div class="bk-err" id="bk-err"></div>';
     var foot = '<span class="sp"></span><button class="btn ghost" type="button" id="bk-cancel">Cancel</button><button class="btn" type="button" id="bk-save">Post entry</button>';
     openModal(isInc ? 'Record income' : 'Record expense', body, foot);
+    var attachFile = null;
+    (function applyPrefill(){
+      function sv(id, val){ if (val == null || val === '') return; var el = document.getElementById(id); if (el) el.value = val; }
+      sv('bk-f-date', prefill.date); sv('bk-f-cash', prefill.cash); sv('bk-f-cat', prefill.cat);
+      sv('bk-f-amt', prefill.amount); sv('bk-f-hst', prefill.hst); sv('bk-f-rate', prefill.rate);
+      sv('bk-f-ref', prefill.ref); sv('bk-f-memo', prefill.memo);
+      if (prefill.attachFile){ attachFile = prefill.attachFile; var nm = document.getElementById('bk-f-doc-name'); if (nm) nm.textContent = 'Attached: ' + prefill.attachFile.name + ' (from scan)'; }
+      var fi = document.getElementById('bk-f-doc');
+      if (fi) fi.onchange = function(){ if (this.files && this.files[0]){ attachFile = this.files[0]; var n2 = document.getElementById('bk-f-doc-name'); if (n2) n2.textContent = 'Attached: ' + attachFile.name; } };
+    })();
 
     function current(){
       var amt = num(document.getElementById('bk-f-amt').value);
@@ -494,7 +708,7 @@
           memo: document.getElementById('bk-f-memo').value.trim(),
           ref: document.getElementById('bk-f-ref').value.trim(),
           source: kind
-        }, c.lines);
+        }, c.lines, attachFile);
         closeModal(); await window.renderBookkeeping(true);
       } catch (e){ err.textContent = String(e && e.message || e); this.disabled = false; }
     };
@@ -600,7 +814,8 @@
       + '<p style="font-weight:700;margin:4px 0 0">' + esc(e.memo || '(no memo)') + '</p>'
       + '<div class="bk-prev" style="margin-top:12px"><table><tbody>'
       + '<tr class="muted" style="font-size:10px;text-transform:uppercase;letter-spacing:.4px"><td>Account</td><td class="num">Debit</td><td class="num">Credit</td></tr>'
-      + rows + '</tbody></table><div class="bal"><span>Totals</span><span>' + money(td) + ' / ' + money(tc) + '</span></div></div>';
+      + rows + '</tbody></table><div class="bal"><span>Totals</span><span>' + money(td) + ' / ' + money(tc) + '</span></div></div>'
+      + (e.attachment_path ? '<p class="note" style="margin-top:12px">&#128206; <button class="btn sm ghost" type="button" data-act="bk-view-doc" data-path="' + esc(e.attachment_path) + '">View attachment</button> <span class="muted">' + esc(e.attachment_name || '') + '</span></p>' : '');
     var foot = '<span class="sp"></span>'
       + (e.void ? '' : '<button class="btn ghost" type="button" id="bk-void2" data-id="' + esc(e.id) + '">Void this entry</button>')
       + '<button class="btn" type="button" id="bk-close2">Close</button>';
@@ -708,6 +923,12 @@
       case 'bk-journal-csv':  journalCsv(); break;
       case 'bk-acct-new':     openAccount(''); break;
       case 'bk-acct-edit':    openAccount(id); break;
+      case 'bk-view-doc':     bkOpenDoc(el.getAttribute('data-path') || ''); break;
+      case 'bk-recon-add':    reconAdd(el.getAttribute('data-amt'), el.getAttribute('data-date'), el.getAttribute('data-desc')); break;
+      case 'bk-recon-reconcile': reconcileCleared(); break;
+      case 'bk-recon-clear':  S.bank = null; window.renderBookkeeping(); break;
+      case 'bk-inc-import':   (async function(){ try { await importInvoice(el.getAttribute('data-num')); await window.renderBookkeeping(true); } catch(err){ await K().dlgAlert(String(err && err.message || err)); } })(); break;
+      case 'bk-inc-import-all': importAllInvoices(); break;
     }
   });
   document.addEventListener('change', function(e){
@@ -720,5 +941,7 @@
     else if (act === 'bk-pl-from'){ S.rPLfrom = v; window.renderBookkeeping(); }
     else if (act === 'bk-pl-to'){ S.rPLto = v; window.renderBookkeeping(); }
     else if (act === 'bk-bs-date'){ S.rBS = v; window.renderBookkeeping(); }
+    else if (act === 'bk-scan-file'){ _bkScan(el.files && el.files[0]); el.value = ''; }
+    else if (act === 'bk-bank-file'){ _bkBank(el.files && el.files[0]); el.value = ''; }
   });
 })();
