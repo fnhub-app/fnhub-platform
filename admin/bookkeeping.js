@@ -425,7 +425,7 @@
     if (st) st.textContent = 'Reading the bill...';
     fileToPayload(file, async function(payload){
       try {
-        var d = await ocr('invoice', { file: payload, accounts: expenseAccounts().map(function(a){ return { code: a.code, name: a.name }; }) });
+        var d = await ocr('invoice', { file: payload, accounts: liveAccounts(['expense']).map(function(a){ return { code: a.code, name: a.name }; }) });
         var sub = num(d.subtotal), hstV = num(d.hst), tot = num(d.total);
         var catOk = d.suggested_code && acctByCode(d.suggested_code) && acctByCode(d.suggested_code).type === 'expense';
         var prefill = { date: d.invoice_date || today(), cat: catOk ? d.suggested_code : '5090',
