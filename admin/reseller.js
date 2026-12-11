@@ -384,8 +384,9 @@
     mount.innerHTML = '<div class="card"><p class="sub" style="margin:0;">Loading&hellip;</p></div>';
     try { var rows = await getJson('/platform_owner?id=eq.1&select=*'); S.owner = (rows && rows[0]) || null; }
     catch (e){ mount.innerHTML = '<div class="card"><p class="sub" style="margin:0;color:var(--danger);">Could not load the business profile: ' + esc(String(e && e.message || e)) + '</p></div>'; return; }
-    mount.innerHTML = ownerCardHtml() + corpDocsCardHtml();
+    mount.innerHTML = ownerCardHtml() + corpDocsCardHtml() + brandAssetsCardHtml();
     renderCorpDocs();
+    renderBrandAssets();
   };
 
   // ---- Corporate documents repository ----------------------------------------
@@ -464,6 +465,114 @@
     var r = await K().api('DELETE', '/platform_corporate_docs?id=eq.' + encodeURIComponent(id), null, 'return=minimal');
     if (r.ok){ await K().audit('corp_doc_deleted', 'platform_corporate_docs', path); renderCorpDocs(); }
     else { K().dlgAlert('Could not delete the document.'); }
+  }
+
+  // ---- Brand assets repository -----------------------------------------------
+  // Logos, colours, fonts, guidelines and templates for both brands. Files go
+  // to the nation-docs bucket under brand/<brand>/; metadata in
+  // platform_brand_assets (schema: brand_assets.sql). A dropped .zip is
+  // unpacked client-side (JSZip, cdnjs) into individual files.
+  var BRANDS = [['proctor', 'Proctor Solutions'], ['nation_pathways', 'Nation Pathways']];
+  function brandLabel(k){ for (var i = 0; i < BRANDS.length; i++){ if (BRANDS[i][0] === k) return BRANDS[i][1]; } return k || ''; }
+  var BRAND_ASSET_TYPES = [['logo', 'Logos'], ['color', 'Colour palette'], ['typography', 'Typography / fonts'], ['guidelines', 'Brand guidelines'], ['templates', 'Templates'], ['imagery', 'Imagery / photos'], ['icon', 'Icons'], ['other', 'Other']];
+  function brandTypeLabel(k){ for (var i = 0; i < BRAND_ASSET_TYPES.length; i++){ if (BRAND_ASSET_TYPES[i][0] === k) return BRAND_ASSET_TYPES[i][1]; } return k || 'Other'; }
+  function _mimeFor(n){ var e = (String(n).split('.').pop() || '').toLowerCase(); return ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', pdf: 'application/pdf', ai: 'application/postscript', eps: 'application/postscript', otf: 'font/otf', ttf: 'font/ttf', woff: 'font/woff', woff2: 'font/woff2', zip: 'application/zip', txt: 'text/plain' })[e] || 'application/octet-stream'; }
+  function brandAssetsCardHtml(){
+    return '<div class="card" id="rs-brand-card"><h3>Brand assets</h3>'
+      + '<p class="sub" style="margin:0 0 4px;">Logos, colour palettes, fonts, brand guidelines and templates for <b>Proctor Solutions</b> and <b>Nation Pathways</b>. Drop a brand <b>.zip</b> and it is unpacked into individual files. Stored privately on the control plane.</p>'
+      + '<div class="btns" style="align-items:center;flex-wrap:wrap;">'
+      +   '<label for="rs-brand-brand" style="margin:0 6px 0 0;font-size:12px;font-weight:700;">Brand</label>'
+      +   '<select id="rs-brand-brand" style="max-width:220px;">' + BRANDS.map(function(b){ return '<option value="' + b[0] + '">' + esc(b[1]) + '</option>'; }).join('') + '</select>'
+      +   '<label for="rs-brand-type" style="margin:0 6px 0 14px;font-size:12px;font-weight:700;">Type</label>'
+      +   '<select id="rs-brand-type" style="max-width:220px;">' + BRAND_ASSET_TYPES.map(function(t){ return '<option value="' + t[0] + '">' + esc(t[1]) + '</option>'; }).join('') + '</select>'
+      + '</div>'
+      + '<label class="rs-drop"><input type="file" id="rs-brand-file" accept="image/*,application/pdf,.zip,.ai,.eps,.svg,.otf,.ttf,.woff,.woff2" multiple/>'
+      +   '<span class="ic">↑</span><span class="t">Upload brand files or a zip</span>'
+      +   '<span class="s">Drag &amp; drop files here, or click to choose &mdash; a .zip is unpacked automatically</span></label>'
+      + msgBox('rs-brand-msg')
+      + '<div id="rs-brand-list" style="margin-top:12px;"><p class="sub">Loading&hellip;</p></div>'
+      + '</div>';
+  }
+  async function renderBrandAssets(){
+    var host = document.getElementById('rs-brand-list'); if (!host) return;
+    var docs = [];
+    try { docs = await getJson('/platform_brand_assets?order=brand.asc,asset_type.asc,uploaded_at.desc'); }
+    catch (e){ host.innerHTML = '<p class="note" style="color:var(--danger);">Run <code>supabase/platform/brand_assets.sql</code> on the platform project, then reload.</p>'; return; }
+    if (!docs || !docs.length){ host.innerHTML = '<div class="empty" style="padding:20px;text-align:center;color:var(--muted);font-size:13px;border:1px solid var(--line);border-radius:10px;">No brand assets yet.</div>'; return; }
+    var rows = docs.map(function(d){
+      var when = ''; try { when = new Date(d.uploaded_at).toLocaleDateString(); } catch(e){}
+      return '<tr>'
+        + '<td><b>' + esc(d.name) + '</b></td>'
+        + '<td style="font-size:11px;color:var(--muted);">' + esc(brandLabel(d.brand)) + '</td>'
+        + '<td style="font-size:11px;color:var(--muted);">' + esc(brandTypeLabel(d.asset_type)) + '</td>'
+        + '<td style="font-size:11px;color:var(--muted);">' + esc(when) + '</td>'
+        + '<td class="num"><div class="btns" style="justify-content:flex-end;margin:0;">'
+        +   btn('View', 'rs-brand-view', ' data-path="' + esc(d.path) + '"', 'ghost')
+        +   btn('Download', 'rs-brand-dl', ' data-path="' + esc(d.path) + '" data-name="' + esc(d.name) + '"', 'ghost')
+        +   btn('Delete', 'rs-brand-del', ' data-id="' + esc(d.id) + '" data-path="' + esc(d.path) + '"', 'danger')
+        + '</div></td></tr>';
+    }).join('');
+    host.innerHTML = '<div class="tbl-wrap"><table><thead><tr><th>File</th><th>Brand</th><th>Type</th><th>Added</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+  var _jszipLoading = null;
+  function loadJSZip(){
+    if (window.JSZip) return Promise.resolve();
+    if (_jszipLoading) return _jszipLoading;
+    _jszipLoading = new Promise(function(res, rej){ var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.onload = res; s.onerror = function(){ rej(new Error('Could not load the zip reader.')); }; document.head.appendChild(s); });
+    return _jszipLoading;
+  }
+  async function extractZip(file){
+    await loadJSZip();
+    var zip = await window.JSZip.loadAsync(file);
+    var out = [], names = Object.keys(zip.files);
+    for (var i = 0; i < names.length; i++){
+      var e = zip.files[names[i]]; if (e.dir) continue;
+      if (/(^|\/)(__MACOSX|\.)/.test(names[i])) continue;
+      var base = (names[i].split('/').pop() || ''); if (!base || base.charAt(0) === '.') continue;
+      var blob = await e.async('blob');
+      out.push({ name: base, blob: blob });
+    }
+    return out;
+  }
+  async function brandUploadOne(brand, type, name, blob){
+    var path = 'brand/' + brand + '/' + Date.now() + '_' + Math.floor(Math.random() * 10000) + '_' + _corpSafeName(name);
+    var ct = (blob && blob.type) || _mimeFor(name);
+    var up = await K().afetch(K().STORE + '/object/' + K().DOC_BUCKET + '/' + encodeURI(path), { method: 'POST', headers: { 'Content-Type': ct }, body: blob });
+    if (!up.ok){ var t = ''; try { t = await up.text(); } catch(e){} throw new Error(t.slice(0, 120)); }
+    var r = await K().api('POST', '/platform_brand_assets', { brand: brand, asset_type: type, name: name, path: path, size_bytes: (blob && blob.size) || null, uploaded_by: K().jwtEmail() }, 'return=minimal');
+    if (!r.ok){ var t2 = ''; try { t2 = await r.text(); } catch(e){} throw new Error(t2.slice(0, 120) || 'metadata write failed'); }
+  }
+  async function brandUpload(files){
+    if (!files || !files.length) return;
+    var brand = v('rs-brand-brand') || 'proctor';
+    var type = v('rs-brand-type') || 'other';
+    K().setMsg('rs-brand-msg', 'Preparing files…', '');
+    var items = [], n = 0;
+    try {
+      for (var i = 0; i < files.length; i++){
+        var f = files[i];
+        if (/\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed'){
+          K().setMsg('rs-brand-msg', 'Unpacking ' + f.name + '…', '');
+          var ex = await extractZip(f);
+          for (var j = 0; j < ex.length; j++) items.push(ex[j]);
+        } else items.push({ name: f.name, blob: f });
+      }
+      if (!items.length){ K().setMsg('rs-brand-msg', 'No files found to upload.'); return; }
+      if (items.length > 300) items = items.slice(0, 300);
+      for (var k = 0; k < items.length; k++){
+        try { await brandUploadOne(brand, type, items[k].name, items[k].blob); n++; K().setMsg('rs-brand-msg', 'Uploaded ' + n + ' of ' + items.length + '…', ''); } catch(e){}
+      }
+      await K().audit('brand_asset_added', 'platform_brand_assets', brandLabel(brand) + ' / ' + brandTypeLabel(type) + ' (' + n + ' file' + (n === 1 ? '' : 's') + ')');
+      K().setMsg('rs-brand-msg', 'Added ' + n + ' file' + (n === 1 ? '' : 's') + '.', 'ok');
+      renderBrandAssets();
+    } catch (e){ K().setMsg('rs-brand-msg', 'Upload failed: ' + String(e && e.message || e)); }
+  }
+  async function brandDelete(id, path){
+    if (!(await K().dlgConfirm('Delete this brand asset? This cannot be undone.', { title: 'Delete asset', okText: 'Delete' }))) return;
+    try { await K().afetch(K().STORE + '/object/' + K().DOC_BUCKET + '/' + encodeURI(path), { method: 'DELETE' }); } catch(e){}
+    var r = await K().api('DELETE', '/platform_brand_assets?id=eq.' + encodeURIComponent(id), null, 'return=minimal');
+    if (r.ok){ await K().audit('brand_asset_deleted', 'platform_brand_assets', path); renderBrandAssets(); }
+    else { K().dlgAlert('Could not delete the asset.'); }
   }
 
   window.rsSaveOwner = async function(){
@@ -1801,6 +1910,9 @@
       case 'rs-corp-view':        corpOpen(el.getAttribute('data-path') || '', false); break;
       case 'rs-corp-dl':          corpOpen(el.getAttribute('data-path') || '', true, el.getAttribute('data-name') || ''); break;
       case 'rs-corp-del':         corpDelete(el.getAttribute('data-id') || '', el.getAttribute('data-path') || ''); break;
+      case 'rs-brand-view':       corpOpen(el.getAttribute('data-path') || '', false); break;
+      case 'rs-brand-dl':         corpOpen(el.getAttribute('data-path') || '', true, el.getAttribute('data-name') || ''); break;
+      case 'rs-brand-del':        brandDelete(el.getAttribute('data-id') || '', el.getAttribute('data-path') || ''); break;
     }
   });
   document.addEventListener('input', function(e){
@@ -1813,6 +1925,7 @@
     if (t.id === 'rs-link-sel') S._linkPick = t.value;   // read before the dialog closes
     if (t.id === 'rs-o-logo-file') handleOwnerLogoPick(t);
     if (t.id === 'rs-corp-file'){ corpUpload(t.files && t.files[0]); t.value = ''; }
+    if (t.id === 'rs-brand-file'){ brandUpload(t.files); t.value = ''; }
   });
   // Drag & drop onto the corporate-docs .rs-drop zone -> set the file + fire change.
   if (!window.__rsDropWired){
