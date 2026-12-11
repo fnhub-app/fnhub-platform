@@ -358,9 +358,11 @@
       +   '<div class="rs-grid">'
       +     fld('Product / brand name', 'rs-o-product_name', o.product_name, { ph: 'e.g. Nation Pathways' })
       +     fld('Business / corporation number', 'rs-o-business_number', o.business_number, { ph: 'Optional' })
+      +     fld('GST/HST number', 'rs-o-gst_hst_number', o.gst_hst_number, { ph: 'Optional' })
+      +     fld('Incorporation date', 'rs-o-incorporation_date', (o.incorporation_date ? String(o.incorporation_date).slice(0, 10) : ''), { type: 'date' })
+      +     fld('Fiscal year-end', 'rs-o-fiscal_year_end', o.fiscal_year_end, { ph: 'e.g. December 31' })
       +     fld('Authorized signatory', 'rs-o-signatory_name', o.signatory_name)
       +     fld('Signatory title', 'rs-o-signatory_title', o.signatory_title, { ph: 'e.g. Owner, President' })
-      +     fld('GST/HST number', 'rs-o-gst_hst_number', o.gst_hst_number, { ph: 'Optional' })
       +     fld('Notes', 'rs-o-notes', o.notes, { area: true, full: true })
       +   '</div>'
       +   (o.updated_at ? '<p class="note">Last updated ' + esc(String(o.updated_at).slice(0, 10)) + (o.updated_by ? ' by ' + esc(o.updated_by) : '') + '.</p>' : '')
@@ -375,13 +377,90 @@
     mount.innerHTML = '<div class="card"><p class="sub" style="margin:0;">Loading&hellip;</p></div>';
     try { var rows = await getJson('/platform_owner?id=eq.1&select=*'); S.owner = (rows && rows[0]) || null; }
     catch (e){ mount.innerHTML = '<div class="card"><p class="sub" style="margin:0;color:var(--danger);">Could not load the business profile: ' + esc(String(e && e.message || e)) + '</p></div>'; return; }
-    mount.innerHTML = ownerCardHtml();
+    mount.innerHTML = ownerCardHtml() + corpDocsCardHtml();
+    renderCorpDocs();
   };
+
+  // ---- Corporate documents repository ----------------------------------------
+  // Minute book, articles, bylaws, GST/HST registration, etc. - stored in the
+  // control-plane 'nation-docs' bucket under corporate/, metadata in
+  // platform_corporate_docs (super-admin only). Schema: corporate_docs.sql.
+  var CORP_CATS = [
+    ['minute_book', 'Minute book'], ['articles', 'Articles of incorporation'], ['bylaws', 'Bylaws'],
+    ['gst_hst', 'GST/HST registration'], ['shareholder', 'Shareholder register'], ['tax', 'Tax filings'],
+    ['insurance', 'Insurance'], ['banking', 'Banking'], ['other', 'Other']
+  ];
+  function corpCatLabel(k){ for (var i = 0; i < CORP_CATS.length; i++){ if (CORP_CATS[i][0] === k) return CORP_CATS[i][1]; } return k || 'Other'; }
+  function _corpSafeName(n){ return String(n || 'file').replace(/[^\w.\- ]/g, '_').slice(0, 120); }
+  function corpDocsCardHtml(){
+    return '<div class="card" id="rs-corp-card"><h3>Corporate documents</h3>'
+      + '<p class="sub" style="margin:0 0 4px;">The minute book, articles of incorporation, bylaws, GST/HST registration, shareholder register, tax filings and the like &mdash; kept in one place with the business profile. Stored privately on the control plane; super-admins only.</p>'
+      + '<div class="btns" style="align-items:center;">'
+      +   '<label class="btn sm ghost" for="rs-corp-file" style="cursor:pointer;">Upload document</label>'
+      +   '<input type="file" id="rs-corp-file" accept="application/pdf,image/*" style="display:none;"/>'
+      +   '<select id="rs-corp-cat" style="max-width:240px;">' + CORP_CATS.map(function(c){ return '<option value="' + c[0] + '">' + esc(c[1]) + '</option>'; }).join('') + '</select>'
+      + '</div>'
+      + msgBox('rs-corp-msg')
+      + '<div id="rs-corp-list" style="margin-top:12px;"><p class="sub">Loading&hellip;</p></div>'
+      + '</div>';
+  }
+  async function renderCorpDocs(){
+    var host = document.getElementById('rs-corp-list'); if (!host) return;
+    var docs = [];
+    try { docs = await getJson('/platform_corporate_docs?order=uploaded_at.desc'); }
+    catch (e){ host.innerHTML = '<p class="note" style="color:var(--danger);">Run <code>supabase/platform/corporate_docs.sql</code> on the platform project, then reload.</p>'; return; }
+    if (!docs || !docs.length){ host.innerHTML = '<div class="empty" style="padding:20px;text-align:center;color:var(--muted);font-size:13px;border:1px solid var(--line);border-radius:10px;">No documents yet.</div>'; return; }
+    var rows = docs.map(function(d){
+      var when = ''; try { when = new Date(d.uploaded_at).toLocaleDateString(); } catch(e){}
+      return '<tr>'
+        + '<td><b>' + esc(d.name) + '</b></td>'
+        + '<td style="font-size:11px;color:var(--muted);">' + esc(corpCatLabel(d.category)) + '</td>'
+        + '<td style="font-size:11px;color:var(--muted);">' + esc(when) + (d.uploaded_by ? ' &middot; ' + esc(d.uploaded_by) : '') + '</td>'
+        + '<td class="num"><div class="btns" style="justify-content:flex-end;margin:0;">'
+        +   btn('View', 'rs-corp-view', ' data-path="' + esc(d.path) + '"', 'ghost')
+        +   btn('Download', 'rs-corp-dl', ' data-path="' + esc(d.path) + '" data-name="' + esc(d.name) + '"', 'ghost')
+        +   btn('Delete', 'rs-corp-del', ' data-id="' + esc(d.id) + '" data-path="' + esc(d.path) + '"', 'danger')
+        + '</div></td></tr>';
+    }).join('');
+    host.innerHTML = '<div class="tbl-wrap"><table><thead><tr><th>Document</th><th>Type</th><th>Added</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+  async function corpUpload(file){
+    if (!file) return;
+    var cat = v('rs-corp-cat') || 'other';
+    var path = 'corporate/' + Date.now() + '_' + _corpSafeName(file.name);
+    K().setMsg('rs-corp-msg', 'Uploading ' + file.name + '…', '');
+    try {
+      var up = await K().afetch(K().STORE + '/object/' + K().DOC_BUCKET + '/' + encodeURI(path), {
+        method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+      if (!up.ok){ var t = ''; try { t = await up.text(); } catch(e){} throw new Error(t.slice(0, 120)); }
+      var r = await K().api('POST', '/platform_corporate_docs', {
+        name: file.name, category: cat, path: path, size_bytes: file.size || null, uploaded_by: K().jwtEmail() }, 'return=minimal');
+      if (!r.ok){ var t2 = ''; try { t2 = await r.text(); } catch(e){} throw new Error(t2.slice(0, 120) || 'metadata write failed'); }
+      await K().audit('corp_doc_added', 'platform_corporate_docs', file.name);
+      K().setMsg('rs-corp-msg', 'Added ' + file.name + '.', 'ok');
+      renderCorpDocs();
+    } catch (e){ K().setMsg('rs-corp-msg', 'Upload failed: ' + String(e && e.message || e)); }
+  }
+  async function corpOpen(path, download, name){
+    var r = await K().afetch(K().STORE + '/object/sign/' + K().DOC_BUCKET + '/' + encodeURI(path), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600 }) });
+    var url = null; if (r.ok){ var d = {}; try { d = await r.json(); } catch(e){} url = (d && d.signedURL) ? (K().STORE + d.signedURL) : null; }
+    if (!url){ K().dlgAlert('Could not open the document.'); return; }
+    if (download){ var sep = url.indexOf('?') >= 0 ? '&' : '?'; url += sep + 'download=' + encodeURIComponent(name || ''); }
+    window.open(url, '_blank', 'noopener');
+  }
+  async function corpDelete(id, path){
+    if (!(await K().dlgConfirm('Delete this document? This cannot be undone.', { title: 'Delete document', okText: 'Delete' }))) return;
+    try { await K().afetch(K().STORE + '/object/' + K().DOC_BUCKET + '/' + encodeURI(path), { method: 'DELETE' }); } catch(e){}
+    var r = await K().api('DELETE', '/platform_corporate_docs?id=eq.' + encodeURIComponent(id), null, 'return=minimal');
+    if (r.ok){ await K().audit('corp_doc_deleted', 'platform_corporate_docs', path); renderCorpDocs(); }
+    else { K().dlgAlert('Could not delete the document.'); }
+  }
 
   window.rsSaveOwner = async function(){
     var b = readParty('rs-o-');
     if (!b.legal_name){ K().setMsg('rs-o-msg', 'Legal name is required.'); return; }
-    ['product_name','business_number','signatory_name','signatory_title','gst_hst_number','notes'].forEach(function(k){ b[k] = v('rs-o-' + k) || null; });
+    ['product_name','business_number','signatory_name','signatory_title','gst_hst_number','incorporation_date','fiscal_year_end','notes'].forEach(function(k){ b[k] = v('rs-o-' + k) || null; });
     b.logo = S._ownerLogo || null;
     b.id = 1; b.updated_by = K().jwtEmail(); b.updated_at = new Date().toISOString();
     var r = await K().api('POST', '/platform_owner', b, 'resolution=merge-duplicates,return=representation');
@@ -1710,6 +1789,9 @@
                                     document.getElementById('rs-sign-type').style.display = m === 'type' ? '' : 'none';
                                     Array.prototype.forEach.call(document.querySelectorAll('.rs-sign-tabs button'), function(b){ b.classList.toggle('on', b.getAttribute('data-mode') === m); }); })(); break;
       case 'rs-agr-pricing-reset': e.preventDefault(); (function(){ var t = document.getElementById('rs-a-pricing_note'); if (t && !t.disabled) t.value = K().feeScheduleSummary(); })(); break;
+      case 'rs-corp-view':        corpOpen(el.getAttribute('data-path') || '', false); break;
+      case 'rs-corp-dl':          corpOpen(el.getAttribute('data-path') || '', true, el.getAttribute('data-name') || ''); break;
+      case 'rs-corp-del':         corpDelete(el.getAttribute('data-id') || '', el.getAttribute('data-path') || ''); break;
     }
   });
   document.addEventListener('input', function(e){
@@ -1721,5 +1803,6 @@
     if (t.id === 'rs-t-type' || t.id === 'rs-t-notice') calcTermEffective();
     if (t.id === 'rs-link-sel') S._linkPick = t.value;   // read before the dialog closes
     if (t.id === 'rs-o-logo-file') handleOwnerLogoPick(t);
+    if (t.id === 'rs-corp-file'){ corpUpload(t.files && t.files[0]); t.value = ''; }
   });
 })();
