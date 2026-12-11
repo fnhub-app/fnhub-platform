@@ -40,6 +40,7 @@
 
   var S = { loaded: false, accounts: [], entries: [], view: 'journal',
             jFrom: '', jTo: '', rTB: today(), rPLfrom: yearStart(), rPLto: today(), rBS: today(),
+            rHSTfrom: yearStart(), rHSTto: today(),
             bank: null, scanBusy: false, invoices: null, invBusy: false };
 
   // ---- Styles (scoped to #bk-root, injected once) ----------------------------
@@ -253,7 +254,7 @@
           var side = num(l.debit) > 0 ? 'Dr' : 'Cr';
           return '<span class="muted">' + side + '</span> ' + esc(l.account_code) + ' ' + esc(a ? a.name : '');
         }).join('<br>');
-        h += '<tr' + (e.void ? '' : ' class="clickable" data-act="bk-view-entry" data-id="' + esc(e.id) + '"') + '>'
+        h += '<tr class="clickable" data-act="bk-view-entry" data-id="' + esc(e.id) + '">'
           + '<td class="muted" style="white-space:nowrap">' + esc(e.entry_date) + '</td>'
           + '<td>' + esc(e.memo || '') + (e.ref ? '<br><span class="muted" style="font-size:11px">Ref: ' + esc(e.ref) + '</span>' : '') + '</td>'
           + '<td style="font-size:12px;line-height:1.5">' + accts + '</td>'
@@ -296,7 +297,50 @@
 
   // ---- Reports ---------------------------------------------------------------
   function viewReports(){
-    return reportTrialBalance() + reportPL() + reportBalanceSheet();
+    return reportTrialBalance() + reportPL() + reportBalanceSheet() + reportHstReturn();
+  }
+  // GST/HST return: sales (line 101), HST collected (103), ITCs (106), net (109),
+  // with the supporting listing of every entry that touched the HST account.
+  function reportHstReturn(){
+    var from = S.rHSTfrom, to = S.rHSTto;
+    var hstAcct = S.accounts.filter(function(a){ return a.subtype === 'hst'; })[0];
+    var hstCode = (hstAcct && hstAcct.code) || '2100';
+    var collected = 0, itc = 0, listing = [];
+    S.entries.forEach(function(e){
+      if (e.void) return;
+      if (from && e.entry_date < from) return;
+      if (to && e.entry_date > to) return;
+      var c = 0, d = 0;
+      (e.lines || []).forEach(function(l){ if (l.account_code === hstCode){ c += num(l.credit); d += num(l.debit); } });
+      if (c > 0.005){ collected += c; listing.push({ date: e.entry_date, memo: e.memo || '', ref: e.ref || '', kind: 'collected', amount: r2(c) }); }
+      if (d > 0.005){ itc += d; listing.push({ date: e.entry_date, memo: e.memo || '', ref: e.ref || '', kind: 'itc', amount: r2(d) }); }
+    });
+    var m = balances(from, to), sales = 0;
+    S.accounts.forEach(function(a){ if (a.type === 'income') sales += -m[a.code].net; });
+    collected = r2(collected); itc = r2(itc); sales = r2(sales);
+    var net = r2(collected - itc);
+    listing.sort(function(a, b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
+    var listRows = listing.map(function(r){
+      return '<tr><td class="muted" style="white-space:nowrap">' + esc(r.date) + '</td>'
+        + '<td>' + esc(r.memo || '(no memo)') + (r.ref ? ' <span class="muted">' + esc(r.ref) + '</span>' : '') + '</td>'
+        + '<td>' + (r.kind === 'collected' ? '<span class="pill income">HST collected</span>' : '<span class="pill expense">ITC</span>') + '</td>'
+        + '<td class="num">' + (r.kind === 'collected' ? money(r.amount) : '') + '</td>'
+        + '<td class="num">' + (r.kind === 'itc' ? money(r.amount) : '') + '</td></tr>';
+    }).join('');
+    return '<div class="bk-card"><div class="bk-card-h"><div><h3>GST/HST Return</h3><p class="sub">' + esc(from) + ' to ' + esc(to) + '</p></div>'
+      + '<div class="btns"><label class="note" style="margin:0">From</label><input type="date" data-act="bk-hst-from" value="' + esc(from) + '" style="padding:6px 8px;font-size:13px;border:1px solid var(--hair);border-radius:8px"/>'
+      + '<label class="note" style="margin:0">To</label><input type="date" data-act="bk-hst-to" value="' + esc(to) + '" style="padding:6px 8px;font-size:13px;border:1px solid var(--hair);border-radius:8px"/></div></div>'
+      + '<div class="tbl-wrap"><table><tbody>'
+      + '<tr><td style="width:60px;color:var(--muted);font-variant-numeric:tabular-nums">101</td><td>Sales &amp; other revenue <span class="muted">(net of tax)</span></td><td class="num">' + money(sales) + '</td></tr>'
+      + '<tr><td style="color:var(--muted)">103</td><td>HST collected on sales</td><td class="num">' + money(collected) + '</td></tr>'
+      + '<tr><td style="color:var(--muted)">106</td><td>Input tax credits (ITCs)</td><td class="num">' + money(itc) + '</td></tr>'
+      + '<tr class="tot"><td style="color:var(--muted)">109</td><td>Net tax &mdash; ' + (net >= 0 ? 'owing to CRA' : 'refund from CRA') + '</td><td class="num ' + (net >= 0 ? '' : 'ok') + '">' + money(Math.abs(net)) + '</td></tr>'
+      + '</tbody></table></div>'
+      + '<div class="bk-card-h" style="border-top:1px solid var(--line)"><div><h3 style="font-size:13px">Listing</h3><p class="sub">Every entry that touched GST/HST Payable (' + esc(hstCode) + ')</p></div></div>'
+      + '<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Entry</th><th>Type</th><th class="num">Collected</th><th class="num">ITC</th></tr></thead><tbody>'
+      + (listRows || '<tr><td colspan="5"><div class="empty">No HST activity in this period.</div></td></tr>')
+      + '</tbody><tfoot><tr class="tot"><td colspan="3">Totals</td><td class="num">' + money(collected) + '</td><td class="num">' + money(itc) + '</td></tr></tfoot></table></div></div>'
+      + '<p class="note">Net tax = HST collected (line 103) minus ITCs (line 106). A positive figure is remitted to the CRA; a negative figure is a refund. Meals &amp; entertainment entries claim only 50% of their HST as an ITC, per the CRA rule.</p>';
   }
   function reportTrialBalance(){
     var m = balances('', S.rTB);
@@ -784,25 +828,30 @@
     };
   }
 
-  function openGeneralJournal(){
+  // General journal editor. With no argument it posts a NEW entry; passed an
+  // existing entry (from the detail popup's Edit button) it pre-fills and
+  // updates that entry in place.
+  function openGeneralJournal(edit){
+    var isEdit = !!(edit && edit.id);
     var body =
       '<div class="bk-grid2">'
-      + '<div><label>Date</label><input type="date" id="bk-f-date" value="' + esc(today()) + '"/></div>'
-      + '<div><label>Reference</label><input type="text" id="bk-f-ref" placeholder="optional"/></div>'
-      + '<div class="full"><label>Memo</label><input type="text" id="bk-f-memo" placeholder="What is this entry for?"/></div>'
+      + '<div><label>Date</label><input type="date" id="bk-f-date" value="' + esc(isEdit ? (edit.entry_date || today()) : today()) + '"/></div>'
+      + '<div><label>Reference</label><input type="text" id="bk-f-ref" value="' + esc(isEdit ? (edit.ref || '') : '') + '" placeholder="optional"/></div>'
+      + '<div class="full"><label>Memo</label><input type="text" id="bk-f-memo" value="' + esc(isEdit ? (edit.memo || '') : '') + '" placeholder="What is this entry for?"/></div>'
       + '</div>'
+      + (isEdit ? '<p class="note" style="margin-top:8px">Editing a posted entry. If it was reconciled to a bank statement, that will be cleared so you can re-match it.</p>' : '')
       + '<label style="margin-top:14px">Lines</label><div id="bk-jl"></div>'
       + '<button class="btn sm ghost" type="button" id="bk-jl-add" style="margin-top:8px">+ Add line</button>'
       + '<div class="bal" style="display:flex;justify-content:space-between;margin-top:12px;font-weight:700;font-size:13px"><span id="bk-jl-dr">Debits 0.00</span><span id="bk-jl-cr">Credits 0.00</span></div>'
       + '<div class="bk-err" id="bk-err"></div>';
-    var foot = '<span class="sp"></span><button class="btn ghost" type="button" id="bk-cancel">Cancel</button><button class="btn" type="button" id="bk-save">Post entry</button>';
-    openModal('General journal entry', body, foot);
+    var foot = '<span class="sp"></span><button class="btn ghost" type="button" id="bk-cancel">Cancel</button><button class="btn" type="button" id="bk-save">' + (isEdit ? 'Save changes' : 'Post entry') + '</button>';
+    openModal(isEdit ? 'Edit journal entry' : 'General journal entry', body, foot);
     var wrap = document.getElementById('bk-jl');
-    function addRow(){
+    function addRow(code, dr, cr){
       var row = document.createElement('div'); row.className = 'bk-jl-row';
-      row.innerHTML = '<select class="jl-acct">' + acctOptions(null, '') + '</select>'
-        + '<input class="jl-dr" type="number" step="0.01" placeholder="Debit"/>'
-        + '<input class="jl-cr" type="number" step="0.01" placeholder="Credit"/>'
+      row.innerHTML = '<select class="jl-acct">' + acctOptions(null, code || '') + '</select>'
+        + '<input class="jl-dr" type="number" step="0.01" placeholder="Debit" value="' + esc(dr != null && dr !== '' ? dr : '') + '"/>'
+        + '<input class="jl-cr" type="number" step="0.01" placeholder="Credit" value="' + esc(cr != null && cr !== '' ? cr : '') + '"/>'
         + '<button class="bk-jl-rm" type="button" title="Remove">&times;</button>';
       wrap.appendChild(row);
       row.querySelector('.bk-jl-rm').onclick = function(){ row.parentNode.removeChild(row); recalc(); };
@@ -817,7 +866,10 @@
       document.getElementById('bk-jl-dr').textContent = 'Debits ' + money(dr);
       document.getElementById('bk-jl-cr').innerHTML = 'Credits ' + money(cr) + (bal ? ' <span class="ok">balanced</span>' : '');
     }
-    addRow(); addRow();
+    if (isEdit && (edit.lines || []).length){
+      (edit.lines || []).forEach(function(l){ addRow(l.account_code, num(l.debit) > 0 ? num(l.debit) : '', num(l.credit) > 0 ? num(l.credit) : ''); });
+    } else { addRow(); addRow(); }
+    recalc();
     document.getElementById('bk-jl-add').onclick = function(){ addRow(); };
     document.getElementById('bk-cancel').onclick = closeModal;
     document.getElementById('bk-save').onclick = async function(){
@@ -826,16 +878,37 @@
       Array.prototype.forEach.call(wrap.querySelectorAll('.bk-jl-row'), function(r){
         lines.push({ account_code: r.querySelector('.jl-acct').value, debit: num(r.querySelector('.jl-dr').value), credit: num(r.querySelector('.jl-cr').value) });
       });
+      var fields = { entry_date: document.getElementById('bk-f-date').value || today(),
+                     memo: document.getElementById('bk-f-memo').value.trim(),
+                     ref: document.getElementById('bk-f-ref').value.trim() };
       this.disabled = true;
       try {
-        await postEntry({
-          entry_date: document.getElementById('bk-f-date').value || today(),
-          memo: document.getElementById('bk-f-memo').value.trim(),
-          ref: document.getElementById('bk-f-ref').value.trim(), source: 'manual'
-        }, lines);
+        if (isEdit) await updateEntry(edit.id, fields, lines);
+        else await postEntry({ entry_date: fields.entry_date, memo: fields.memo, ref: fields.ref, source: 'manual' }, lines);
         closeModal(); await window.renderBookkeeping(true);
       } catch (e){ err.textContent = String(e && e.message || e); this.disabled = false; }
     };
+  }
+
+  // Update an existing entry: validate balance, PATCH the entry fields (clearing
+  // the reconciled flag since amounts may have changed), then replace its lines.
+  async function updateEntry(id, fields, lines){
+    var td = 0, tc = 0;
+    lines = lines.filter(function(l){ return num(l.debit) > 0 || num(l.credit) > 0; });
+    lines.forEach(function(l){ td += num(l.debit); tc += num(l.credit); });
+    if (lines.length < 2) throw new Error('An entry needs at least two lines.');
+    if (r2(td) <= 0) throw new Error('Enter an amount.');
+    if (Math.abs(r2(td) - r2(tc)) >= 0.005) throw new Error('Debits (' + money(td) + ') must equal credits (' + money(tc) + ').');
+    var pe = await K().api('PATCH', '/ps_journal_entries?id=eq.' + encodeURIComponent(id),
+      { entry_date: fields.entry_date || today(), memo: fields.memo || null, ref: fields.ref || null, reconciled: false, reconciled_on: null }, 'return=minimal');
+    if (!pe.ok) throw new Error('Could not update the entry (' + pe.status + ').');
+    var del = await K().api('DELETE', '/ps_journal_lines?entry_id=eq.' + encodeURIComponent(id), null, 'return=minimal');
+    if (!del.ok) throw new Error('Could not update the lines (' + del.status + ').');
+    var lBody = lines.map(function(l, i){ var a = acctByCode(l.account_code);
+      return { entry_id: id, account_id: a ? a.id : null, account_code: l.account_code, debit: r2(num(l.debit)), credit: r2(num(l.credit)), line_memo: l.line_memo || null, sort: i }; });
+    var ins = await K().api('POST', '/ps_journal_lines', lBody, 'return=minimal');
+    if (!ins.ok) throw new Error('Could not save the lines (' + ins.status + ').');
+    S.loaded = false;
   }
 
   // ---- View one entry (read-only detail) -------------------------------------
@@ -856,11 +929,23 @@
       + rows + '</tbody></table><div class="bal"><span>Totals</span><span>' + money(td) + ' / ' + money(tc) + '</span></div></div>'
       + (e.attachment_path ? '<p class="note" style="margin-top:12px">&#128206; <button class="btn sm ghost" type="button" data-act="bk-view-doc" data-path="' + esc(e.attachment_path) + '">View attachment</button> <span class="muted">' + esc(e.attachment_name || '') + '</span></p>' : '');
     var foot = '<span class="sp"></span>'
-      + (e.void ? '' : '<button class="btn ghost" type="button" id="bk-void2" data-id="' + esc(e.id) + '">Void this entry</button>')
+      + (e.void
+          ? '<button class="btn ghost" type="button" id="bk-unvoid2">Restore (unvoid)</button>'
+          : '<button class="btn ghost" type="button" id="bk-edit2">Edit</button><button class="btn ghost" type="button" id="bk-void2">Void this entry</button>')
       + '<button class="btn" type="button" id="bk-close2">Close</button>';
-    openModal('Journal entry', body, foot);
+    openModal(e.void ? 'Journal entry (voided)' : 'Journal entry', body, foot);
     document.getElementById('bk-close2').onclick = closeModal;
+    var ed = document.getElementById('bk-edit2'); if (ed) ed.onclick = function(){ closeModal(); openGeneralJournal(e); };
     var v = document.getElementById('bk-void2'); if (v) v.onclick = function(){ closeModal(); voidEntry(e.id); };
+    var uv = document.getElementById('bk-unvoid2'); if (uv) uv.onclick = function(){ closeModal(); unvoidEntry(e.id); };
+  }
+
+  async function unvoidEntry(id){
+    var ok = await K().dlgConfirm('Restore this entry? It will count in the reports and balances again.', { title: 'Restore entry', okText: 'Restore' });
+    if (!ok) return;
+    var r = await K().api('PATCH', '/ps_journal_entries?id=eq.' + encodeURIComponent(id), { void: false }, 'return=minimal');
+    if (!r.ok){ await K().dlgAlert('Could not restore the entry (' + r.status + ').'); return; }
+    await window.renderBookkeeping(true);
   }
 
   async function voidEntry(id){
@@ -980,6 +1065,8 @@
     else if (act === 'bk-pl-from'){ S.rPLfrom = v; window.renderBookkeeping(); }
     else if (act === 'bk-pl-to'){ S.rPLto = v; window.renderBookkeeping(); }
     else if (act === 'bk-bs-date'){ S.rBS = v; window.renderBookkeeping(); }
+    else if (act === 'bk-hst-from'){ S.rHSTfrom = v; window.renderBookkeeping(); }
+    else if (act === 'bk-hst-to'){ S.rHSTto = v; window.renderBookkeeping(); }
     else if (act === 'bk-scan-file'){ _bkScan(el.files && el.files[0]); el.value = ''; }
     else if (act === 'bk-bank-file'){ _bkBank(el.files && el.files[0]); el.value = ''; }
   });
