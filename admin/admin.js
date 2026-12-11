@@ -617,6 +617,8 @@
     { k:'migrations',grp:'Overview', label:'Migrations',    icon:ICO.db,     eyebrow:'Control Plane', title:'Fleet migrations', sub:'Run a SQL migration across every nation' },
     { k:'business',  grp:'Business', label:'Business profile', icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>', eyebrow:'Business', title:'Business profile', sub:'Logo, business name, address and contacts used on invoices and contracts' },
     { k:'resellers', grp:'Business', label:'Resellers',     icon:ICO.users,  eyebrow:'Business',      title:'Resellers',        sub:'Agreements, commission statements, and sales' },
+    { k:'bookkeeping', grp:'Business', label:'Bookkeeping', icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h12a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2z"/><path d="M18 20a2 2 0 0 0 2-2V8"/><path d="M8 8h6M8 12h6M8 16h4"/></svg>', eyebrow:'Business', title:'Bookkeeping', sub:'Double-entry ledger, HST, and Trial Balance / P&amp;L / Balance Sheet' },
+    { k:'businessplan', grp:'Business', label:'Business plan', icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>', eyebrow:'Business', title:'Business plan', sub:'Projections, cash flow, budget vs actual, and a presentable PDF / deck' },
     { k:'pricing',   grp:'Business', label:'Pricing',       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>', eyebrow:'Business', title:'Pricing &amp; rates', sub:'Flat per-home plan, your hourly rate, and the travel rate schedule' },
     { k:'sop',       grp:'System',   label:'Onboarding SOP',icon:ICO.doc,    eyebrow:'System',        title:'Onboarding SOP',   sub:'The standard operating procedure for onboarding a nation' },
     { k:'admins',    grp:'System',   label:'Administrators',icon:ICO.shield, eyebrow:'System',        title:'Administrators',   sub:'Platform administrators and two-factor' }
@@ -942,6 +944,8 @@
       // Business profile + Resellers render lazily (reseller.js) on first open.
       +   panel('business', '<div id="biz-root"><p class="sub" style="margin-top:14px;">Loading&hellip;</p></div>', false)
       +   panel('resellers', '<div id="rs-root"><p class="sub" style="margin-top:14px;">Loading…</p></div>', false)
+      +   panel('bookkeeping', '<div id="bk-root"><p class="sub" style="margin-top:14px;">Loading&hellip;</p></div>', false)
+      +   panel('businessplan', '<div id="bp-root"><p class="sub" style="margin-top:14px;">Loading&hellip;</p></div>', false)
       +   panel('pricing',   '<div id="pricing-root"><p class="sub" style="margin-top:14px;">Loading&hellip;</p></div>', false)
       +   panel('admins',    adminsCard(admins, meEmail), false)
       + '</div>'   // panels wrapper
@@ -2187,6 +2191,8 @@
     }
     if (name === 'business' && typeof window.renderBusinessConfig === 'function') window.renderBusinessConfig(document.getElementById('biz-root'));
     if (name === 'resellers' && typeof window.renderResellers === 'function') window.renderResellers();
+    if (name === 'bookkeeping' && typeof window.renderBookkeeping === 'function') window.renderBookkeeping();
+    if (name === 'businessplan' && typeof window.renderBusinessPlan === 'function') window.renderBusinessPlan();
     if (name === 'support' && typeof window.renderPlatformSupport === 'function') window.renderPlatformSupport();
     if (name === 'requests' && typeof window.renderBuildTickets === 'function') window.renderBuildTickets();
     if (name === 'pricing'  && typeof window.renderPricing === 'function') window.renderPricing();
@@ -6247,7 +6253,8 @@
   // Helpers shared with reseller.js (loaded after this file). The panel's
   // internals stay closure-private; this is the deliberate, minimal surface.
   window._adminKit = {
-    api: api, esc: esc, audit: audit, money: _money, setMsg: setMsg,
+    api: api, afetch: afetch, PBASE: PBASE, esc: esc, audit: audit, money: _money, setMsg: setMsg,
+    getAT: getAT,
     setMsgWithView: setMsgWithView, ensureJsPdf: ensureJsPdf, renderMarkerPdf: renderMarkerPdf, loadLogoDataUrl: loadLogoDataUrl,
     dlgAlert: dlgAlert, dlgConfirm: dlgConfirm, dlgPrompt: dlgPrompt, dlgForm: dlgForm,
     estCost: estCost, jwtEmail: jwtEmail, nations: function(){ return _nations; },
