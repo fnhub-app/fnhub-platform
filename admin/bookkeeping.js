@@ -662,6 +662,7 @@
       + '<div class="full"><label>Attach invoice / receipt <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)">(optional - PDF or image)</span></label><label class="bk-drop compact"><input type="file" id="bk-f-doc" accept="image/*,application/pdf"/><span class="ic">↑</span><span class="t">Attach a file</span><span class="s">Drag &amp; drop or click to choose</span></label><div id="bk-f-doc-name" class="muted" style="font-size:12px;margin-top:4px"></div></div>'
       + '</div>'
       + '<div class="bk-prev" id="bk-prev"></div>'
+      + '<div class="note" id="bk-me-note" style="margin-top:8px"></div>'
       + '<div class="bk-err" id="bk-err"></div>';
     var foot = '<span class="sp"></span><button class="btn ghost" type="button" id="bk-cancel">Cancel</button><button class="btn" type="button" id="bk-save">Post entry</button>';
     openModal(isInc ? 'Record income' : 'Record expense', body, foot);
@@ -689,11 +690,26 @@
                  { account_code: catCode, debit: 0, credit: sp.net }];
         if (sp.hst > 0) lines.push({ account_code: '2100', debit: 0, credit: sp.hst });
       } else {
+        var cat = acctByCode(catCode);
+        var isME = !!(cat && cat.subtype === 'meals_entertainment');
+        if (isME){
+          // CRA 50% meals & entertainment rule (ITA s.67.1): half the net is
+          // deductible, the other half plus the non-claimable half of the HST
+          // is non-deductible, and only 50% of the HST is an input tax credit.
+          var ded = r2(sp.net * 0.5), nondedNet = r2(sp.net - ded);
+          var itc = r2(sp.hst * 0.5), nondedHst = r2(sp.hst - itc);
+          var nondedCode = acctByCode('5036') ? '5036' : catCode;
+          lines = [{ account_code: catCode, debit: ded, credit: 0 }];
+          if (nondedNet + nondedHst > 0) lines.push({ account_code: nondedCode, debit: r2(nondedNet + nondedHst), credit: 0 });
+          if (itc > 0) lines.push({ account_code: '2100', debit: itc, credit: 0 });
+          lines.push({ account_code: cashCode, debit: 0, credit: sp.total });
+          return { sp: sp, lines: lines, me: true };
+        }
         lines = [{ account_code: catCode, debit: sp.net, credit: 0 }];
         if (sp.hst > 0) lines.push({ account_code: '2100', debit: sp.hst, credit: 0 });
         lines.push({ account_code: cashCode, debit: 0, credit: sp.total });
       }
-      return { sp: sp, lines: lines };
+      return { sp: sp, lines: lines, me: false };
     }
     function recalc(){
       var c = current();
@@ -709,6 +725,10 @@
         + '<tr class="muted" style="font-size:10px;text-transform:uppercase;letter-spacing:.4px"><td>Account</td><td class="num">Debit</td><td class="num">Credit</td></tr>'
         + rows + '</tbody></table>'
         + '<div class="bal"><span>Total</span><span>' + money(c.sp.total) + '</span></div>';
+      var meNote = document.getElementById('bk-me-note');
+      if (meNote) meNote.innerHTML = c.me
+        ? '<span class="ok">CRA 50% meals &amp; entertainment rule applied</span> &mdash; half the cost is deductible, the other half (and half the HST) is recorded as non-deductible, and only 50% of the HST is claimed as an input tax credit.'
+        : '';
     }
     ['bk-f-amt', 'bk-f-hst', 'bk-f-rate', 'bk-f-cash', 'bk-f-cat'].forEach(function(id){
       var el = document.getElementById(id); if (el){ el.oninput = recalc; el.onchange = recalc; }

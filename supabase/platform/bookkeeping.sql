@@ -109,6 +109,8 @@ insert into public.ps_gl_accounts (code, name, type, subtype, normal_balance, is
   ('5010', 'Software & SaaS',               'expense',   null,               'debit',  false, 20),
   ('5020', 'Contractors & Subcontractors',  'expense',   null,               'debit',  false, 30),
   ('5030', 'Travel',                        'expense',   null,               'debit',  false, 40),
+  ('5035', 'Meals & Entertainment',         'expense',   'meals_entertainment',  'debit', false, 45),
+  ('5036', 'Meals & Entertainment - 50% non-deductible', 'expense', 'meals_nondeductible', 'debit', false, 46),
   ('5040', 'Office & Supplies',             'expense',   null,               'debit',  false, 50),
   ('5050', 'Marketing & Advertising',       'expense',   null,               'debit',  false, 60),
   ('5060', 'Bank & Processing Fees',        'expense',   null,               'debit',  false, 70),
