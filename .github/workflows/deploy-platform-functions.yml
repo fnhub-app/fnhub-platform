@@ -49,6 +49,7 @@ on:
       - 'supabase/functions/platform-ticket-intake/**'
       - 'supabase/functions/send-notification/**'
       - 'supabase/functions/platform-assist/**'
+      - 'supabase/functions/platform-plan-assist/**'
       - 'supabase/functions/scrape-travel-rates/**'
       - 'supabase/functions/_shared/**'
       - '.github/workflows/deploy-platform-functions.yml'
@@ -111,6 +112,8 @@ jobs:
           supabase functions deploy send-notification --project-ref "$REF" --yes
           echo "──── Deploying platform-assist to $REF (JWT verify ON; super-admin-gated admin help chat) ────"
           supabase functions deploy platform-assist --project-ref "$REF" --yes
+          echo "──── Deploying platform-plan-assist to $REF (JWT verify ON; super-admin-gated business-plan drafting + web research) ────"
+          supabase functions deploy platform-plan-assist --project-ref "$REF" --yes
           echo "──── Deploying scrape-travel-rates to $REF (JWT verify ON; super-admin-gated NJC rate fetch) ────"
           supabase functions deploy scrape-travel-rates --project-ref "$REF" --yes
           echo "Platform functions deployed."
