@@ -1089,95 +1089,213 @@
   // Two CRA methods, both supported: the per-km allowance (reimburse the owner
   // tax-free at the prescribed rate) or actual vehicle expenses x business-use %.
   // A trip logbook (ps_mileage_log) backs the claim. Use one method, not both.
-  function mileRates(){
-    var d = { t1: 0.70, lim: 5000, t2: 0.64 };
-    try { var v = JSON.parse(localStorage.getItem('bk_mile_rates') || 'null'); if (v){ d.t1 = num(v.t1) || d.t1; d.lim = num(v.lim) || d.lim; d.t2 = num(v.t2) || d.t2; } } catch(e){}
+  // Prescribed per-km rates are set per CALENDAR YEAR and adjusted for the
+  // province/territory (territories add $0.04/km). Config, annual odometer and
+  // fiscal year-end live in localStorage (single-tenant owner tool).
+  var MILE_DEFAULT_RATES = { '2024': { t1: 0.70, t2: 0.64 }, '2025': { t1: 0.72, t2: 0.66 }, '2026': { t1: 0.73, t2: 0.67 } };
+  var MILE_TERRITORIES = { NT: 1, YT: 1, NU: 1 };
+  function mileConfig(){
+    var d = { byYear: {}, lim: 5000, province: 'ON', terr: 0.04, fiscalYE: '12-31', odo: {} };
+    try {
+      var v2 = JSON.parse(localStorage.getItem('bk_mile_cfg') || 'null');
+      if (v2){ d.lim = num(v2.lim) || d.lim; d.province = v2.province || d.province; d.terr = (v2.terr != null ? num(v2.terr) : d.terr); d.fiscalYE = v2.fiscalYE || d.fiscalYE; d.byYear = Object.assign({}, v2.byYear || {}); d.odo = Object.assign({}, v2.odo || {}); }
+      else { var old = JSON.parse(localStorage.getItem('bk_mile_rates') || 'null'); if (old){ d.lim = num(old.lim) || d.lim; d.byYear[String(new Date().getUTCFullYear())] = { t1: num(old.t1) || 0.73, t2: num(old.t2) || 0.67 }; } }
+    } catch(e){}
+    for (var k in MILE_DEFAULT_RATES){ if (!d.byYear[k]) d.byYear[k] = { t1: MILE_DEFAULT_RATES[k].t1, t2: MILE_DEFAULT_RATES[k].t2 }; }
     return d;
   }
-  function saveMileRates(r){ try { localStorage.setItem('bk_mile_rates', JSON.stringify(r)); } catch(e){} }
-  function allowanceFor(businessKm){
-    var r = mileRates(), km = num(businessKm);
-    return r2(Math.min(km, r.lim) * r.t1 + Math.max(0, km - r.lim) * r.t2);
+  function saveMileConfig(c){ try { localStorage.setItem('bk_mile_cfg', JSON.stringify(c)); } catch(e){} }
+  function ratesForYear(y){
+    var c = mileConfig(), yr = c.byYear[String(y)] || MILE_DEFAULT_RATES[String(y)] || MILE_DEFAULT_RATES['2026'];
+    var top = MILE_TERRITORIES[c.province] ? num(c.terr) : 0;
+    return { t1: r2(num(yr.t1) + top), t2: r2(num(yr.t2) + top), lim: num(c.lim) || 5000, province: c.province, terr: top, baseT1: num(yr.t1), baseT2: num(yr.t2) };
   }
+  // Allowance across business trips in date order, splitting a single trip at the
+  // 5,000 km line so the rate steps down mid-trip when the cumulative crosses it.
+  function tieredAllowance(bizTrips, year){
+    var r = ratesForYear(year), lim = r.lim, cum = 0, total = 0, byId = {};
+    bizTrips.forEach(function(t){
+      var km = num(t.km), before = cum, after = cum + km;
+      var hi = Math.max(0, Math.min(after, lim) - Math.min(before, lim));
+      var lo = r2(km - hi), amt = r2(hi * r.t1 + lo * r.t2);
+      cum = after; total = r2(total + amt); byId[t.id] = amt;
+    });
+    return { total: total, byId: byId, rate: r };
+  }
+  function tripsForYear(y){ return (S.trips || []).filter(function(t){ return String(t.trip_date || '').slice(0, 4) === String(y); }); }
+  function fiscalDeadline(year, ye){
+    var p = String(ye || '12-31').split('-'), mm = parseInt(p[0], 10) || 12, dd = parseInt(p[1], 10) || 31;
+    var yeD = new Date(Date.UTC(parseInt(year, 10), mm - 1, dd)), due = new Date(yeD.getTime() + 180 * 864e5);
+    function lbl(d){ return d.toISOString().slice(0, 10); }
+    return { yeLabel: lbl(yeD), dueLabel: lbl(due), dueDate: due };
+  }
+  function deadlineWarn(dl){ try { return Date.now() >= dl.dueDate.getTime() - 30 * 864e5; } catch(e){ return false; } }
   async function loadTrips(force){
     if (S.trips && !force) return;
     try { var r = await K().api('GET', '/ps_mileage_log?order=trip_date.desc'); S.trips = r.ok ? (await r.json()) : []; }
     catch (e){ S.trips = []; }
   }
   function mileSummary(y){
-    var tot = 0, biz = 0;
-    (S.trips || []).forEach(function(t){ if (String(t.trip_date || '').slice(0, 4) !== String(y)) return; var km = num(t.km); tot += km; if (t.is_business) biz += km; });
-    tot = r2(tot); biz = r2(biz);
-    return { total: tot, business: biz, personal: r2(tot - biz), pct: tot > 0 ? Math.round(biz / tot * 1000) / 10 : 0, allowance: allowanceFor(biz) };
+    var all = tripsForYear(y);
+    var biz = all.filter(function(t){ return t.is_business; }).slice().sort(function(a, b){ return String(a.trip_date || '').localeCompare(String(b.trip_date || '')); });
+    var bizKm = 0, parking = 0, tripTotal = 0;
+    biz.forEach(function(t){ bizKm += num(t.km); });
+    all.forEach(function(t){ parking += num(t.parking); tripTotal += num(t.km); });
+    var ta = tieredAllowance(biz, y);
+    var c = mileConfig(), odo = c.odo && c.odo[String(y)];
+    var odoTotal = odo && num(odo.close) > num(odo.open) ? r2(num(odo.close) - num(odo.open)) : 0;
+    var total = odoTotal || r2(tripTotal);
+    bizKm = r2(bizKm);
+    return { total: total, business: bizKm, personal: r2(Math.max(0, total - bizKm)), pct: total > 0 ? Math.round(bizKm / total * 1000) / 10 : 0,
+      allowance: ta.total, byId: ta.byId, rate: ta.rate, parking: r2(parking), odoTotal: odoTotal, tripTotal: r2(tripTotal) };
   }
   function viewVehicle(){
-    var y = S.mYear, sm = mileSummary(y), rates = mileRates();
-    var vehAcct = acctByCode('5031'), vehExp = 0;
-    if (vehAcct){ var m = balances(y + '-01-01', y + '-12-31'); vehExp = m['5031'] ? m['5031'].net : 0; }
-    var vehDeductible = r2(vehExp * (sm.pct / 100));
+    var y = S.mYear, sm = mileSummary(y), c = mileConfig(), r = sm.rate;
     var posted = (S.entries || []).some(function(e){ return !e.void && e.source === 'mileage' && String(e.ref) === 'MILE-' + y; });
     var years = {}; (S.trips || []).forEach(function(t){ var yy = String(t.trip_date || '').slice(0, 4); if (yy) years[yy] = 1; });
-    years[String(new Date().getUTCFullYear())] = 1; years[String(y)] = 1;
+    years[String(new Date().getUTCFullYear())] = 1; years[String(y)] = 1; Object.keys(MILE_DEFAULT_RATES).forEach(function(k){ years[k] = 1; });
     var yrOpts = Object.keys(years).sort().reverse().map(function(yy){ return '<option value="' + yy + '"' + (String(yy) === String(y) ? ' selected' : '') + '>' + yy + '</option>'; }).join('');
-    var h = '<div class="bk-bar"><div class="btns"><button class="btn sm" type="button" data-act="bk-trip-new">+ Log a trip</button></div>'
+    var provOpts = ['ON','AB','BC','MB','NB','NL','NS','PE','QC','SK','NT','YT','NU'].map(function(p){ return '<option value="' + p + '"' + (p === c.province ? ' selected' : '') + '>' + p + '</option>'; }).join('');
+    var hiLeft = Math.max(0, (r.lim || 5000) - sm.business);
+    var h = '<div class="bk-bar"><div class="btns"><button class="btn sm" type="button" data-act="bk-trip-new">+ Log a trip</button>'
+      + '<button class="btn sm ghost" type="button" data-act="bk-mile-report" data-year="' + y + '">Download ' + y + ' claim (PDF)</button></div>'
       + '<span class="sp"></span><label class="note" style="margin:0">Year</label><select data-act="bk-mile-year" style="padding:6px 8px;font-size:13px;border:1px solid var(--hair);border-radius:8px">' + yrOpts + '</select></div>';
     h += '<div class="bk-kpis">'
-      + kpi('Total km', (sm.total).toLocaleString(), 'All trips in ' + y)
+      + kpi('Total km', (sm.total).toLocaleString(), sm.odoTotal ? 'From odometer' : 'From logged trips')
       + kpi('Business km', (sm.business).toLocaleString(), sm.pct + '% business use')
-      + kpi('Per-km allowance', money(sm.allowance), 'CRA reimbursement')
-      + kpi('Actual-method deductible', vehAcct ? money(vehDeductible) : '—', vehAcct ? ('5031 x ' + sm.pct + '%') : 'Add 5031 Vehicle')
+      + kpi('Per-km allowance', money(sm.allowance), 'Owed to you (YTD, tiered)')
+      + kpi('High-rate km left', hiLeft.toLocaleString(), 'of ' + (r.lim || 5000).toLocaleString() + ' at $' + r.t1.toFixed(2) + '/km')
       + '</div>';
-    h += '<div class="bk-card"><div class="bk-card-h"><div><h3 style="font-size:13px">CRA per-km rate</h3><p class="sub">Set the current prescribed rate; the allowance pays this per business km, at the lower rate past the threshold.</p></div></div>'
-      + '<div class="bk-bar" style="padding:2px 16px 14px"><label class="note" style="margin:0">First</label><input type="number" step="1" data-mile="lim" value="' + esc(rates.lim) + '" style="width:90px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px"/>'
-      + '<label class="note" style="margin:0">km at $</label><input type="number" step="0.01" data-mile="t1" value="' + esc(rates.t1) + '" style="width:80px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px"/>'
-      + '<label class="note" style="margin:0">then $</label><input type="number" step="0.01" data-mile="t2" value="' + esc(rates.t2) + '" style="width:80px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px"/>'
-      + '<label class="note" style="margin:0">/km</label><button class="btn sm ghost" type="button" data-act="bk-mile-rate-save">Save rate</button></div></div>';
-    h += '<div class="bk-card"><div class="bk-card-h"><div><h3 style="font-size:13px">Record mileage reimbursement</h3><p class="sub">Books the ' + y + ' per-km allowance as Dr 5031 Vehicle &amp; Mileage / Cr 2200 Shareholder Loan — the business owes the owner a tax-free allowance.</p></div>'
-      + '<div class="btns">' + (posted ? '<span class="pill income">Posted for ' + y + '</span>' : '<button class="btn sm" type="button" data-act="bk-mile-post" data-year="' + y + '">Post ' + money(sm.allowance) + '</button>') + '</div></div></div>';
-    var rows = (S.trips || []).filter(function(t){ return String(t.trip_date || '').slice(0, 4) === String(y); }).map(function(t){
+    // Rate editor (per calendar year + province top-up)
+    h += '<div class="bk-card"><div class="bk-card-h"><div><h3 style="font-size:13px">CRA prescribed rate &mdash; ' + y + '</h3><p class="sub">Rates are set per calendar year; territories (NT/YT/NU) add $' + num(c.terr).toFixed(2) + '/km. Confirm each year on CRA\'s Automobile Allowance Rates page.</p></div></div>'
+      + '<div class="bk-bar" style="padding:2px 16px 14px;flex-wrap:wrap"><label class="note" style="margin:0">First</label><input type="number" step="1" data-mile="lim" value="' + esc(c.lim) + '" style="width:80px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px"/>'
+      + '<label class="note" style="margin:0">km at $</label><input type="number" step="0.01" data-mile="t1" value="' + esc(r.baseT1) + '" style="width:76px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px"/>'
+      + '<label class="note" style="margin:0">then $</label><input type="number" step="0.01" data-mile="t2" value="' + esc(r.baseT2) + '" style="width:76px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px"/>'
+      + '<label class="note" style="margin:0">/km &nbsp; Province</label><select data-mile="prov" style="padding:6px 8px;font-size:13px;border:1px solid var(--hair);border-radius:8px">' + provOpts + '</select>'
+      + '<button class="btn sm ghost" type="button" data-act="bk-mile-rate-save" data-year="' + y + '">Save rate</button>'
+      + (r.terr > 0 ? '<span class="note" style="margin:0">Territory rate: $' + r.t1.toFixed(2) + ' / $' + r.t2.toFixed(2) + '</span>' : '') + '</div></div>';
+    // Annual odometer (true total km -> accurate business-use %)
+    var odo = (c.odo && c.odo[String(y)]) || {};
+    h += '<div class="bk-card"><div class="bk-card-h"><div><h3 style="font-size:13px">Annual odometer &mdash; ' + y + ' (optional)</h3><p class="sub">Opening (year start) and closing (year end) readings give the true total km, so the business-use % is accurate even when you only log business trips.</p></div></div>'
+      + '<div class="bk-bar" style="padding:2px 16px 14px;flex-wrap:wrap"><label class="note" style="margin:0">Opening</label><input type="number" step="1" data-mile="odoOpen" value="' + esc(odo.open != null ? odo.open : '') + '" style="width:120px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px"/>'
+      + '<label class="note" style="margin:0">Closing</label><input type="number" step="1" data-mile="odoClose" value="' + esc(odo.close != null ? odo.close : '') + '" style="width:120px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px"/>'
+      + '<button class="btn sm ghost" type="button" data-act="bk-mile-odo-save" data-year="' + y + '">Save odometer</button>'
+      + (sm.odoTotal ? '<span class="note" style="margin:0">Total ' + sm.odoTotal.toLocaleString() + ' km</span>' : '') + '</div></div>';
+    // Reimbursement + 180-day (ITA 78(4)) reminder
+    var owed = r2(sm.allowance + sm.parking), dl = fiscalDeadline(y, c.fiscalYE), danger = sm.allowance > 0 && deadlineWarn(dl);
+    h += '<div class="bk-card"><div class="bk-card-h"><div><h3 style="font-size:13px">Record mileage reimbursement</h3><p class="sub">Books Dr 5031 Vehicle &amp; Mileage' + (sm.parking > 0 ? ' + Dr 5030 Travel (parking/tolls)' : '') + ' / Cr 2200 Shareholder Loan &mdash; the corporation owes you, the owner, a tax-free allowance.</p></div>'
+      + '<div class="btns">' + (posted ? '<span class="pill income">Posted for ' + y + '</span>' : '<button class="btn sm" type="button" data-act="bk-mile-post" data-year="' + y + '">Post ' + money(owed) + '</button>') + '</div></div>'
+      + '<div style="padding:0 16px 14px"><p class="note" style="margin:0' + (danger ? ';color:#b45309;font-weight:600' : '') + '">Pay the accrued allowance to yourself within 180 days of your fiscal year-end (' + esc(dl.yeLabel) + ') &mdash; by <strong>' + esc(dl.dueLabel) + '</strong> &mdash; or ITA 78(4) defers the corporation\'s deduction until it is paid. <a href="#" data-act="bk-mile-ye" data-year="' + y + '" style="color:#1d4ed8">Change year-end</a></p>'
+      + (sm.parking > 0 ? '<p class="note" style="margin:4px 0 0">Parking &amp; tolls this year: ' + money(sm.parking) + ' (100% deductible, included above).</p>' : '') + '</div></div>';
+    var rows = tripsForYear(y).slice().sort(function(a, b){ return String(b.trip_date || '').localeCompare(String(a.trip_date || '')); }).map(function(t){
+      var routeTxt = (t.start_address || t.end_address) ? ((t.start_address || '?') + ' → ' + (t.end_address || '?')) : '';
+      var allow = t.is_business ? (sm.byId[t.id] != null ? money(sm.byId[t.id]) : '—') : '—';
       return '<tr class="clickable" data-act="bk-trip-edit" data-id="' + esc(t.id) + '"><td class="muted" style="white-space:nowrap">' + esc(t.trip_date || '') + '</td>'
-        + '<td>' + esc(t.purpose || '') + (t.vehicle ? ' <span class="muted">' + esc(t.vehicle) + '</span>' : '') + '</td>'
+        + '<td>' + (esc(t.purpose || '') || '<span class="muted">(no purpose)</span>') + (t.vehicle ? ' <span class="muted">' + esc(t.vehicle) + '</span>' : '')
+        + (t.client ? '<div class="muted" style="font-size:12px">Client: ' + esc(t.client) + '</div>' : '')
+        + (routeTxt ? '<div class="muted" style="font-size:12px">' + esc(routeTxt) + '</div>' : '') + '</td>'
         + '<td>' + (t.is_business ? '<span class="pill income">Business</span>' : '<span class="pill manual">Personal</span>') + '</td>'
         + '<td class="num">' + (num(t.km)).toLocaleString() + ' km</td>'
+        + '<td class="num">' + allow + '</td>'
         + '<td class="right"><button class="btn sm ghost" type="button" data-act="bk-trip-del" data-id="' + esc(t.id) + '">Delete</button></td></tr>';
     }).join('');
-    h += '<div class="bk-card"><div class="bk-card-h"><div><h3>Mileage log ' + y + '</h3><p class="sub">A logbook of trips supports the claim: date, destination, purpose and km. Keep it six years.</p></div></div>'
-      + '<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Purpose / destination</th><th>Type</th><th class="num">Km</th><th></th></tr></thead><tbody>'
-      + (rows || '<tr><td colspan="5"><div class="empty">No trips logged for ' + y + '.</div></td></tr>')
+    h += '<div class="bk-card"><div class="bk-card-h"><div><h3>Mileage log ' + y + '</h3><p class="sub">A logbook of trips supports the claim: date, start, destination, client, purpose and km. Keep it six years.</p></div></div>'
+      + '<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Purpose / destination</th><th>Type</th><th class="num">Km</th><th class="num">Allowance</th><th></th></tr></thead><tbody>'
+      + (rows || '<tr><td colspan="6"><div class="empty">No trips logged for ' + y + '.</div></td></tr>')
       + '</tbody></table></div></div>'
-      + '<p class="note">CRA accepts either method — the per-km allowance, or actual vehicle expenses (booked to 5031) times the business-use % — use one, not both.</p>';
+      + '<p class="note">As an incorporated owner the per-km allowance is your method; actual vehicle costs are not claimed on top of it (that is the sole-proprietor method). If the corporation owned the vehicle, personal use would instead be a T4 taxable benefit.</p>';
     return h;
   }
   function openTripModal(id){
     var t = id ? (S.trips || []).filter(function(x){ return x.id === id; })[0] : null;
     var body = '<div class="bk-grid2">'
       + '<div><label>Date</label><input type="date" id="bk-t-date" value="' + esc(t ? t.trip_date : today()) + '"/></div>'
-      + '<div><label>Kilometres</label><input type="number" step="0.1" id="bk-t-km" value="' + esc(t ? t.km : '') + '" placeholder="0"/></div>'
-      + '<div class="full"><label>Purpose / destination</label><input type="text" id="bk-t-purpose" value="' + esc(t ? (t.purpose || '') : '') + '" placeholder="e.g. Site visit - Moose Cree"/></div>'
       + '<div><label>Type</label><select id="bk-t-type"><option value="business"' + ((!t || t.is_business) ? ' selected' : '') + '>Business</option><option value="personal"' + ((t && !t.is_business) ? ' selected' : '') + '>Personal</option></select></div>'
+      + '<div class="full"><label>Start address</label><input type="text" id="bk-t-start" value="' + esc(t ? (t.start_address || '') : '') + '" placeholder="e.g. 123 Main St, Hearst ON"/></div>'
+      + '<div class="full"><label>End address</label><input type="text" id="bk-t-end" value="' + esc(t ? (t.end_address || '') : '') + '" placeholder="e.g. 1 Bay Rd, Constance Lake ON"/></div>'
+      + '<div class="full"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'
+        + '<button class="btn sm ghost" type="button" id="bk-t-calc">Calculate km from addresses</button>'
+        + '<label style="margin:0;display:flex;gap:6px;align-items:center;cursor:pointer;font-size:13px;text-transform:none;font-weight:500;letter-spacing:0;color:var(--ink,#334155)"><input type="checkbox" id="bk-t-rt" style="margin:0"/> Round trip</label>'
+        + '<span id="bk-t-calc-status" style="margin:0;font-size:13px;color:var(--ink,#334155)"></span>'
+      + '</div></div>'
+      + '<div><label>Odometer start</label><input type="number" step="1" id="bk-t-odo1" value="' + esc(t && t.odo_start != null ? t.odo_start : '') + '" placeholder="optional"/></div>'
+      + '<div><label>Odometer end</label><input type="number" step="1" id="bk-t-odo2" value="' + esc(t && t.odo_end != null ? t.odo_end : '') + '" placeholder="optional"/></div>'
+      + '<div><label>Kilometres</label><input type="number" step="0.1" id="bk-t-km" value="' + esc(t ? t.km : '') + '" placeholder="0"/></div>'
+      + '<div><label>Parking / tolls ($)</label><input type="number" step="0.01" id="bk-t-parking" value="' + esc(t && t.parking != null ? t.parking : '') + '" placeholder="0.00"/></div>'
+      + '<div><label>Client / project</label><input type="text" id="bk-t-client" value="' + esc(t ? (t.client || '') : '') + '" placeholder="e.g. Constance Lake FN"/></div>'
       + '<div><label>Vehicle</label><input type="text" id="bk-t-vehicle" value="' + esc(t ? (t.vehicle || '') : '') + '" placeholder="optional"/></div>'
+      + '<div class="full"><label>Purpose</label><input type="text" id="bk-t-purpose" value="' + esc(t ? (t.purpose || '') : '') + '" placeholder="e.g. Site visit, client meeting, conference"/></div>'
       + '</div><div class="bk-err" id="bk-err"></div>';
     var foot = '<span class="sp"></span>' + (t ? '<button class="btn ghost" type="button" id="bk-t-del">Delete</button>' : '') + '<button class="btn ghost" type="button" id="bk-cancel">Cancel</button><button class="btn" type="button" id="bk-save">' + (t ? 'Save trip' : 'Log trip') + '</button>';
     openModal(t ? 'Edit trip' : 'Log a trip', body, foot);
     document.getElementById('bk-cancel').onclick = closeModal;
     var dl = document.getElementById('bk-t-del'); if (dl) dl.onclick = function(){ closeModal(); deleteTrip(t.id); };
+    document.getElementById('bk-t-calc').onclick = async function(){
+      var btn = this, st = document.getElementById('bk-t-calc-status');
+      var s = document.getElementById('bk-t-start').value.trim();
+      var en = document.getElementById('bk-t-end').value.trim();
+      if (!s || !en){ st.textContent = 'Enter both addresses first.'; return; }
+      st.textContent = 'Calculating...'; btn.disabled = true;
+      try {
+        var d = await calcDistance(s, en);
+        var rt = document.getElementById('bk-t-rt').checked;
+        var km = rt ? r2(num(d.km) * 2) : r2(num(d.km));
+        document.getElementById('bk-t-km').value = km;
+        st.textContent = (d.method === 'estimate' ? 'Estimated ~' : '') + km + ' km' + (rt ? ' (round trip)' : '')
+          + (d.method === 'estimate' ? ' - approximate, confirm it' : '') + '.';
+      } catch (e){ st.textContent = String(e && e.message || e); }
+      finally { btn.disabled = false; }
+    };
+    // Odometer start/end auto-fills km (end - start) when both are present.
+    function syncOdoKm(){
+      var o1 = document.getElementById('bk-t-odo1'), o2 = document.getElementById('bk-t-odo2'), kmEl = document.getElementById('bk-t-km');
+      if (o1.value !== '' && o2.value !== '' && num(o2.value) > num(o1.value)) kmEl.value = r2(num(o2.value) - num(o1.value));
+    }
+    document.getElementById('bk-t-odo1').oninput = syncOdoKm;
+    document.getElementById('bk-t-odo2').oninput = syncOdoKm;
     document.getElementById('bk-save').onclick = async function(){
       var err = document.getElementById('bk-err'); err.textContent = '';
+      var o1 = document.getElementById('bk-t-odo1').value, o2 = document.getElementById('bk-t-odo2').value;
       var km = num(document.getElementById('bk-t-km').value);
-      if (km <= 0){ err.textContent = 'Enter the kilometres.'; return; }
+      if (km <= 0 && o1 !== '' && o2 !== '' && num(o2) > num(o1)) km = r2(num(o2) - num(o1));
+      if (km <= 0){ err.textContent = 'Enter the kilometres (or odometer start and end).'; return; }
       var b = { trip_date: document.getElementById('bk-t-date').value || today(), km: r2(km),
                 purpose: document.getElementById('bk-t-purpose').value.trim() || null,
                 is_business: document.getElementById('bk-t-type').value === 'business',
-                vehicle: document.getElementById('bk-t-vehicle').value.trim() || null };
+                vehicle: document.getElementById('bk-t-vehicle').value.trim() || null,
+                start_address: document.getElementById('bk-t-start').value.trim() || null,
+                end_address: document.getElementById('bk-t-end').value.trim() || null,
+                client: document.getElementById('bk-t-client').value.trim() || null,
+                odo_start: o1 !== '' ? r2(num(o1)) : null,
+                odo_end: o2 !== '' ? r2(num(o2)) : null,
+                parking: r2(num(document.getElementById('bk-t-parking').value)) || null };
       this.disabled = true;
       try {
-        var r;
-        if (t) r = await K().api('PATCH', '/ps_mileage_log?id=eq.' + encodeURIComponent(t.id), b, 'return=minimal');
-        else { b.created_by = K().jwtEmail(); r = await K().api('POST', '/ps_mileage_log', b, 'return=minimal'); }
-        if (!r.ok){ var tx = ''; try { tx = await r.text(); } catch(x){} throw new Error(/ps_mileage_log|relation|does not exist/.test(tx) ? 'Run supabase/platform/mileage.sql on the platform project first.' : ('Save failed (' + r.status + ').')); }
+        async function saveTrip(payload){
+          if (t) return K().api('PATCH', '/ps_mileage_log?id=eq.' + encodeURIComponent(t.id), payload, 'return=minimal');
+          payload.created_by = K().jwtEmail();
+          return K().api('POST', '/ps_mileage_log', payload, 'return=minimal');
+        }
+        var r = await saveTrip(b), tx = '';
+        if (!r.ok){ try { tx = await r.text(); } catch(x){} }
+        // Newer columns not migrated yet: strip them and retry so the trip still saves.
+        if (!r.ok && /start_address|end_address|client|odo_start|odo_end|parking/.test(tx)){
+          ['start_address','end_address','client','odo_start','odo_end','parking'].forEach(function(k){ delete b[k]; });
+          r = await saveTrip(b); tx = '';
+          if (!r.ok){ try { tx = await r.text(); } catch(x){} }
+        }
+        if (!r.ok) throw new Error(/ps_mileage_log|relation|does not exist/.test(tx) ? 'Run supabase/platform/bookkeeping.sql on the platform project first.' : ('Save failed (' + r.status + ').'));
         S.trips = null; closeModal(); await window.renderBookkeeping(true);
       } catch (e){ err.textContent = String(e && e.message || e); this.disabled = false; }
     };
+  }
+  async function calcDistance(start, end){
+    var r = await K().afetch(K().PBASE + '/functions/v1/platform-mileage-distance', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ start: start, end: end }) });
+    var d = {}; try { d = await r.json(); } catch(e){}
+    if (!r.ok || (d && d.error)) throw new Error((d && d.error) || ('Could not calculate the distance (' + r.status + ').'));
+    return d;
   }
   async function deleteTrip(id){
     if (!(await K().dlgConfirm('Delete this trip?', { title: 'Delete trip', okText: 'Delete' }))) return;
@@ -1185,18 +1303,78 @@
     if (r.ok){ S.trips = null; await window.renderBookkeeping(true); } else await K().dlgAlert('Could not delete the trip.');
   }
   async function postMileage(year){
-    var sm = mileSummary(year);
-    if (sm.allowance <= 0){ await K().dlgAlert('No business kilometres logged for ' + year + '.'); return; }
+    var sm = mileSummary(year), owed = r2(sm.allowance + sm.parking);
+    if (owed <= 0){ await K().dlgAlert('No business kilometres logged for ' + year + '.'); return; }
     if ((S.entries || []).some(function(e){ return !e.void && e.source === 'mileage' && String(e.ref) === 'MILE-' + year; })){ await K().dlgAlert('A reimbursement is already posted for ' + year + '. Void it first to re-post.'); return; }
     var veh = acctByCode('5031') ? '5031' : (acctByCode('5030') ? '5030' : null);
     if (!veh){ await K().dlgAlert('Add a 5031 Vehicle & Mileage expense account first (re-run bookkeeping.sql).'); return; }
     var cred = acctByCode('2200') ? '2200' : (cashFallback() || '1000');
-    if (!(await K().dlgConfirm('Post a ' + money(sm.allowance) + ' mileage reimbursement for ' + year + ' (' + (sm.business).toLocaleString() + ' business km)? Books Dr ' + veh + ' Vehicle & Mileage / Cr ' + cred + '.', { title: 'Record reimbursement', okText: 'Post' }))) return;
+    var park = sm.parking > 0 ? (acctByCode('5030') ? '5030' : veh) : null;
+    var desc = 'Post a ' + money(owed) + ' mileage reimbursement for ' + year + ' (' + (sm.business).toLocaleString() + ' business km'
+      + (sm.parking > 0 ? ' + ' + money(sm.parking) + ' parking/tolls' : '') + ')? Books Dr ' + veh + ' Vehicle & Mileage'
+      + (park ? ' + Dr ' + park + ' Travel' : '') + ' / Cr ' + cred + ' Shareholder Loan.';
+    if (!(await K().dlgConfirm(desc, { title: 'Record reimbursement', okText: 'Post' }))) return;
     try {
-      await postEntry({ entry_date: year + '-12-31', memo: 'Mileage reimbursement ' + year + ' (' + (sm.business).toLocaleString() + ' km @ CRA rate)', source: 'mileage', ref: 'MILE-' + year },
-        [{ account_code: veh, debit: sm.allowance, credit: 0 }, { account_code: cred, debit: 0, credit: sm.allowance }]);
+      var lines = [{ account_code: veh, debit: sm.allowance, credit: 0 }];
+      if (park) lines.push({ account_code: park, debit: sm.parking, credit: 0 });
+      lines.push({ account_code: cred, debit: 0, credit: owed });
+      await postEntry({ entry_date: year + '-12-31', memo: 'Mileage reimbursement ' + year + ' (' + (sm.business).toLocaleString() + ' km @ CRA rate'
+        + (sm.parking > 0 ? ' + parking' : '') + ')', source: 'mileage', ref: 'MILE-' + year }, lines);
       await window.renderBookkeeping(true);
     } catch (e){ await K().dlgAlert(String(e && e.message || e)); }
+  }
+  function saveMileRateYear(year){
+    var root = document.getElementById('bk-root'); if (!root) return;
+    var g = function(k){ var e2 = root.querySelector('[data-mile="' + k + '"]'); return e2 ? e2.value : ''; };
+    var c = mileConfig();
+    c.lim = num(g('lim')) || 5000; c.province = g('prov') || c.province;
+    c.byYear[String(year)] = { t1: num(g('t1')), t2: num(g('t2')) };
+    saveMileConfig(c); window.renderBookkeeping();
+  }
+  function saveMileOdo(year){
+    var root = document.getElementById('bk-root'); if (!root) return;
+    var g = function(k){ var e2 = root.querySelector('[data-mile="' + k + '"]'); return e2 ? e2.value : ''; };
+    var c = mileConfig(); c.odo = c.odo || {};
+    var o = g('odoOpen'), cl = g('odoClose');
+    if (o === '' && cl === '') delete c.odo[String(year)]; else c.odo[String(year)] = { open: o !== '' ? num(o) : null, close: cl !== '' ? num(cl) : null };
+    saveMileConfig(c); window.renderBookkeeping();
+  }
+  async function changeFiscalYE(year){
+    var c = mileConfig();
+    var v = await K().dlgPrompt('Fiscal year-end as MM-DD (e.g. 12-31 for Dec 31, 03-31 for Mar 31):', c.fiscalYE || '12-31', { title: 'Fiscal year-end' });
+    if (v == null) return;
+    if (!/^\d{2}-\d{2}$/.test(String(v).trim())){ await K().dlgAlert('Enter the date as MM-DD, e.g. 12-31.'); return; }
+    c.fiscalYE = String(v).trim(); saveMileConfig(c); window.renderBookkeeping();
+  }
+  function mileReport(year){
+    var sm = mileSummary(year), r = sm.rate, c = mileConfig();
+    K().ensureJsPdf(function(){
+      var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'letter' });
+      var W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 48, y = M, line = 14;
+      function ensure(h){ if (y + h > H - M){ doc.addPage(); y = M; } }
+      function row(cells, widths, aligns, bold){ ensure(line + 2); doc.setFont('helvetica', bold ? 'bold' : 'normal'); var x = M; for (var i = 0; i < cells.length; i++){ var al = aligns[i] || 'left'; doc.text(String(cells[i]), al === 'left' ? x : x + widths[i], y, { align: al }); x += widths[i]; } doc.setFont('helvetica', 'normal'); y += line; }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('Mileage Claim ' + year, M, y + 6); y += 26;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(90);
+      doc.text('Proctor Solutions  |  per-km allowance (CRA Reg. 7306)  |  ' + c.province + '  |  rates $' + r.t1.toFixed(2) + ' first ' + (r.lim).toLocaleString() + ' km, $' + r.t2.toFixed(2) + ' after', M, y); y += 14;
+      doc.text('Business ' + sm.business.toLocaleString() + ' km of ' + sm.total.toLocaleString() + ' total (' + sm.pct + '% business use)', M, y); y += 20; doc.setTextColor(0);
+      var cw = [60, 150, 150, 55, 70], aln = ['left','left','left','right','right'];
+      doc.setFontSize(9);
+      row(['Date', 'Route', 'Client / purpose', 'Km', 'Allowance'], cw, aln, true);
+      doc.setDrawColor(210); doc.line(M, y - 9, W - M, y - 9);
+      tripsForYear(year).filter(function(t){ return t.is_business; }).slice().sort(function(a, b){ return String(a.trip_date || '').localeCompare(String(b.trip_date || '')); }).forEach(function(t){
+        var route = (t.start_address || t.end_address) ? ((t.start_address || '?') + ' -> ' + (t.end_address || '?')) : '-';
+        var cp = (t.client ? t.client + ' - ' : '') + (t.purpose || '');
+        row([t.trip_date || '', route.slice(0, 42), cp.slice(0, 42), num(t.km).toLocaleString(), sm.byId[t.id] != null ? money(sm.byId[t.id]) : ''], cw, aln);
+      });
+      y += 4; doc.setDrawColor(150); doc.line(M, y - 9, W - M, y - 9);
+      row(['', '', 'Total allowance', sm.business.toLocaleString() + ' km', money(sm.allowance)], cw, aln, true);
+      if (sm.parking > 0) row(['', '', 'Parking / tolls (100%)', '', money(sm.parking)], cw, aln, true);
+      if (sm.parking > 0) row(['', '', 'Total reimbursement', '', money(r2(sm.allowance + sm.parking))], cw, aln, true);
+      y += 16; doc.setFontSize(8); doc.setTextColor(120);
+      var dl = fiscalDeadline(year, c.fiscalYE);
+      doc.text('Prepared ' + today() + '. Pay the accrued allowance within 180 days of fiscal year-end (' + dl.yeLabel + '), by ' + dl.dueLabel + ', to preserve the deduction (ITA 78(4)). Retain this log and receipts for 6 years.', M, y, { maxWidth: W - 2 * M });
+      doc.save('mileage-claim-' + year + '.pdf');
+    }, function(){ K().dlgAlert('Could not load the PDF generator (offline?).'); });
   }
 
   // ---- Events (data-act; CSP blocks inline handlers) -------------------------
@@ -1227,7 +1405,10 @@
       case 'bk-trip-edit':    openTripModal(id); break;
       case 'bk-trip-del':     deleteTrip(id); break;
       case 'bk-mile-post':    postMileage(el.getAttribute('data-year') || String(S.mYear)); break;
-      case 'bk-mile-rate-save': { var root = document.getElementById('bk-root'); if (root){ var g = function(k){ var e2 = root.querySelector('[data-mile="' + k + '"]'); return e2 ? e2.value : ''; }; saveMileRates({ t1: num(g('t1')), lim: num(g('lim')), t2: num(g('t2')) }); window.renderBookkeeping(); } break; }
+      case 'bk-mile-rate-save': saveMileRateYear(el.getAttribute('data-year') || String(S.mYear)); break;
+      case 'bk-mile-odo-save':  saveMileOdo(el.getAttribute('data-year') || String(S.mYear)); break;
+      case 'bk-mile-ye':        if (e.preventDefault) e.preventDefault(); changeFiscalYE(el.getAttribute('data-year') || String(S.mYear)); break;
+      case 'bk-mile-report':    mileReport(el.getAttribute('data-year') || String(S.mYear)); break;
     }
   });
   document.addEventListener('change', function(e){
