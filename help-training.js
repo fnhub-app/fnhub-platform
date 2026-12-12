@@ -32,12 +32,13 @@
   // BUMP THIS whenever the procedures are updated to match app changes so staff
   // can see how current the guidance is. A single doc may override it with its
   // own `rev` field once its content diverges from the rest of the set.
-  var SOP_REVISION = '2026-12-10';
+  var SOP_REVISION = '2026-12-12';
 
   // Revision history shown at the foot of every document. Add a new entry
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-12', change: 'Help &amp; Training: new <strong>Using the app on a phone or tablet</strong> section &mdash; add the app to your Home Screen (iPad/iPhone Safari deletes unsent offline work after 7 days without a visit; Home Screen apps are exempt), with steps for iPad/iPhone and Android and how the new reminder box works. Contractor Portal SOP and the Contractor guide note that the portal suggests the same.' },
     { date: '2026-12-10', change: 'Worklist: <strong>Renovations Waiting Approval</strong> now has an <strong>Approve all</strong> button to approve every Maintenance Request waiting for your sign-off at once (over-budget ones still route to the Executive Director). Per-request tenant/contractor notification emails are not sent for a batch &mdash; use a request&rsquo;s <strong>Work Order</strong> button to notify.' },
     { date: '2026-12-09', change: 'Worklist: the <strong>Inventory Approvals</strong> section is now <strong>Renovation Budget Approvals</strong> (it is the unit&rsquo;s HM/ED renovation-budget sign-off). You can <strong>Approve</strong> a unit right on the row, use <strong>Approve all</strong> to clear the whole list at once, or <strong>Review &rarr;</strong> to open the unit first; the header now shows the true pending count instead of capping at 8.' },
     { date: '2026-12-09', change: 'New <strong>Added positions</strong> (Settings &rarr; Nation &amp; Modules &rarr; Position names): a nation can add its own positions, such as a Director of Housing. Each needs a full title and a short name and is <strong>based on</strong> a built-in position (not the Executive Director), whose access and approvals it starts with. Assign people under Settings &rarr; Users; in Approval Authority each added position has its own pill (dashed = same as its base, filled = allowed, struck = blocked); Notifications and the two-factor policy list it too. A position can\'t be deleted while anyone holds it.' },
@@ -238,6 +239,7 @@
     + '<li><strong>Add a note</strong> for the housing office.</li>'
     + '<li><strong>Upload WSIB / insurance proof.</strong></li>'
     + '</ul>'
+    + '<p>On a phone or tablet the portal suggests <strong>adding it to the Home Screen</strong>, so the contractor can open it from an icon like an app. Encourage this.</p>'
 
     + '<h2>Review Contractor Submissions</h2>'
     + '<p>Submissions appear in the <strong>Contractor Submissions</strong> section of your landing-page worklist. Reload to pick up new ones.</p>'
@@ -752,6 +754,7 @@
     <ol>
     <li>The contractor opens the portal link and signs in by <strong>text</strong> (mobile) or <strong>email</strong> &mdash; whichever the invite authorized.</li>
     <li>They enter the 6-digit one-time code. They then stay signed in for up to <strong>7 days</strong> of inactivity (a Sign out button clears it).</li>
+    <li>On a phone or tablet the portal suggests <strong>adding it to the Home Screen</strong>; the icon opens the Contractor Portal directly. Encourage contractors to do this (see Help &amp; Training &rarr; Using the app on a phone or tablet).</li>
     <li>They see only their own assigned work orders &mdash; tenant contact to coordinate access, scope, hazards, target dates, housing contact. Internal data (cost, budget, approval chain) is hidden.</li>
     <li>Per job they can upload <strong>photos</strong>, upload an <strong>invoice</strong>, add a <strong>note</strong>, and set <strong>% complete</strong>.</li>
     </ol>
@@ -1099,6 +1102,18 @@
     <ul>
     <li>The SOP content is <strong>nation-neutral</strong> &mdash; no nation name, logo, or colour is baked in.</li>
     <li>The app supplies branding at view time: the header logo, the nation name, and every colour come from your saved theme (Settings &rarr; Themes).</li>
+    </ul>
+    <h2>Using the app on a phone or tablet</h2>
+    <p>On a phone or tablet, <strong>add the app to your Home Screen</strong> and open it from that icon from then on. This matters most on an <strong>iPad or iPhone</strong>: Safari deletes a website&rsquo;s saved data after 7 days without a visit, and that includes work saved on the device while you had no signal and that hasn&rsquo;t uploaded yet. Apps opened from the Home Screen are exempt.</p>
+    <ol>
+    <li><strong>iPad / iPhone (Safari):</strong> tap the <strong>Share</strong> button (the square with an arrow), then <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
+    <li><strong>Android (Chrome):</strong> tap <strong>Install</strong> when the app offers it, or open the browser menu (&#8942;) and choose <strong>Add to Home screen</strong> or <strong>Install app</strong>.</li>
+    <li>Open the app from the new icon from now on, and sign in there once.</li>
+    </ol>
+    <ul>
+    <li>The app reminds you: after you sign in on a phone or tablet in the browser, an <strong>&ldquo;Add this app to your Home Screen&rdquo;</strong> box appears at the bottom. <strong>Not now</strong> hides it for 14 days; <strong>Don&rsquo;t show again</strong> hides it for good on that device.</li>
+    <li>The reminder stops by itself once you open the app from the Home Screen icon.</li>
+    <li>Field iPads that are used off-site or only now and then should always be set up this way.</li>
     </ul>
     <h2>Notes and cautions</h2>
     <ul>
@@ -2059,8 +2074,10 @@
   function _historyHtml(doc) {
     var rows = (doc && doc.history) || SOP_HISTORY;
     var body = '';
+    // `change` is trusted static HTML written in this file (like the DOCS
+    // bodies), so it renders as markup; escaping it showed raw <strong>/&amp;.
     for (var i = 0; i < rows.length; i++) {
-      body += '<tr><td>' + _esc(rows[i].date) + '</td><td>' + _esc(rows[i].change) + '</td></tr>';
+      body += '<tr><td>' + _esc(rows[i].date) + '</td><td>' + String(rows[i].change || '') + '</td></tr>';
     }
     return '<h2>Revision History</h2><table><thead><tr><th>Date</th><th>Change</th></tr></thead><tbody>' + body + '</tbody></table>';
   }

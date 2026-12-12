@@ -100,8 +100,10 @@ aren't already running the installed app: on the staff home screen and on the
 contractor portal's work-order list. iPhone/iPad gets Share -> Add to Home
 Screen steps plus the 7-day reason; Android gets a one-tap Install button
 when the browser offers one, else menu steps. "Not now" hides it for 14 days,
-"Don't show again" for good (separately per app). Still open: a note in Help &
-Training, and the optional warning about old queued items.
+"Don't show again" for good (separately per app). Help & Training now has a
+"Using the app on a phone or tablet" section (Help & Training SOP, with
+pointers in the Contractor Portal SOP and Contractor guide). Still open: the
+optional warning about old queued items.
 
 ### M2. Bottom bars may sit under the home indicator in Home Screen mode
 14 pages set `viewport-fit=cover`, but only `housing.css` (and the admin
