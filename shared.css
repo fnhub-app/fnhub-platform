@@ -988,6 +988,23 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   .col-hide-tablet            { display: none; }
 }
 
+/* Inventory table, tablet portrait (iPad audit M3). With Foundation / Funder
+   / Rent hidden above, the remaining fixed column widths still added up to
+   800px (Address alone 200px), wider than the ~700-770px card, so the row
+   actions sat half off the right edge. Tighter widths keep all 8 columns
+   inside the card. Columns: 1 Address, 2 Beds, 3 Bath, 4 Type, 6 Access.,
+   8 Status, 10 Reno Score, 11 actions (5/7/9 are the hidden ones). The
+   inline th widths need !important to override. */
+@media (min-width: 701px) and (max-width: 960px) {
+  #inv_table_wrap .std-table th:nth-child(1)  { width: 150px !important; }
+  #inv_table_wrap .std-table th:nth-child(2),
+  #inv_table_wrap .std-table th:nth-child(3)  { width: 44px !important; }
+  #inv_table_wrap .std-table th:nth-child(4)  { width: 96px !important; }
+  #inv_table_wrap .std-table th:nth-child(6)  { width: 56px !important; }
+  #inv_table_wrap .std-table th:nth-child(8)  { width: 100px !important; }
+  #inv_table_wrap .std-table th:nth-child(10) { width: 88px !important; }
+}
+
 /* ── ≤700px Mobile ── */
 @media (max-width: 700px) {
   /* Layout */

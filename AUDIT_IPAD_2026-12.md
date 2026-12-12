@@ -119,7 +119,15 @@ Live results:
   800px wide in a 697–769px card, so the row action icons sit half off the
   right edge and need a sideways swipe. Cards view avoids it. Fix: drop or
   stack lower-value columns below ~900px, or default to Cards on tablets.
-- **Minor:** in 3-column card grids (Tenants, Waitlist) at portrait width, long
+- **Fixed (Dec 12), tab rows + Inventory table.** Card tab rows now wrap onto
+  a second line between 601 and 1024px (housing.css); phones keep the
+  swipeable row. Verified live at 744px: Edit Unit, the TIC and the
+  Maintenance Request each show all 10 tabs on 2 rows, none off-screen. The
+  Inventory table's fixed column widths are tightened at 701-960px
+  (shared.css; Address 200 -> 150px etc.), so it now fits the card exactly at
+  744, 820 and 834px (697 / 769 / 782px) with no sideways scroll and the row
+  actions fully visible; long addresses truncate with "…".
+- **Minor (still open):** in 3-column card grids (Tenants, Waitlist) at portrait width, long
   names truncate ("Joyce Suth…") and the Maintenance/Files buttons crowd. The
   TIC's 7-tile info strip leaves a lone tile and an empty grey block in
   portrait.
