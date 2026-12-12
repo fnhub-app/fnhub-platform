@@ -612,6 +612,31 @@ window.fmtPhone = function(input){
   } catch (e) {}
 };
 
+// ── Printing on iPad / iPhone (audit P2) ──────────────────────────────────
+// iOS Safari won't print a hidden iframe (it prints the page behind it, or
+// nothing), so on Apple touch devices print-preview documents go to a new
+// tab instead. iPadOS reports itself as a Mac, hence the touch-point check.
+window.isAppleTouchDevice = function(){
+  var ua = navigator.userAgent || '';
+  return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+};
+// Write a full HTML document into a new tab and print it. Call it straight
+// from the tap (no await before it). Returns false if the tab was blocked,
+// so the caller can fall back to its own method.
+window.printDocInTab = function(html){
+  /** @type {Window|null} */
+  var w = null;
+  try { w = window.open('', '_blank'); } catch (e) { w = null; }
+  if (!w) return false;
+  try { w.document.open(); w.document.write(html); w.document.close(); }
+  catch (e) { try { w.close(); } catch (_e) {} return false; }
+  var printed = false;
+  var go = function(){ if (printed) return; printed = true; try { w.focus(); w.print(); } catch (e) {} };
+  try { w.addEventListener('load', function(){ setTimeout(go, 150); }); } catch (e) {}
+  setTimeout(go, 800);                       // in case load already fired
+  return true;
+};
+
 // ═══════════════════════════════════════════════════════════════════════
 // openPendingTab — open a file whose link must be fetched first (a signed
 // Storage URL) without tripping the pop-up blocker. Safari (on by default on
@@ -627,6 +652,7 @@ window.fmtPhone = function(input){
 // first); if the browser blocked even the blank tab it falls back to a plain
 // window.open. fail() closes the blank tab so a failed fetch leaves nothing
 // behind. Call exactly one of them.
+
 // ═══════════════════════════════════════════════════════════════════════
 window.openPendingTab = function(){
   /** @type {Window|null} */

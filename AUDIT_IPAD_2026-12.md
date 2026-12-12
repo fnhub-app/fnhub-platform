@@ -219,9 +219,13 @@ The Score Report and the RFQ preview print via `triggerPrint()`
 (finance-vouchers.js ≈342). Both call `print()` inside a hidden iframe. iPad
 Safari has long printed the parent page instead of the frame, or nothing.
 
-Fix: on touch devices, open the print document in a tab opened during the tap
-(the `openPendingTab` pattern), or generate a PDF instead. The Finance module
-is off for CLFN today.
+**Fixed (Dec 12):** on iPad / iPhone (`isAppleTouchDevice()`, which also
+catches iPadOS reporting itself as a Mac), both now print from a new tab
+opened inside the tap (`printDocInTab()` in shared.js); if that tab is
+blocked they fall back to the old hidden frame. Desktop browsers are
+unchanged. Not testable here (pop-ups are blocked and the pane can't pose as
+an iPad); confirm with a Score Report, an RFQ preview and, where Finance is
+on, a voucher.
 
 ### P3. QR key tags and metal labels open their print window too late
 `_keyPrintTags` (shared-data.js ≈1306–1331) and labels.js `_printHtml`

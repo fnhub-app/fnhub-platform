@@ -12537,6 +12537,9 @@ function sowSelectInHouse(el) {
 window.sowSelectInHouse = sowSelectInHouse;
 function triggerPrint() {
   if(!_printPanelDoc) return;
+  // iPad / iPhone can't print a hidden iframe: print from a new tab instead.
+  if (typeof window.isAppleTouchDevice === 'function' && window.isAppleTouchDevice()
+      && window.printDocInTab(_printPanelDoc)) return;
   // Use a hidden iframe — no popup blocker, panel stays visible
   var iframe = document.getElementById('_printFrame');
   if(!iframe) {

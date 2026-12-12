@@ -336,6 +336,9 @@ function printVoucherWithSigs(){
     + '</div>'
     + '</body></html>';
 
+  // iPad / iPhone can't print a hidden iframe: print from a new tab instead.
+  if (typeof window.isAppleTouchDevice === 'function' && window.isAppleTouchDevice()
+      && window.printDocInTab(fullHTML)) return;
   try {
     var stale = document.getElementById('_voucherPrintFrame');
     if (stale) stale.parentNode.removeChild(stale);
