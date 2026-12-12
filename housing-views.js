@@ -116,7 +116,11 @@ function _viewToggleHtml(key, setFnName) {
 }
 // Card-grid builders — used by any page's Cards view. o = {title, pill:{text,bg,color},
 // badges:[html], metas:[{k,v}], open:'onclick js', actions:[{text,onclick,ghost} | {html}]}.
-function _cardGrid(cards) { return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;">' + cards + '</div>'; }
+// 280px minimum (was 240): at iPad portrait widths 240 gave three ~250px
+// tiles that clipped names and wrapped the tenant actions unevenly; 280 gives
+// two roomy columns there and still 3-4 on landscape/desktop. min(...,100%)
+// keeps a single tile from overflowing a very narrow container.
+function _cardGrid(cards) { return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:10px;">' + cards + '</div>'; }
 function _cardPill(text, bg, color) {
   if (!text) return '';
   return '<span style="flex-shrink:0;font-size:10px;font-weight:700;color:' + (color||'var(--muted)') + ';background:' + (bg||'var(--bg)') + ';border:1px solid var(--border);border-radius:20px;padding:2px 8px;white-space:nowrap;">' + text + '</span>';
@@ -159,7 +163,10 @@ function _cardTile(o) {
   var actions = (o.actions||[]).map(function(a){
     if (a.html) return a.html;
     // Standard .btn family: ghost = secondary, primary = yellow. flex:1 fills.
-    return '<button type="button" class="btn ' + (a.ghost ? 'btn-ghost' : 'btn-primary') + '" onclick="' + a.onclick + '" style="flex:1;white-space:nowrap;">' + a.text + '</button>';
+    // Tighter side padding + 12.5px text (full touch height kept) so a row of
+    // three (Card / Maintenance / Files) fits a tile; if they must wrap, each
+    // row still shares its width evenly.
+    return '<button type="button" class="btn ' + (a.ghost ? 'btn-ghost' : 'btn-primary') + '" onclick="' + a.onclick + '" style="flex:1 1 auto;justify-content:center;padding:8px 10px;font-size:12.5px;white-space:nowrap;">' + a.text + '</button>';
   }).join('');
   var av = (o.avatar != null && String(o.avatar) !== '') ? String(o.avatar) : _cardInitials(o.title);
   var serif = "'DM Serif Display',Georgia,serif";
@@ -172,7 +179,8 @@ function _cardTile(o) {
     + '<div ' + (o.open ? 'onclick="' + o.open + '"' : '') + ' style="cursor:' + (o.open ? 'pointer' : 'default') + ';display:flex;align-items:center;gap:11px;">'
     +   '<div style="width:40px;height:40px;border-radius:11px;flex-shrink:0;display:grid;place-items:center;font-family:' + serif + ';font-size:15px;background:' + (o.avatarAlt ? 'var(--yellow)' : 'var(--dark)') + ';color:' + (o.avatarAlt ? 'var(--dark)' : 'var(--surface)') + ';">' + escapeHtml(av) + '</div>'
     +   '<div style="flex:1;min-width:0;">'
-    +     '<div style="font-size:14px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + o.title + '</div>'
+    // Up to two lines (then …) so long names stay readable on narrow tiles.
+    +     '<div style="font-size:14px;font-weight:700;line-height:1.3;min-width:0;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;">' + o.title + '</div>'
     +     (o.sub ? '<div style="font-size:11.5px;color:var(--muted);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + o.sub + '</div>' : '')
     +   '</div>'
     +   right

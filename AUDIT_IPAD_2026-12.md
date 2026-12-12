@@ -152,10 +152,21 @@ Live results:
   (shared.css; Address 200 -> 150px etc.), so it now fits the card exactly at
   744, 820 and 834px (697 / 769 / 782px) with no sideways scroll and the row
   actions fully visible; long addresses truncate with "…".
-- **Minor (still open):** in 3-column card grids (Tenants, Waitlist) at portrait width, long
+- **Minor:** in 3-column card grids (Tenants, Waitlist) at portrait width, long
   names truncate ("Joyce Suth…") and the Maintenance/Files buttons crowd. The
   TIC's 7-tile info strip leaves a lone tile and an empty grey block in
   portrait.
+- **Fixed (Dec 12), card grids + TIC strip.** The shared card grid
+  (`_cardGrid`, housing-views.js; Inventory, Match/Waitlist, Tenants,
+  Contractors, Renovations) now uses a 280px minimum (was 240), so iPad
+  portrait gets two roomy columns instead of three cramped ones; card titles
+  can wrap to two lines before "…"; tile buttons keep full touch height but
+  have tighter side padding. Verified with sample cards at 697-1230px: no
+  clipped names, all three tenant buttons on one 36px row at every width.
+  The TIC strip (`#ticModal`, 7 tiles on Tenants / 8 on the home page) now
+  flex-wraps so each row fills: one row on desktop, 4+3 / 4+4 on tablets,
+  rows of 2 on phones, and the collapsed icon row stays one line; no empty
+  cells at 375, 744 or 1366px.
 
 The Finance page wasn't checked: it redirected to the home screen for this
 account, so the Finance module appears to be off for this nation.

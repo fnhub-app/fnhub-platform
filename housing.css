@@ -2063,6 +2063,17 @@ body.is-sow-only .modal-overlay { visibility: visible; }
 #sowModal .tic-strip { grid-template-columns: repeat(4, 1fr); }
 @media (max-width: 520px) { #sowModal .tic-strip { grid-template-columns: repeat(2, 1fr); } }
 
+/* Tenant card (TIC) strip: 7 tiles on tenants.html, 8 on housing.html — no
+   fixed column count divides both, so the grid left a lone tile beside empty
+   grey cells (iPad audit M3). Flex-wrap instead: each row's tiles stretch to
+   fill it. One row on wide screens, rows of 4 on tablets, 2 on phones; the
+   scroll-collapsed icon row (<=900px) stays a single row. */
+#ticModal .tic-strip      { display: flex; flex-wrap: wrap; }
+#ticModal .tic-strip-tile { flex: 1 1 calc(12.5% - 1px); min-width: 0; }
+@media (max-width: 1200px) { #ticModal .tic-strip-tile { flex-basis: calc(25% - 1px); } }
+@media (max-width: 520px)  { #ticModal .tic-strip-tile { flex-basis: calc(50% - 1px); } }
+@media (max-width: 900px)  { #ticModal .tic-strip.is-scrolled .tic-strip-tile { flex-basis: 0; } }
+
 /* Edit Unit modal field grids — the shared .grid-c3-tight has no mobile
    breakpoint, so the Overview "Unit Details" fields stayed 3-across on a phone:
    labels like "Department Number" / "Account Number" wrapped, the Phase picker
