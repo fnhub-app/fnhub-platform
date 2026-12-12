@@ -341,8 +341,12 @@
   // without having to ask.
   function _device() {
     var ua = navigator.userAgent || '', m, os = 'Unknown', br = 'Unknown';
+    // iPadOS reports itself as a Mac; a Mac has no touch screen, so a "Mac"
+    // with multi-touch is an iPad (iPad audit L1).
+    var ipadAsMac = /Mac OS X/.test(ua) && !/iPhone|iPad|iPod/.test(ua) && (navigator.maxTouchPoints || 0) > 1;
     if (/Windows NT/.test(ua)) os = 'Windows';
-    else if (/iPhone|iPad|iPod/.test(ua)) os = 'iOS';
+    else if (/iPad/.test(ua) || ipadAsMac) os = 'iPadOS';
+    else if (/iPhone|iPod/.test(ua)) os = 'iOS';
     else if (/Mac OS X/.test(ua)) os = 'macOS';
     else if (/Android/.test(ua)) os = 'Android';
     else if (/Linux/.test(ua)) os = 'Linux';
@@ -352,7 +356,8 @@
     else if (/Chrome\//.test(ua) && (m = /Chrome\/([\d.]+)/.exec(ua))) br = 'Chrome ' + m[1];
     else if ((m = /Firefox\/([\d.]+)/.exec(ua))) br = 'Firefox ' + m[1];
     else if (/Safari/.test(ua) && (m = /Version\/([\d.]+)/.exec(ua))) br = 'Safari ' + m[1];
-    var dt = /iPad|Tablet/i.test(ua) ? 'Tablet'
+    // Android tablets omit "Mobile" from the user agent; Android phones include it.
+    var dt = (/iPad|Tablet/i.test(ua) || ipadAsMac || (/Android/.test(ua) && !/Mobile/.test(ua))) ? 'Tablet'
       : (/Mobi|iPhone|Android.*Mobile/i.test(ua) ? 'Mobile' : 'Desktop');
     return { os: os, browser: br, device_type: dt };
   }
@@ -374,7 +379,8 @@
       device_type: d.device_type,
       language: navigator.language || '',
       timezone: tz,
-      touch: ('ontouchstart' in window) || (navigator.maxTouchPoints > 0)
+      touch: ('ontouchstart' in window) || (navigator.maxTouchPoints > 0),
+      touch_points: navigator.maxTouchPoints || 0
     };
   }
 

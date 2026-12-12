@@ -177,6 +177,12 @@ account, so the Finance module appears to be off for this nation.
   itself as a Mac, so `support-widget.js` ≈343–356 and `admin/admin.js`
   ≈3388–3395 label iPads "macOS / Desktop". Fix: treat a Mac report with
   `navigator.maxTouchPoints > 1` as an iPad.
+  **Fixed (Dec 12):** the widget's `_device()` now labels a multi-touch "Mac"
+  as Tablet / iPadOS (and Android without "Mobile" as Tablet), and saves
+  `touch_points` with the ticket. The admin `psDevice()` corrects older
+  tickets too: a macOS ticket whose context says touch was available is shown
+  as Tablet / iPadOS. Tested against iPad (new and old), iPhone, Mac, Android
+  phone and tablet, and Windows user agents.
 - **L2. Hover colours stick after a tap.** About 30 inline
   `onmouseover`/`onmouseout` style swaps (mostly `shared-data.js`, also
   `tenants.html`) leave the hover look on after a tap until the user taps

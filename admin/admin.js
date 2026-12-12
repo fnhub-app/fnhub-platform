@@ -3380,18 +3380,26 @@
   // tickets filed before that.
   function psDevice(c){
     c = c || {};
-    if (c.device_type || c.os || c.browser){
-      return [c.device_type, c.os, c.browser].filter(Boolean).join(' · ') || 'unknown';
-    }
+    // iPadOS reports itself as a Mac. Macs have no touch screen, so a "Mac"
+    // ticket whose context says touch was available came from an iPad. This
+    // also corrects older tickets (iPad audit L1), whose widget-computed
+    // device_type/os said "Desktop / macOS".
     var ua = c.user_agent || '';
+    var macTouch = (c.os === 'macOS' || (/Mac OS X/.test(ua) && !/iPhone|iPad|iPod/.test(ua)))
+      && (c.touch === true || Number(c.touch_points) > 1);
+    if (c.device_type || c.os || c.browser){
+      var dt0 = macTouch ? 'Tablet' : c.device_type, os0 = macTouch ? 'iPadOS' : c.os;
+      return [dt0, os0, c.browser].filter(Boolean).join(' · ') || 'unknown';
+    }
     if (!ua) return 'unknown';
-    var os = /Windows NT/.test(ua) ? 'Windows' : /iPhone|iPad|iPod/.test(ua) ? 'iOS'
+    var os = /Windows NT/.test(ua) ? 'Windows' : (/iPad/.test(ua) || macTouch) ? 'iPadOS'
+      : /iPhone|iPod/.test(ua) ? 'iOS'
       : /Mac OS X/.test(ua) ? 'macOS' : /Android/.test(ua) ? 'Android'
       : /Linux/.test(ua) ? 'Linux' : 'Unknown OS';
     var br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera'
       : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox'
       : /Safari/.test(ua) ? 'Safari' : 'Unknown browser';
-    var dt = /iPad|Tablet/i.test(ua) ? 'Tablet'
+    var dt = (/iPad|Tablet/i.test(ua) || macTouch || (/Android/.test(ua) && !/Mobile/.test(ua))) ? 'Tablet'
       : /Mobi|iPhone|Android.*Mobile/i.test(ua) ? 'Mobile' : 'Desktop';
     return dt + ' · ' + os + ' · ' + br;
   }
