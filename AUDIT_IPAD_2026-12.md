@@ -244,8 +244,11 @@ the page. In the lease agreement they fill 90% of the form's width (627 of
 700px): 7 pads, ~530px of a 2,511px form. A swipe that starts on a pad draws a
 stroke instead of scrolling, and there's only a thin margin to scroll from.
 
-Fix: narrower pads with a scroll gutter, or show each pad collapsed with a
-"Tap to sign" button that expands it.
+**Fixed (Dec 12):** agreement pads are capped at 340px (initials) and 480px
+(signatures) in housing.css, in the residential lease and the second TIC
+agreement form. Verified live at iPad mini width: each initials pad leaves a
+327px lane to swipe in, each signature pad 200px, and signing still works.
+Still to confirm by swiping on a real iPad.
 
 ## Low
 - **P6.** Print previews built by the letterhead helper (`ctx.openDoc`,

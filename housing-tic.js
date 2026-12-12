@@ -4156,7 +4156,7 @@
       return '<div style="margin-bottom:14px;padding:10px 12px;background:var(--bg);border-radius:7px;border:1px solid var(--border);">'
         + '<div style="font-size:11px;color:var(--text);margin-bottom:8px;line-height:1.5;">' + clauseText + '</div>'
         + '<div class="tic-field-lbl" style="margin-bottom:5px;">Tenant Initials</div>'
-        + '<div class="sig-canvas-wrap">'
+        + '<div class="sig-canvas-wrap sig-wrap-initials">'
         + '<div class="tab-bar">'
         + '<button type="button" onclick="setSigMethod(\'' + id + '\',\'canvas\')" id="' + id + '_tab_canvas" class="tab-item active">&#9999;&#65039; Draw</button>'
         + '<button type="button" onclick="setSigMethod(\'' + id + '\',\'type\')"   id="' + id + '_tab_type"   class="tab-item">&#9000;&#65039; Type</button>'
@@ -4175,7 +4175,7 @@
     }
     function sigPad(id, label) {
       return '<div style="margin-bottom:14px;"><div class="tic-field-lbl" style="margin-bottom:6px;">' + label + '</div>'
-        + '<div class="sig-canvas-wrap"><div class="tab-bar">'
+        + '<div class="sig-canvas-wrap sig-wrap-sign"><div class="tab-bar">'
         + '<button type="button" onclick="setSigMethod(\'' + id + '\',\'canvas\')" id="' + id + '_tab_canvas" class="tab-item active">&#9999;&#65039; Draw</button>'
         + '<button type="button" onclick="setSigMethod(\'' + id + '\',\'type\')"   id="' + id + '_tab_type"   class="tab-item">&#9000;&#65039; Type</button>'
         + '<button type="button" onclick="setSigMethod(\'' + id + '\',\'wet\')"    id="' + id + '_tab_wet"    class="tab-item">&#128396; Wet</button>'
@@ -6195,7 +6195,7 @@
     function fld(label, html){ return '<div class="tic-field"><label class="tic-field-lbl">' + label + '</label>' + html + '</div>'; }
     function secH(title){ return '<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:var(--yellow);margin:16px 0 10px;padding-bottom:5px;border-bottom:1px solid var(--border);">' + title + '</div>'; }
     function initPad(id, label){
-      return '<div class="sig-canvas-wrap"><div class="tab-bar">'
+      return '<div class="sig-canvas-wrap sig-wrap-initials"><div class="tab-bar">'
         + '<button type="button" onclick="setSigMethod(\'' + id + '\',\'canvas\')" id="' + id + '_tab_canvas" class="tab-item active">&#9999;&#65039; Draw</button>'
         + '<button type="button" onclick="setSigMethod(\'' + id + '\',\'type\')"   id="' + id + '_tab_type"   class="tab-item">&#9000;&#65039; Type</button>'
         + '<button type="button" onclick="setSigMethod(\'' + id + '\',\'wet\')"    id="' + id + '_tab_wet"    class="tab-item">&#128396; Wet</button>'
@@ -6213,7 +6213,7 @@
     }
     function sigPad(id, label){
       return '<div style="margin-bottom:14px;"><div class="tic-field-lbl" style="margin-bottom:6px;">' + label + '</div>'
-        + '<div class="sig-canvas-wrap"><div class="tab-bar">'
+        + '<div class="sig-canvas-wrap sig-wrap-sign"><div class="tab-bar">'
         + '<button type="button" onclick="setSigMethod(\'' + id + '\',\'canvas\')" id="' + id + '_tab_canvas" class="tab-item active">&#9999;&#65039; Draw</button>'
         + '<button type="button" onclick="setSigMethod(\'' + id + '\',\'type\')"   id="' + id + '_tab_type"   class="tab-item">&#9000;&#65039; Type</button>'
         + '<button type="button" onclick="setSigMethod(\'' + id + '\',\'wet\')"    id="' + id + '_tab_wet"    class="tab-item">&#128396; Wet</button>'

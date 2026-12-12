@@ -2764,3 +2764,10 @@ body.cf-sheet-lock         { overflow: hidden; }
   .cf-applied #ue_archive_btn_wrap .btn { width: auto !important; }
   .cf-primary-row          { margin-left: auto; }
 }
+
+/* Agreement signature pads (TIC lease + other agreements). Pads block
+   scrolling so a stroke doesn't move the page, so a full-width pad left no
+   room to scroll on iPad (audit P5). Capping their width leaves a lane
+   beside every pad to swipe in; initials and signatures don't need more. */
+.sig-canvas-wrap.sig-wrap-initials { max-width: 340px; }
+.sig-canvas-wrap.sig-wrap-sign     { max-width: 480px; }
