@@ -437,6 +437,7 @@ declare var flushOfflineFiles: any;
 declare var focus: any;
 declare var formatCurrency: any;
 declare var isAppleTouchDevice: () => boolean;
+declare var maybeShowInstallHint: (opts?: { app?: string; force?: boolean }) => void;
 declare var printDocInTab: (html: string) => boolean;
 declare var openPendingTab: () => { ok: boolean; go: (url?: string | null) => void; fail: () => void };
 declare var formatPhone: any;

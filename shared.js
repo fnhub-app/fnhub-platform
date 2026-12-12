@@ -637,6 +637,135 @@ window.printDocInTab = function(html){
   return true;
 };
 
+// ── "Add to Home Screen" prompt (phones + tablets; iPad audit M1) ───────────
+// Shown on the staff home screen and the contractor portal's work-order list
+// on a phone or tablet that is NOT already running the installed app.
+// iPhone/iPad: Share -> "Add to Home Screen" steps (Safari also clears a
+// website's stored data -- incl. unsent offline work -- after 7 days without a
+// visit; Home Screen apps are exempt). Android: a one-tap Install button when
+// the browser offers one (beforeinstallprompt), else menu steps. "Not now"
+// hides it for 14 days, "Don't show again" for good, per app. Each app's own
+// manifest decides what the icon opens (contractor-manifest.json -> portal).
+// Self-styled: staff tokens first, contractor-portal tokens second, so it fits
+// both (the portal doesn't load shared.css).
+(function () {
+  var deferred = null;                       // Android's install event, if offered
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();                      // we show our own prompt instead
+    deferred = e;
+  });
+  window.addEventListener('appinstalled', function () {
+    deferred = null;
+    var box = document.getElementById('app_install_hint');
+    if (box && box.parentNode) box.parentNode.removeChild(box);
+  });
+
+  function isStandalone() {
+    try {
+      return /** @type {any} */ (window.navigator).standalone === true ||
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    } catch (e) { return false; }
+  }
+  function isApple() { return typeof window.isAppleTouchDevice === 'function' && window.isAppleTouchDevice(); }
+  function isAndroid() { return /Android/i.test(navigator.userAgent || ''); }
+  function deviceWord() {
+    var ua = navigator.userAgent || '';
+    if (/iPhone|iPod/.test(ua)) return 'iPhone';
+    if (isApple()) return 'iPad';
+    if (/Mobile/i.test(ua)) return 'phone';
+    return 'tablet';
+  }
+  function keyFor(app) { return 'clfn_install_hint_' + (app || 'staff'); }
+  function snoozed(app) {
+    try {
+      var v = localStorage.getItem(keyFor(app));
+      if (!v) return false;
+      return v === 'never' || Date.now() < Number(v);
+    } catch (e) { return false; }
+  }
+  function remember(app, v) { try { localStorage.setItem(keyFor(app), v); } catch (e) {} }
+
+  var C = {
+    surface: 'var(--surface, var(--card, #fffdf9))',
+    text:    'var(--text, var(--ink, #26221c))',
+    muted:   'var(--muted, #57503f)',
+    border:  'var(--border, var(--line, #d8cfc0))',
+    accent:  'var(--yellow, var(--cp-accent, #1f2937))',
+    onAcc:   'var(--on-accent, var(--cp-accent-ink, #ffffff))'
+  };
+
+  // opts.app: 'staff' (default) | 'contractor' (separate snooze per app)
+  // opts.force: show regardless of device / snooze (for testing)
+  window.maybeShowInstallHint = function (opts) {
+    opts = opts || {};
+    var app = opts.app || 'staff';
+    if (!opts.force) {
+      if (!(isApple() || isAndroid())) return;       // phones + tablets only
+      if (isStandalone() || snoozed(app)) return;
+    }
+    if (document.getElementById('app_install_hint')) return;
+
+    var dev = deviceWord();
+    var how, why;
+    if (isApple()) {
+      how = 'Tap the <b>Share</b> button (the square with an arrow), then <b>Add to Home Screen</b>.';
+      why = ' Open it from your Home Screen from now on: Safari clears a website’s saved data after 7 days without a visit, which can lose work that hasn’t uploaded yet.';
+    } else if (deferred) {
+      how = 'Tap <b>Install</b> to add it to your Home Screen.';
+      why = ' It opens like an app, one tap away.';
+    } else {
+      how = 'Open your browser’s menu (⋮), then choose <b>Add to Home screen</b> or <b>Install app</b>.';
+      why = ' It opens like an app, one tap away.';
+    }
+    var btn = function (act, label, primary) {
+      return '<button type="button" data-ih="' + act + '" style="font:inherit;font-weight:600;font-size:13px;'
+        + 'padding:7px 14px;border-radius:8px;cursor:pointer;'
+        + (primary ? 'background:' + C.accent + ';color:' + C.onAcc + ';border:1px solid ' + C.accent + ';'
+                   : 'background:transparent;color:' + C.text + ';border:1px solid ' + C.border + ';')
+        + '">' + label + '</button>';
+    };
+    var box = document.createElement('div');
+    box.id = 'app_install_hint';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Add this app to your Home Screen');
+    box.style.cssText = 'position:fixed;left:12px;right:84px;max-width:520px;'
+      + 'bottom:calc(12px + env(safe-area-inset-bottom, 0px));z-index:140;'
+      + 'background:' + C.surface + ';color:' + C.text + ';border:1px solid ' + C.border + ';'
+      + 'border-left:4px solid ' + C.accent + ';border-radius:12px;'
+      + 'box-shadow:var(--shadow);padding:14px 16px;'
+      + 'font-family:var(--sans, -apple-system, sans-serif);font-size:13px;line-height:1.45;';
+    box.innerHTML =
+        '<div style="font-weight:700;font-size:14px;margin-bottom:4px;">Add this app to your ' + dev + '’s Home Screen</div>'
+      + '<div style="color:' + C.muted + ';">' + how + why + '</div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">'
+      +   (deferred && !isApple() ? btn('install', 'Install', true) + btn('later', 'Not now', false)
+                                  : btn('later', 'Not now', true))
+      +   btn('never', 'Don’t show again', false)
+      + '</div>';
+    var close = function () { if (box.parentNode) box.parentNode.removeChild(box); };
+    box.addEventListener('click', function (e) {
+      var t = /** @type {any} */ (e.target);
+      var b = t && t.closest ? t.closest('[data-ih]') : null;
+      if (!b) return;
+      var a = b.getAttribute('data-ih');
+      if (a === 'install' && deferred) {
+        var ev = deferred; deferred = null;
+        try {
+          ev.prompt();
+          Promise.resolve(ev.userChoice).then(function (c) {
+            if (c && c.outcome === 'accepted') remember(app, 'never');
+          }, function () {});
+        } catch (err) {}
+        close();
+        return;
+      }
+      if (!opts.force) remember(app, a === 'never' ? 'never' : String(Date.now() + 14 * 864e5));
+      close();
+    });
+    document.body.appendChild(box);
+  };
+})();
+
 // ═══════════════════════════════════════════════════════════════════════
 // openPendingTab — open a file whose link must be fetched first (a signed
 // Storage URL) without tripping the pop-up blocker. Safari (on by default on

@@ -1797,6 +1797,9 @@ function showLanding() {
   // KPI strip — housing-only metrics from the in-memory caches.
   _renderLandingKpis();
 
+  // iPad / iPhone in Safari: suggest installing to the Home Screen (audit M1).
+  if (typeof window.maybeShowInstallHint === 'function') window.maybeShowInstallHint();
+
   // Landing hub tiles (Phase 2) — sectioned nav tiles + Finance hero, rendered
   // from HEADER_NAV and gated by module + role.
   var _hubMount = document.getElementById('hub_mount');

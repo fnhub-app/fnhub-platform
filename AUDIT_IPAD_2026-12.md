@@ -94,6 +94,15 @@ the Home Screen are exempt, and the manifest already supports it
 Fix: have field iPads install the app to the Home Screen and say so in Help &
 Training. Optionally, warn when queued items are older than a few days.
 
+**Mitigated (Dec 12):** an "Add this app to your Home Screen" prompt
+(`maybeShowInstallHint`, shared.js) now appears on phones and tablets that
+aren't already running the installed app: on the staff home screen and on the
+contractor portal's work-order list. iPhone/iPad gets Share -> Add to Home
+Screen steps plus the 7-day reason; Android gets a one-tap Install button
+when the browser offers one, else menu steps. "Not now" hides it for 14 days,
+"Don't show again" for good (separately per app). Still open: a note in Help &
+Training, and the optional warning about old queued items.
+
 ### M2. Bottom bars may sit under the home indicator in Home Screen mode
 14 pages set `viewport-fit=cover`, but only `housing.css` (and the admin
 panel) pads for `env(safe-area-inset-*)`. On iPads without a Home button,

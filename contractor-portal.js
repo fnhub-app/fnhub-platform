@@ -278,6 +278,8 @@
       renderCompliance();
       loadPeopleRequests();
       renderTeam();
+      // Phone / tablet: suggest adding the portal to the Home Screen.
+      if (typeof window.maybeShowInstallHint === 'function') window.maybeShowInstallHint({ app: 'contractor' });
     } catch (e) { setMsg('Could not load your work orders: ' + e.message, true); }
   }
 
