@@ -242,8 +242,11 @@ jsPDF. If the pop-up is blocked, jsPDF returns `null` without throwing, so the
 download fallback never runs. Even when the tab opens, iPad Safari shows a PDF
 inside an iframe as its first page only.
 
-Fix: open the tab with `openPendingTab()` before loading jsPDF, then `go()` to
-a `bloburl`.
+**Fixed (Dec 12):** Print now opens a tab inside the click (`openPendingTab`,
+which also reports `ok` when the tab opened), then sends it to the PDF as a
+blob URL, so iPad shows every page. If no tab could open, it downloads the
+PDF instead; if jsPDF can't load or the PDF can't be built, the blank tab
+closes and a message shows. Confirm on a real iPad.
 
 ### P5. The pads make the lease agreement hard to scroll on iPad
 The pads block scrolling (`touch-action:none`) so that signing doesn't move

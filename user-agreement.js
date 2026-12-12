@@ -276,10 +276,21 @@
   window._uaPrint = function () {
     if (typeof window.loadJsPdf !== 'function') { if (typeof showToast === 'function') showToast('Could not load the print tool.', { type: 'error' }); return; }
     var sig = _collectSignature();
+    // Open the tab NOW, inside the click (iPad Safari blocks one opened after
+    // jsPDF loads), then send it to the PDF. The old 'dataurlnewwindow' put
+    // the PDF in an iframe (iPad shows only page 1) and failed silently when
+    // blocked. If no tab could open, download the PDF instead (audit P4).
+    var tab = (typeof window.openPendingTab === 'function') ? window.openPendingTab() : null;
     window.loadJsPdf().then(function () {
-      try { var doc = _buildPdf(sig); doc.output('dataurlnewwindow'); }
-      catch (e) { console.warn('[ua] print failed:', e); try { _buildPdf(sig).save('user-agreement.pdf'); } catch (e2) {} }
-    }, function () {});
+      var doc;
+      try { doc = _buildPdf(sig); }
+      catch (e) { console.warn('[ua] print failed:', e); if (tab) tab.fail(); if (typeof showToast === 'function') showToast('Could not create the PDF.', { type: 'error' }); return; }
+      if (tab && tab.ok) { try { tab.go(String(doc.output('bloburl'))); return; } catch (e) { tab.fail(); } }
+      try { doc.save('user-agreement.pdf'); } catch (e2) {}
+    }, function () {
+      if (tab) tab.fail();
+      if (typeof showToast === 'function') showToast('Could not load the print tool.', { type: 'error' });
+    });
   };
 
   // ---- signed PDF, filed in the platform (best-effort) -----------------------

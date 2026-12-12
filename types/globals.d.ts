@@ -436,7 +436,7 @@ declare var disabled: any;
 declare var flushOfflineFiles: any;
 declare var focus: any;
 declare var formatCurrency: any;
-declare var openPendingTab: () => { go: (url?: string | null) => void; fail: () => void };
+declare var openPendingTab: () => { ok: boolean; go: (url?: string | null) => void; fail: () => void };
 declare var formatPhone: any;
 declare var fmtPhone: any;
 declare var generateAppId: any;

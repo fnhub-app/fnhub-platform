@@ -634,6 +634,7 @@ window.openPendingTab = function(){
   try { w = window.open('', '_blank'); } catch (e) { w = null; }
   var done = false;
   return {
+    ok: !!w,          // false when even the blank tab was blocked
     go: function(url){
       if (done) return; done = true;
       if (!url) { if (w && !w.closed) { try { w.close(); } catch (e) {} } return; }
