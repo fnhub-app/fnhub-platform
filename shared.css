@@ -631,6 +631,8 @@ input[type="number"], input[type="tel"], textarea {
   font-family: var(--sans); width: 100%; box-sizing: border-box;
   transition: border-color 0.15s;
 }
+/* A completed phone number that fails NANP validation (window.fmtPhone, shared.js). */
+input.phone-invalid { border-color: var(--danger) !important; box-shadow: 0 0 0 2px var(--danger-bg); }
 /* Selects outside .f (filters, header dropdowns) must NOT be full-width */
 select {
   border: 1.5px solid var(--input-border); border-radius: 8px;

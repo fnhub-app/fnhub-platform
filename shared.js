@@ -590,9 +590,26 @@ window.formatPhone = function(str){
 // renos / rfq / finance.html — which do NOT load housing-app.js — no longer
 // throw "ReferenceError: fmtPhone is not defined" on every keystroke. Thin
 // wrapper around formatPhone; the old housing-app.js copy is removed.
+// Also flags a COMPLETED number that isn't valid NANP (area code and exchange
+// must start 2-9) with the .phone-invalid class (red border, shared.css).
+// Blank or still-typing (< 10 digits) is never flagged. formatPhone has already
+// dropped a leading country code, so a complete number is exactly 10 digits.
 window.fmtPhone = function(input){
   if (!input) return;
   input.value = (typeof formatPhone === 'function') ? formatPhone(input.value) : input.value;
+  try {
+    var d = String(input.value || '').replace(/\D/g, '');
+    var bad = d.length === 10 && !/^[2-9]\d{2}[2-9]\d{6}$/.test(d);
+    if (input.classList) input.classList.toggle('phone-invalid', bad);
+    // Only touch the tooltip we set ourselves, so a field's own title survives.
+    if (bad) {
+      input.title = 'This does not look like a valid phone number - check the area code and digits.';
+      input.setAttribute('data-phone-tip', '1');
+    } else if (input.getAttribute('data-phone-tip')) {
+      input.title = '';
+      input.removeAttribute('data-phone-tip');
+    }
+  } catch (e) {}
 };
 
 // ═══════════════════════════════════════════════════════════════════════
