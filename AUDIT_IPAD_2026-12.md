@@ -102,8 +102,12 @@ Screen steps plus the 7-day reason; Android gets a one-tap Install button
 when the browser offers one, else menu steps. "Not now" hides it for 14 days,
 "Don't show again" for good (separately per app). Help & Training now has a
 "Using the app on a phone or tablet" section (Help & Training SOP, with
-pointers in the Contractor Portal SOP and Contractor guide). Still open: the
-optional warning about old queued items.
+pointers in the Contractor Portal SOP and Contractor guide). Stale-queue
+warning added too: `checkStaleOfflineQueue` (shared-data.js) runs 10 s after a
+staff page loads and, if any of the signed-in user's unsynced saves or offline
+files has waited 3+ days (`queuedAt`, now kept across retries), shows a
+persistent message telling them to get online, plus the Home Screen advice on
+an iPad/iPhone in the browser.
 
 ### M2. Bottom bars may sit under the home indicator in Home Screen mode
 14 pages set `viewport-fit=cover`, but only `housing.css` (and the admin

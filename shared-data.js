@@ -488,6 +488,7 @@ async function sbSaveApplication(app) {
 //       id:         'APP-000123',
 //       entity:     { ...full object... },
 //       ownerEmail: 'kevin.proctor@clfn.on.ca',
+//       queuedAt:   '2026-05-14T10:30:00.000Z',  // first went unsynced
 //       updatedAt:  '2026-05-14T10:33:00.000Z',
 //       lastError:  'save failed (401): {...}'  // optional
 //     },
@@ -538,6 +539,9 @@ function saveQueueAdd(entityType, id, entity, lastError){
     id:         id,
     entity:     entity,
     ownerEmail: existing.ownerEmail || _currentOwnerEmail() || null,
+    // When this entity first went unsynced (kept across re-saves and failed
+    // retries, which refresh updatedAt) -- drives the stale-queue warning.
+    queuedAt:   existing.queuedAt || existing.updatedAt || new Date().toISOString(),
     updatedAt:  new Date().toISOString(),
     lastError:  lastError || null
   };
@@ -814,6 +818,55 @@ function syncSaveQueue(){
     return { tried: mine.length, synced: synced, skipped: skipped };
   }, function(e){ _syncQueueInFlight = false; throw e; });
 }
+
+// ── Stale offline-queue warning (iPad audit M1) ─────────────────────────────
+// Work saved on the device while offline/slow lives in localStorage (this
+// queue) and IndexedDB (offline files). iPad/iPhone Safari deletes both after
+// 7 days of Safari use without visiting the site, so if anything has been
+// waiting >= _STALE_QUEUE_DAYS, tell the user (persistent message box row)
+// how to get it uploaded. Runs once per page load, a few seconds after boot so
+// the boot sync / file flush have had their chance first. Only the signed-in
+// user's own entries count (shared iPads keep other users' entries apart).
+var _STALE_QUEUE_DAYS = 3;
+function checkStaleOfflineQueue(){
+  if(!window.HOUSING_SESSION || !window.HOUSING_SESSION.accessToken) return Promise.resolve(null);
+  var me = _currentOwnerEmail();
+  var stamps = [];
+  saveQueueGetAll().forEach(function(e){
+    var owner = (e.ownerEmail || '').toLowerCase();
+    if(owner && me && owner !== me) return;
+    stamps.push(Date.parse(e.queuedAt || e.updatedAt || '') || 0);
+  });
+  var saveCount = stamps.length;
+  var filesP = (typeof window.offlineFilesPending === 'function') ? window.offlineFilesPending() : Promise.resolve([]);
+  return filesP.then(function(files){
+    (files || []).forEach(function(f){ stamps.push(Number(f.queuedAt) || 0); });
+    var known = stamps.filter(function(t){ return t > 0; });
+    if(!known.length) return { saveCount: saveCount, fileCount: (files || []).length, days: 0, warned: false };
+    var days = Math.floor((Date.now() - Math.min.apply(null, known)) / 864e5);
+    var info = { saveCount: saveCount, fileCount: (files || []).length, days: days, warned: false };
+    if(days < _STALE_QUEUE_DAYS || typeof showToast !== 'function') return info;
+    var n = info.saveCount + info.fileCount;
+    var msg = n + ' item' + (n === 1 ? '' : 's') + ' saved on this device ' + (n === 1 ? 'has' : 'have')
+      + ' been waiting to upload for ' + days + ' days. Connect to the internet and keep the app open for a minute so '
+      + (n === 1 ? 'it uploads' : 'they upload') + '.';
+    var standalone = false;
+    try {
+      standalone = /** @type {any} */ (navigator).standalone === true ||
+        (!!window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    } catch(e){}
+    if(typeof window.isAppleTouchDevice === 'function' && window.isAppleTouchDevice() && !standalone){
+      msg += ' On an iPad or iPhone, Safari can delete unsent work after 7 days without a visit: add this app to your Home Screen (Share, then Add to Home Screen).';
+    }
+    showToast(msg, { type: 'error' });
+    info.warned = true;
+    return info;
+  });
+}
+window.checkStaleOfflineQueue = checkStaleOfflineQueue;
+window.addEventListener('load', function(){
+  setTimeout(function(){ checkStaleOfflineQueue().catch(function(){}); }, 10000);
+});
 
 // Backwards-compatible alias. Boot path still calls syncDraftQueue().
 function syncDraftQueue(){

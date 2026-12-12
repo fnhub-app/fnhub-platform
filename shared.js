@@ -3476,6 +3476,12 @@ window.DocLibrary = (function(){
   if (typeof window !== 'undefined') {
     window.uploadFileResilient = uploadFileResilient;
     window.flushOfflineFiles   = flushOfflineFiles;
+    // Queue timestamps only (no blobs) -- for the stale-queue warning.
+    window.offlineFilesPending = function(){
+      return _offFileAll().then(function(items){
+        return items.map(function(it){ return { queuedAt: it.queuedAt || null }; });
+      }, function(){ return []; });
+    };
     try { window.addEventListener('online', flushOfflineFiles); } catch(e){}
     try { window.addEventListener('load', function(){ setTimeout(flushOfflineFiles, 3000); }); } catch(e){}
   }
