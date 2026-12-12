@@ -900,8 +900,14 @@ async function sbLoadUnits() {
                  : (row.data && row.data.latitude  != null ? Number(row.data.latitude)  : null),
         longitude: row.longitude != null ? Number(row.longitude)
                  : (row.data && row.data.longitude != null ? Number(row.data.longitude) : null),
-        hydro_meter_number: row.hydro_meter_number || (row.data && row.data.hydro_meter_number) || null,
-        gas_meter_number:   row.gas_meter_number   || (row.data && row.data.gas_meter_number)   || null,
+        // Meter numbers: the column is authoritative whenever it exists (select=*
+        // only returns the key when it does), so a cleared (NULL) column stays
+        // cleared instead of reviving a stale copy from the data jsonb. The data
+        // fallback only applies on a DB that predates 20261121_unit_meter_numbers.
+        hydro_meter_number: ('hydro_meter_number' in row) ? (row.hydro_meter_number || null)
+                          : ((row.data && row.data.hydro_meter_number) || null),
+        gas_meter_number:   ('gas_meter_number' in row)   ? (row.gas_meter_number   || null)
+                          : ((row.data && row.data.gas_meter_number)   || null),
         // Inspection dates: prefer the top-level columns (sbSaveUnit writes
         // them; SQL backfills only set these) — without this mapping a unit
         // whose next_inspection_due existed only as a column was never counted
@@ -944,11 +950,14 @@ async function sbSaveUnit(u) {
     construction_cost: (u.constructionCost != null && u.constructionCost !== '') ? Number(u.constructionCost) : null,
     data:              u
   };
-  // Only include lat/lng and meter numbers when present — omitting keeps existing DB value intact on merge
+  // Only include lat/lng when present — omitting keeps existing DB value intact on merge
   if (u.latitude            != null) row.latitude            = Number(u.latitude);
   if (u.longitude           != null) row.longitude           = Number(u.longitude);
-  if (u.hydro_meter_number  != null) row.hydro_meter_number  = u.hydro_meter_number  || null;
-  if (u.gas_meter_number    != null) row.gas_meter_number    = u.gas_meter_number    || null;
+  // Meter numbers: send whenever the key is on the unit (incl. null, so clearing
+  // a meter persists); omit only when the caller never set it. saveUnitEdit only
+  // sets these on pages whose Edit Unit modal actually has the meter inputs.
+  if (u.hydro_meter_number  !== undefined) row.hydro_meter_number  = u.hydro_meter_number  || null;
+  if (u.gas_meter_number    !== undefined) row.gas_meter_number    = u.gas_meter_number    || null;
   if (u.lastInspectionDate  !== undefined) row.last_inspection_date = u.lastInspectionDate || null;
   if (u.nextInspectionDue   !== undefined) row.next_inspection_due  = u.nextInspectionDue  || null;
   // Unit Code to its own column (conditional, so a merge-duplicates upsert that

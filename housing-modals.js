@@ -1096,8 +1096,11 @@ function saveUnitEdit(){
   u.squareFeet = (sfN != null && !isNaN(sfN) && sfN >= 0) ? sfN : null;
   u.deptNumber=get('ue_dept_number');
   u.acctNumber=get('ue_acct_number');
-  u.hydro_meter_number = get('ue_hydro_meter') || null;
-  u.gas_meter_number   = get('ue_gas_meter')   || null;
+  // Meter inputs exist only on inventory.html's copy of the modal. get() returns
+  // '' for a missing element, so guard on the element — otherwise saving from
+  // tenants.html/match.html would read "empty" and wipe the stored meters.
+  if (document.getElementById('ue_hydro_meter')) u.hydro_meter_number = get('ue_hydro_meter') || null;
+  if (document.getElementById('ue_gas_meter'))   u.gas_meter_number   = get('ue_gas_meter')   || null;
   // Gas provider (Union Gas / Enbridge) rides the data jsonb blob via sbSaveUnit
   // (data: u) and round-trips through sbLoadUnits' row.data spread — no column.
   u.gasProvider        = get('ue_gas_provider') || null;
