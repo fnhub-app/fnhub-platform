@@ -965,7 +965,10 @@
       + '<div class="bk-prev" style="margin-top:12px"><table><tbody>'
       + '<tr class="muted" style="font-size:10px;text-transform:uppercase;letter-spacing:.4px"><td>Account</td><td class="num">Debit</td><td class="num">Credit</td></tr>'
       + rows + '</tbody></table><div class="bal"><span>Totals</span><span>' + money(td) + ' / ' + money(tc) + '</span></div></div>'
-      + (e.attachment_path ? '<p class="note" style="margin-top:12px">&#128206; <button class="btn sm ghost" type="button" data-act="bk-view-doc" data-path="' + esc(e.attachment_path) + '">View attachment</button> <span class="muted">' + esc(e.attachment_name || '') + '</span></p>' : '');
+      + (e.attachment_path ? '<p class="note" style="margin-top:12px">&#128206; <button class="btn sm ghost" type="button" data-act="bk-view-doc" data-path="' + esc(e.attachment_path) + '">View attachment</button> <span class="muted">' + esc(e.attachment_name || '') + '</span></p>' : '')
+      + '<div style="margin-top:14px"><label style="display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);margin-bottom:4px">Notes</label>'
+      + '<textarea id="bk-note-txt" rows="3" placeholder="Add a note to this entry..." style="width:100%;box-sizing:border-box;resize:vertical;padding:9px 11px;border:1px solid var(--hair);border-radius:9px;font-family:inherit;font-size:14px;background:var(--surface);color:var(--ink)">' + esc(e.notes || '') + '</textarea>'
+      + '<div style="margin-top:6px;display:flex;align-items:center;gap:10px"><button class="btn sm" type="button" id="bk-note-save">Save notes</button><span id="bk-note-msg" class="muted" style="font-size:12px"></span></div></div>';
     var foot = '<span class="sp"></span>'
       + (e.void
           ? '<button class="btn ghost" type="button" id="bk-unvoid2">Restore (unvoid)</button>'
@@ -976,6 +979,18 @@
     var ed = document.getElementById('bk-edit2'); if (ed) ed.onclick = function(){ closeModal(); openGeneralJournal(e); };
     var v = document.getElementById('bk-void2'); if (v) v.onclick = function(){ closeModal(); voidEntry(e.id); };
     var uv = document.getElementById('bk-unvoid2'); if (uv) uv.onclick = function(){ closeModal(); unvoidEntry(e.id); };
+    var ns = document.getElementById('bk-note-save');
+    if (ns) ns.onclick = async function(){
+      var msg = document.getElementById('bk-note-msg'); var val = (document.getElementById('bk-note-txt').value || '').trim();
+      this.disabled = true; if (msg){ msg.textContent = 'Saving...'; msg.style.color = ''; }
+      var r = await K().api('PATCH', '/ps_journal_entries?id=eq.' + encodeURIComponent(e.id), { notes: val || null }, 'return=minimal');
+      this.disabled = false;
+      if (r.ok){ e.notes = val; S.loaded = false; if (msg){ msg.textContent = 'Saved.'; msg.style.color = 'var(--ok)'; } }
+      else {
+        var t = ''; try { t = await r.text(); } catch(x){}
+        if (msg){ msg.textContent = /notes/.test(t) ? 'Run bookkeeping.sql to enable notes.' : ('Could not save (' + r.status + ').'); msg.style.color = 'var(--danger)'; }
+      }
+    };
   }
 
   async function unvoidEntry(id){
