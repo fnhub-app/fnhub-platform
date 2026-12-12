@@ -109,6 +109,7 @@ insert into public.ps_gl_accounts (code, name, type, subtype, normal_balance, is
   ('5010', 'Software & SaaS',               'expense',   null,               'debit',  false, 20),
   ('5020', 'Contractors & Subcontractors',  'expense',   null,               'debit',  false, 30),
   ('5030', 'Travel',                        'expense',   null,               'debit',  false, 40),
+  ('5031', 'Vehicle & Mileage',             'expense',   null,               'debit',  false, 42),
   ('5035', 'Meals & Entertainment',         'expense',   'meals_entertainment',  'debit', false, 45),
   ('5036', 'Meals & Entertainment - 50% non-deductible', 'expense', 'meals_nondeductible', 'debit', false, 46),
   ('5040', 'Office & Supplies',             'expense',   null,               'debit',  false, 50),
@@ -138,3 +139,21 @@ alter table public.ps_journal_entries add column if not exists tax_treatment tex
 
 -- ---- Entry notes (added for the entry Notes section) -----------------------
 alter table public.ps_journal_entries add column if not exists notes text;
+
+-- ---- Mileage logbook (Vehicle & mileage tab; personal car used for business) ----
+-- A trip log backing the CRA per-km allowance / business-use-% deduction.
+create table if not exists public.ps_mileage_log (
+  id          uuid primary key default gen_random_uuid(),
+  trip_date   date not null default (now() at time zone 'utc')::date,
+  purpose     text,
+  km          numeric(10,2) not null default 0,
+  is_business boolean not null default true,
+  vehicle     text,
+  created_by  text,
+  created_at  timestamptz not null default now()
+);
+create index if not exists ps_mileage_log_date_idx on public.ps_mileage_log (trip_date desc);
+alter table public.ps_mileage_log enable row level security;
+drop policy if exists ps_mileage_log_all on public.ps_mileage_log;
+create policy ps_mileage_log_all on public.ps_mileage_log for all
+  using (public.is_super_admin()) with check (public.is_super_admin());

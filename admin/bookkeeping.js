@@ -41,7 +41,8 @@
   var S = { loaded: false, accounts: [], entries: [], view: 'journal',
             jFrom: '', jTo: '', rTB: today(), rPLfrom: yearStart(), rPLto: today(), rBS: today(),
             rHSTfrom: yearStart(), rHSTto: today(),
-            bank: null, scanBusy: false, invoices: null, invBusy: false };
+            bank: null, scanBusy: false, invoices: null, invBusy: false,
+            trips: null, mYear: (new Date().getUTCFullYear()) };
 
   // ---- Styles (scoped to #bk-root, injected once) ----------------------------
   function ensureStyle(){
@@ -186,7 +187,8 @@
   // ---- Sub-tab bar -----------------------------------------------------------
   var TABS = [
     ['journal', 'Journal'], ['chart', 'Chart of accounts'], ['reports', 'Reports'],
-    ['scan', 'Scan invoice'], ['reconcile', 'Reconcile'], ['income', 'Income from invoices']
+    ['scan', 'Scan invoice'], ['reconcile', 'Reconcile'], ['income', 'Income from invoices'],
+    ['vehicle', 'Vehicle & mileage']
   ];
   function tabBar(){
     return '<div class="bk-tabs">' + TABS.map(function(t){
@@ -215,6 +217,7 @@
     else if (S.view === 'scan')      body = viewScan();
     else if (S.view === 'reconcile') body = viewReconcile();
     else if (S.view === 'income')  { await loadInvoices(); body = viewIncome(); }
+    else if (S.view === 'vehicle') { await loadTrips(); body = viewVehicle(); }
     else                             body = '';
     root.innerHTML = kpis() + tabBar() + body;
   };
@@ -1082,6 +1085,120 @@
     setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
   }
 
+  // ---- Vehicle & mileage (personal car used for business, CRA/ITA) -----------
+  // Two CRA methods, both supported: the per-km allowance (reimburse the owner
+  // tax-free at the prescribed rate) or actual vehicle expenses x business-use %.
+  // A trip logbook (ps_mileage_log) backs the claim. Use one method, not both.
+  function mileRates(){
+    var d = { t1: 0.70, lim: 5000, t2: 0.64 };
+    try { var v = JSON.parse(localStorage.getItem('bk_mile_rates') || 'null'); if (v){ d.t1 = num(v.t1) || d.t1; d.lim = num(v.lim) || d.lim; d.t2 = num(v.t2) || d.t2; } } catch(e){}
+    return d;
+  }
+  function saveMileRates(r){ try { localStorage.setItem('bk_mile_rates', JSON.stringify(r)); } catch(e){} }
+  function allowanceFor(businessKm){
+    var r = mileRates(), km = num(businessKm);
+    return r2(Math.min(km, r.lim) * r.t1 + Math.max(0, km - r.lim) * r.t2);
+  }
+  async function loadTrips(force){
+    if (S.trips && !force) return;
+    try { var r = await K().api('GET', '/ps_mileage_log?order=trip_date.desc'); S.trips = r.ok ? (await r.json()) : []; }
+    catch (e){ S.trips = []; }
+  }
+  function mileSummary(y){
+    var tot = 0, biz = 0;
+    (S.trips || []).forEach(function(t){ if (String(t.trip_date || '').slice(0, 4) !== String(y)) return; var km = num(t.km); tot += km; if (t.is_business) biz += km; });
+    tot = r2(tot); biz = r2(biz);
+    return { total: tot, business: biz, personal: r2(tot - biz), pct: tot > 0 ? Math.round(biz / tot * 1000) / 10 : 0, allowance: allowanceFor(biz) };
+  }
+  function viewVehicle(){
+    var y = S.mYear, sm = mileSummary(y), rates = mileRates();
+    var vehAcct = acctByCode('5031'), vehExp = 0;
+    if (vehAcct){ var m = balances(y + '-01-01', y + '-12-31'); vehExp = m['5031'] ? m['5031'].net : 0; }
+    var vehDeductible = r2(vehExp * (sm.pct / 100));
+    var posted = (S.entries || []).some(function(e){ return !e.void && e.source === 'mileage' && String(e.ref) === 'MILE-' + y; });
+    var years = {}; (S.trips || []).forEach(function(t){ var yy = String(t.trip_date || '').slice(0, 4); if (yy) years[yy] = 1; });
+    years[String(new Date().getUTCFullYear())] = 1; years[String(y)] = 1;
+    var yrOpts = Object.keys(years).sort().reverse().map(function(yy){ return '<option value="' + yy + '"' + (String(yy) === String(y) ? ' selected' : '') + '>' + yy + '</option>'; }).join('');
+    var h = '<div class="bk-bar"><div class="btns"><button class="btn sm" type="button" data-act="bk-trip-new">+ Log a trip</button></div>'
+      + '<span class="sp"></span><label class="note" style="margin:0">Year</label><select data-act="bk-mile-year" style="padding:6px 8px;font-size:13px;border:1px solid var(--hair);border-radius:8px">' + yrOpts + '</select></div>';
+    h += '<div class="bk-kpis">'
+      + kpi('Total km', (sm.total).toLocaleString(), 'All trips in ' + y)
+      + kpi('Business km', (sm.business).toLocaleString(), sm.pct + '% business use')
+      + kpi('Per-km allowance', money(sm.allowance), 'CRA reimbursement')
+      + kpi('Actual-method deductible', vehAcct ? money(vehDeductible) : '—', vehAcct ? ('5031 x ' + sm.pct + '%') : 'Add 5031 Vehicle')
+      + '</div>';
+    h += '<div class="bk-card"><div class="bk-card-h"><div><h3 style="font-size:13px">CRA per-km rate</h3><p class="sub">Set the current prescribed rate; the allowance pays this per business km, at the lower rate past the threshold.</p></div></div>'
+      + '<div class="bk-bar" style="padding:2px 16px 14px"><label class="note" style="margin:0">First</label><input type="number" step="1" data-mile="lim" value="' + esc(rates.lim) + '" style="width:90px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px"/>'
+      + '<label class="note" style="margin:0">km at $</label><input type="number" step="0.01" data-mile="t1" value="' + esc(rates.t1) + '" style="width:80px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px"/>'
+      + '<label class="note" style="margin:0">then $</label><input type="number" step="0.01" data-mile="t2" value="' + esc(rates.t2) + '" style="width:80px;padding:6px 8px;border:1px solid var(--hair);border-radius:8px"/>'
+      + '<label class="note" style="margin:0">/km</label><button class="btn sm ghost" type="button" data-act="bk-mile-rate-save">Save rate</button></div></div>';
+    h += '<div class="bk-card"><div class="bk-card-h"><div><h3 style="font-size:13px">Record mileage reimbursement</h3><p class="sub">Books the ' + y + ' per-km allowance as Dr 5031 Vehicle &amp; Mileage / Cr 2200 Shareholder Loan — the business owes the owner a tax-free allowance.</p></div>'
+      + '<div class="btns">' + (posted ? '<span class="pill income">Posted for ' + y + '</span>' : '<button class="btn sm" type="button" data-act="bk-mile-post" data-year="' + y + '">Post ' + money(sm.allowance) + '</button>') + '</div></div></div>';
+    var rows = (S.trips || []).filter(function(t){ return String(t.trip_date || '').slice(0, 4) === String(y); }).map(function(t){
+      return '<tr class="clickable" data-act="bk-trip-edit" data-id="' + esc(t.id) + '"><td class="muted" style="white-space:nowrap">' + esc(t.trip_date || '') + '</td>'
+        + '<td>' + esc(t.purpose || '') + (t.vehicle ? ' <span class="muted">' + esc(t.vehicle) + '</span>' : '') + '</td>'
+        + '<td>' + (t.is_business ? '<span class="pill income">Business</span>' : '<span class="pill manual">Personal</span>') + '</td>'
+        + '<td class="num">' + (num(t.km)).toLocaleString() + ' km</td>'
+        + '<td class="right"><button class="btn sm ghost" type="button" data-act="bk-trip-del" data-id="' + esc(t.id) + '">Delete</button></td></tr>';
+    }).join('');
+    h += '<div class="bk-card"><div class="bk-card-h"><div><h3>Mileage log ' + y + '</h3><p class="sub">A logbook of trips supports the claim: date, destination, purpose and km. Keep it six years.</p></div></div>'
+      + '<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Purpose / destination</th><th>Type</th><th class="num">Km</th><th></th></tr></thead><tbody>'
+      + (rows || '<tr><td colspan="5"><div class="empty">No trips logged for ' + y + '.</div></td></tr>')
+      + '</tbody></table></div></div>'
+      + '<p class="note">CRA accepts either method — the per-km allowance, or actual vehicle expenses (booked to 5031) times the business-use % — use one, not both.</p>';
+    return h;
+  }
+  function openTripModal(id){
+    var t = id ? (S.trips || []).filter(function(x){ return x.id === id; })[0] : null;
+    var body = '<div class="bk-grid2">'
+      + '<div><label>Date</label><input type="date" id="bk-t-date" value="' + esc(t ? t.trip_date : today()) + '"/></div>'
+      + '<div><label>Kilometres</label><input type="number" step="0.1" id="bk-t-km" value="' + esc(t ? t.km : '') + '" placeholder="0"/></div>'
+      + '<div class="full"><label>Purpose / destination</label><input type="text" id="bk-t-purpose" value="' + esc(t ? (t.purpose || '') : '') + '" placeholder="e.g. Site visit - Moose Cree"/></div>'
+      + '<div><label>Type</label><select id="bk-t-type"><option value="business"' + ((!t || t.is_business) ? ' selected' : '') + '>Business</option><option value="personal"' + ((t && !t.is_business) ? ' selected' : '') + '>Personal</option></select></div>'
+      + '<div><label>Vehicle</label><input type="text" id="bk-t-vehicle" value="' + esc(t ? (t.vehicle || '') : '') + '" placeholder="optional"/></div>'
+      + '</div><div class="bk-err" id="bk-err"></div>';
+    var foot = '<span class="sp"></span>' + (t ? '<button class="btn ghost" type="button" id="bk-t-del">Delete</button>' : '') + '<button class="btn ghost" type="button" id="bk-cancel">Cancel</button><button class="btn" type="button" id="bk-save">' + (t ? 'Save trip' : 'Log trip') + '</button>';
+    openModal(t ? 'Edit trip' : 'Log a trip', body, foot);
+    document.getElementById('bk-cancel').onclick = closeModal;
+    var dl = document.getElementById('bk-t-del'); if (dl) dl.onclick = function(){ closeModal(); deleteTrip(t.id); };
+    document.getElementById('bk-save').onclick = async function(){
+      var err = document.getElementById('bk-err'); err.textContent = '';
+      var km = num(document.getElementById('bk-t-km').value);
+      if (km <= 0){ err.textContent = 'Enter the kilometres.'; return; }
+      var b = { trip_date: document.getElementById('bk-t-date').value || today(), km: r2(km),
+                purpose: document.getElementById('bk-t-purpose').value.trim() || null,
+                is_business: document.getElementById('bk-t-type').value === 'business',
+                vehicle: document.getElementById('bk-t-vehicle').value.trim() || null };
+      this.disabled = true;
+      try {
+        var r;
+        if (t) r = await K().api('PATCH', '/ps_mileage_log?id=eq.' + encodeURIComponent(t.id), b, 'return=minimal');
+        else { b.created_by = K().jwtEmail(); r = await K().api('POST', '/ps_mileage_log', b, 'return=minimal'); }
+        if (!r.ok){ var tx = ''; try { tx = await r.text(); } catch(x){} throw new Error(/ps_mileage_log|relation|does not exist/.test(tx) ? 'Run supabase/platform/mileage.sql on the platform project first.' : ('Save failed (' + r.status + ').')); }
+        S.trips = null; closeModal(); await window.renderBookkeeping(true);
+      } catch (e){ err.textContent = String(e && e.message || e); this.disabled = false; }
+    };
+  }
+  async function deleteTrip(id){
+    if (!(await K().dlgConfirm('Delete this trip?', { title: 'Delete trip', okText: 'Delete' }))) return;
+    var r = await K().api('DELETE', '/ps_mileage_log?id=eq.' + encodeURIComponent(id), null, 'return=minimal');
+    if (r.ok){ S.trips = null; await window.renderBookkeeping(true); } else await K().dlgAlert('Could not delete the trip.');
+  }
+  async function postMileage(year){
+    var sm = mileSummary(year);
+    if (sm.allowance <= 0){ await K().dlgAlert('No business kilometres logged for ' + year + '.'); return; }
+    if ((S.entries || []).some(function(e){ return !e.void && e.source === 'mileage' && String(e.ref) === 'MILE-' + year; })){ await K().dlgAlert('A reimbursement is already posted for ' + year + '. Void it first to re-post.'); return; }
+    var veh = acctByCode('5031') ? '5031' : (acctByCode('5030') ? '5030' : null);
+    if (!veh){ await K().dlgAlert('Add a 5031 Vehicle & Mileage expense account first (re-run bookkeeping.sql).'); return; }
+    var cred = acctByCode('2200') ? '2200' : (cashFallback() || '1000');
+    if (!(await K().dlgConfirm('Post a ' + money(sm.allowance) + ' mileage reimbursement for ' + year + ' (' + (sm.business).toLocaleString() + ' business km)? Books Dr ' + veh + ' Vehicle & Mileage / Cr ' + cred + '.', { title: 'Record reimbursement', okText: 'Post' }))) return;
+    try {
+      await postEntry({ entry_date: year + '-12-31', memo: 'Mileage reimbursement ' + year + ' (' + (sm.business).toLocaleString() + ' km @ CRA rate)', source: 'mileage', ref: 'MILE-' + year },
+        [{ account_code: veh, debit: sm.allowance, credit: 0 }, { account_code: cred, debit: 0, credit: sm.allowance }]);
+      await window.renderBookkeeping(true);
+    } catch (e){ await K().dlgAlert(String(e && e.message || e)); }
+  }
+
   // ---- Events (data-act; CSP blocks inline handlers) -------------------------
   document.addEventListener('click', function(e){
     var el = e.target && e.target.closest ? e.target.closest('[data-act^="bk-"]') : null;
@@ -1106,6 +1223,11 @@
       case 'bk-recon-clear':  S.bank = null; window.renderBookkeeping(); break;
       case 'bk-inc-import':   (async function(){ try { await importInvoice(el.getAttribute('data-num')); await window.renderBookkeeping(true); } catch(err){ await K().dlgAlert(String(err && err.message || err)); } })(); break;
       case 'bk-inc-import-all': importAllInvoices(); break;
+      case 'bk-trip-new':     openTripModal(''); break;
+      case 'bk-trip-edit':    openTripModal(id); break;
+      case 'bk-trip-del':     deleteTrip(id); break;
+      case 'bk-mile-post':    postMileage(el.getAttribute('data-year') || String(S.mYear)); break;
+      case 'bk-mile-rate-save': { var root = document.getElementById('bk-root'); if (root){ var g = function(k){ var e2 = root.querySelector('[data-mile="' + k + '"]'); return e2 ? e2.value : ''; }; saveMileRates({ t1: num(g('t1')), lim: num(g('lim')), t2: num(g('t2')) }); window.renderBookkeeping(); } break; }
     }
   });
   document.addEventListener('change', function(e){
@@ -1122,6 +1244,7 @@
     else if (act === 'bk-hst-to'){ S.rHSTto = v; window.renderBookkeeping(); }
     else if (act === 'bk-scan-file'){ _bkScan(el.files && el.files[0]); el.value = ''; }
     else if (act === 'bk-bank-file'){ _bkBank(el.files && el.files[0]); el.value = ''; }
+    else if (act === 'bk-mile-year'){ S.mYear = v; window.renderBookkeeping(); }
   });
   // Drag & drop onto any .bk-drop: set the dropped file on its input and fire a
   // change, so the existing change handlers (scan / bank / attach) run unchanged.
