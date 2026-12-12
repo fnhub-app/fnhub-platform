@@ -110,7 +110,9 @@
     + '.rs-drop input[type=file]{display:none}'
     + '.rs-drop .ic{font-size:24px;line-height:1;display:block;color:var(--accent)}'
     + '.rs-drop .t{display:block;font-weight:700;font-size:14px;margin-top:7px;color:var(--ink)}'
-    + '.rs-drop .s{display:block;font-size:12px;color:var(--muted);margin-top:3px}';
+    + '.rs-drop .s{display:block;font-size:12px;color:var(--muted);margin-top:3px}'
+    + '.rs-filelink{background:none;border:none;padding:0;color:#1d4ed8;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer;text-align:left}'
+    + '.rs-filelink:hover{text-decoration:underline}';
     document.head.appendChild(s);
   }
 
@@ -422,12 +424,13 @@
     if (!docs || !docs.length){ host.innerHTML = '<div class="empty" style="padding:20px;text-align:center;color:var(--muted);font-size:13px;border:1px solid var(--line);border-radius:10px;">No documents yet.</div>'; return; }
     var rows = docs.map(function(d){
       var when = ''; try { when = new Date(d.uploaded_at).toLocaleDateString(); } catch(e){}
+      var typeSel = '<select class="rs-corp-cat-edit" data-id="' + esc(d.id) + '" style="font-size:12px;padding:5px 7px;max-width:210px;">'
+        + CORP_CATS.map(function(c){ return '<option value="' + c[0] + '"' + (c[0] === d.category ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; }).join('') + '</select>';
       return '<tr>'
-        + '<td><b>' + esc(d.name) + '</b></td>'
-        + '<td style="font-size:11px;color:var(--muted);">' + esc(corpCatLabel(d.category)) + '</td>'
+        + '<td><button class="rs-filelink" type="button" data-act="rs-corp-view" data-path="' + esc(d.path) + '" title="Open">' + esc(d.name) + '</button></td>'
+        + '<td>' + typeSel + '</td>'
         + '<td style="font-size:11px;color:var(--muted);">' + esc(when) + (d.uploaded_by ? ' &middot; ' + esc(d.uploaded_by) : '') + '</td>'
         + '<td class="num"><div class="btns" style="justify-content:flex-end;margin:0;">'
-        +   btn('View', 'rs-corp-view', ' data-path="' + esc(d.path) + '"', 'ghost')
         +   btn('Download', 'rs-corp-dl', ' data-path="' + esc(d.path) + '" data-name="' + esc(d.name) + '"', 'ghost')
         +   btn('Delete', 'rs-corp-del', ' data-id="' + esc(d.id) + '" data-path="' + esc(d.path) + '"', 'danger')
         + '</div></td></tr>';
@@ -466,6 +469,11 @@
     if (r.ok){ await K().audit('corp_doc_deleted', 'platform_corporate_docs', path); renderCorpDocs(); }
     else { K().dlgAlert('Could not delete the document.'); }
   }
+  async function corpSetCategory(id, cat){
+    var r = await K().api('PATCH', '/platform_corporate_docs?id=eq.' + encodeURIComponent(id), { category: cat }, 'return=minimal');
+    if (r.ok){ try { await K().audit('corp_doc_category_changed', 'platform_corporate_docs', id + ' -> ' + cat); } catch(e){} K().setMsg('rs-corp-msg', 'Document type updated.', 'ok'); }
+    else { K().setMsg('rs-corp-msg', 'Could not update the type.'); }
+  }
 
   // ---- Brand assets repository -----------------------------------------------
   // Logos, colours, fonts, guidelines and templates for both brands. Files go
@@ -501,13 +509,16 @@
     if (!docs || !docs.length){ host.innerHTML = '<div class="empty" style="padding:20px;text-align:center;color:var(--muted);font-size:13px;border:1px solid var(--line);border-radius:10px;">No brand assets yet.</div>'; return; }
     var rows = docs.map(function(d){
       var when = ''; try { when = new Date(d.uploaded_at).toLocaleDateString(); } catch(e){}
+      var brandSel = '<select class="rs-brand-brand-edit" data-id="' + esc(d.id) + '" style="font-size:12px;padding:5px 7px;max-width:180px;">'
+        + BRANDS.map(function(bb){ return '<option value="' + bb[0] + '"' + (bb[0] === d.brand ? ' selected' : '') + '>' + esc(bb[1]) + '</option>'; }).join('') + '</select>';
+      var typeSel = '<select class="rs-brand-type-edit" data-id="' + esc(d.id) + '" style="font-size:12px;padding:5px 7px;max-width:180px;">'
+        + BRAND_ASSET_TYPES.map(function(t){ return '<option value="' + t[0] + '"' + (t[0] === d.asset_type ? ' selected' : '') + '>' + esc(t[1]) + '</option>'; }).join('') + '</select>';
       return '<tr>'
-        + '<td><b>' + esc(d.name) + '</b></td>'
-        + '<td style="font-size:11px;color:var(--muted);">' + esc(brandLabel(d.brand)) + '</td>'
-        + '<td style="font-size:11px;color:var(--muted);">' + esc(brandTypeLabel(d.asset_type)) + '</td>'
+        + '<td><button class="rs-filelink" type="button" data-act="rs-brand-view" data-path="' + esc(d.path) + '" title="Open">' + esc(d.name) + '</button></td>'
+        + '<td>' + brandSel + '</td>'
+        + '<td>' + typeSel + '</td>'
         + '<td style="font-size:11px;color:var(--muted);">' + esc(when) + '</td>'
         + '<td class="num"><div class="btns" style="justify-content:flex-end;margin:0;">'
-        +   btn('View', 'rs-brand-view', ' data-path="' + esc(d.path) + '"', 'ghost')
         +   btn('Download', 'rs-brand-dl', ' data-path="' + esc(d.path) + '" data-name="' + esc(d.name) + '"', 'ghost')
         +   btn('Delete', 'rs-brand-del', ' data-id="' + esc(d.id) + '" data-path="' + esc(d.path) + '"', 'danger')
         + '</div></td></tr>';
@@ -573,6 +584,11 @@
     var r = await K().api('DELETE', '/platform_brand_assets?id=eq.' + encodeURIComponent(id), null, 'return=minimal');
     if (r.ok){ await K().audit('brand_asset_deleted', 'platform_brand_assets', path); renderBrandAssets(); }
     else { K().dlgAlert('Could not delete the asset.'); }
+  }
+  async function brandSetField(id, patch){
+    var r = await K().api('PATCH', '/platform_brand_assets?id=eq.' + encodeURIComponent(id), patch, 'return=minimal');
+    if (r.ok){ try { await K().audit('brand_asset_updated', 'platform_brand_assets', id + ' -> ' + JSON.stringify(patch)); } catch(e){} K().setMsg('rs-brand-msg', 'Updated.', 'ok'); }
+    else { K().setMsg('rs-brand-msg', 'Could not update.'); }
   }
 
   window.rsSaveOwner = async function(){
@@ -1926,6 +1942,9 @@
     if (t.id === 'rs-o-logo-file') handleOwnerLogoPick(t);
     if (t.id === 'rs-corp-file'){ corpUpload(t.files && t.files[0]); t.value = ''; }
     if (t.id === 'rs-brand-file'){ brandUpload(t.files); t.value = ''; }
+    if (t.classList && t.classList.contains('rs-corp-cat-edit')) corpSetCategory(t.getAttribute('data-id'), t.value);
+    if (t.classList && t.classList.contains('rs-brand-type-edit')) brandSetField(t.getAttribute('data-id'), { asset_type: t.value });
+    if (t.classList && t.classList.contains('rs-brand-brand-edit')) brandSetField(t.getAttribute('data-id'), { brand: t.value });
   });
   // Drag & drop onto the corporate-docs .rs-drop zone -> set the file + fire change.
   if (!window.__rsDropWired){
