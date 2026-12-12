@@ -1240,9 +1240,10 @@
         var d = await calcDistance(s, en);
         var rt = document.getElementById('bk-t-rt').checked;
         var km = rt ? r2(num(d.km) * 2) : r2(num(d.km));
+        var approx = d.method === 'estimate' || d.approx;
         document.getElementById('bk-t-km').value = km;
         st.textContent = (d.method === 'estimate' ? 'Estimated ~' : '') + km + ' km' + (rt ? ' (round trip)' : '')
-          + (d.method === 'estimate' ? ' - approximate, confirm it' : '') + '.';
+          + (approx ? ' - approximate, confirm it' : '') + '.';
       } catch (e){ st.textContent = String(e && e.message || e); }
       finally { btn.disabled = false; }
     };
