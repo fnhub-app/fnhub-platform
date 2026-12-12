@@ -232,8 +232,43 @@ function _aiEnsureLauncher() {
   b.onclick = openAIChat;
   document.body.appendChild(b);
   if (_aiPanelOpen) b.style.display = 'none';
+  _aiWatchCards();
+  _aiSyncLauncherToCards();
 }
 window.showAILauncher = _aiEnsureLauncher;
+
+// Keep the launcher off the full-screen cards. Every big card (Edit Unit, TIC,
+// Maintenance Request, Capital Project, Contractor card, ...) is a .tic-shell
+// whose footer ends in the bottom-right corner, right under this FAB, so it
+// covered Save on iPad- and laptop-width screens. Hide the FAB (visibility,
+// so it doesn't fight the display toggle above) while any .tic-shell is on
+// screen. One rAF-throttled observer covers every card, however it opens or
+// closes (inline display, .is-open class, or innerHTML).
+function _aiCardOpen() {
+  var shells = document.querySelectorAll('.tic-shell');
+  for (var i = 0; i < shells.length; i++) {
+    if (shells[i].getClientRects().length && getComputedStyle(shells[i]).visibility !== 'hidden') return true;
+  }
+  return false;
+}
+function _aiSyncLauncherToCards() {
+  var b = document.getElementById('ai_launcher');
+  if (!b) return;
+  var vis = _aiCardOpen() ? 'hidden' : '';
+  if (b.style.visibility === vis) return;   // no write -> no mutation -> no observer loop
+  b.style.visibility = vis;
+  b.style.pointerEvents = vis ? 'none' : '';
+}
+function _aiWatchCards() {
+  if (window._aiCardObserver || typeof MutationObserver === 'undefined' || !document.body) return;
+  var queued = false;
+  window._aiCardObserver = new MutationObserver(function() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(function() { queued = false; _aiSyncLauncherToCards(); });
+  });
+  window._aiCardObserver.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] });
+}
 
 // ── Report an issue (unified assistant) ──────────────────────────────────────
 // The ✦ AI assistant is the single staff help surface: besides answering data /
