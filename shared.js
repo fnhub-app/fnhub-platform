@@ -1353,6 +1353,87 @@ window._compressBlobToJpeg = function(blob, maxEdge, quality){
   window.posifyActive = posifyActive;
 })();
 
+// ── Signature pad sizing / export / PDF placement (iPad audit P1) ─────────
+// Pads are declared with a fixed bitmap (e.g. width="400" height="70") but
+// shown at width:100%, so the bitmap was stretched on screen and the saved
+// mark came out squashed (lease initials ~36% narrower on iPad). These three
+// helpers fix that end to end; every pad + PDF generator routes through them.
+//
+// sigFitPad(canvas)  — size the bitmap to its on-screen size x devicePixelRatio
+//   (crisp on Retina, 1:1 aspect). Only touches a pad with no ink, so it can
+//   never wipe a mark; call it at the start of a stroke or before a restore.
+function _sigHasInk(canvas) {
+  try {
+    var d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    for (var i = 3; i < d.length; i += 4) { if (d[i] > 0) return true; }
+  } catch (e) {}
+  return false;
+}
+window.sigFitPad = function(canvas) {
+  if (!canvas || !canvas.getBoundingClientRect) return false;
+  var r = canvas.getBoundingClientRect();
+  if (!r.width || !r.height) return false;              // hidden: size later
+  var dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
+  var tw = Math.round(r.width * dpr), th = Math.round(r.height * dpr);
+  if (canvas.width === tw && canvas.height === th) return false;
+  if (_sigHasInk(canvas)) return false;                 // never wipe a mark
+  canvas.width = tw; canvas.height = th;                // resets the context
+  return true;
+};
+// sigExportPng(canvas) — PNG of just the inked area (plus a margin), so the
+//   saved image has the mark's true shape. A blank pad returns the plain
+//   toDataURL() exactly as before.
+window.sigExportPng = function(canvas) {
+  if (!canvas) return '';
+  var W = canvas.width, H = canvas.height, d;
+  try { d = canvas.getContext('2d').getImageData(0, 0, W, H).data; }
+  catch (e) { try { return canvas.toDataURL('image/png'); } catch (e2) { return ''; } }
+  var minX = W, minY = H, maxX = -1, maxY = -1;
+  for (var y = 0; y < H; y++) {
+    for (var x = 0; x < W; x++) {
+      if (d[(y * W + x) * 4 + 3] > 0) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < 0) return canvas.toDataURL('image/png');
+  // Keep a dot or a short flick from being blown up to fill a PDF box: the
+  // crop is at least half the pad's height tall, and at least as wide.
+  var bh = maxY - minY + 1, bw = maxX - minX + 1;
+  var minH = Math.round(H * 0.5);
+  if (bh < minH) { var gy = minH - bh; minY -= Math.floor(gy / 2); maxY += Math.ceil(gy / 2); bh = minH; }
+  if (bw < bh) { var gx = bh - bw; minX -= Math.floor(gx / 2); maxX += Math.ceil(gx / 2); bw = bh; }
+  var pad = Math.max(2, Math.round(bh * 0.08));
+  var sx = minX - pad, sy = minY - pad, sw = bw + 2 * pad, sh = bh + 2 * pad;
+  var out = document.createElement('canvas');
+  out.width = sw; out.height = sh;
+  out.getContext('2d').drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+  return out.toDataURL('image/png');
+};
+// sigDrawFit(ctx, img, w, h) — draw a saved signature image into a w x h area
+//   without stretching it (left-aligned, vertically centred).
+window.sigDrawFit = function(ctx, img, w, h) {
+  var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  if (!iw || !ih) { ctx.drawImage(img, 0, 0, w, h); return; }
+  var s = Math.min(w / iw, h / ih), dw = iw * s, dh = ih * s;
+  ctx.drawImage(img, 0, (h - dh) / 2, dw, dh);
+};
+// pdfAddSig(doc, data, x, y, w, h) — jsPDF addImage that fits the signature
+//   inside the w x h box keeping its shape: left-aligned, sitting on the
+//   bottom of the box (the signature line). Falls back to a plain addImage.
+window.pdfAddSig = function(doc, data, x, y, w, h) {
+  try {
+    var p = doc.getImageProperties(data);
+    if (p && p.width && p.height) {
+      var s = Math.min(w / p.width, h / p.height), dw = p.width * s, dh = p.height * s;
+      doc.addImage(data, 'PNG', x, y + (h - dh), dw, dh);
+      return;
+    }
+  } catch (e) {}
+  doc.addImage(data, 'PNG', x, y, w, h);
+};
+
 // \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550
 // SHARED SIGNATURE WIDGET FACTORY (Phase F3B — shared JS, v1)
 // Single entry point: window.SigWidget.create(mountEl, opts)
@@ -1462,7 +1543,17 @@ window.SigWidget = (function(){
         var src = ev.touches ? ev.touches[0] : ev;
         return { x:(src.clientX - rect.left) * sx, y:(src.clientY - rect.top) * sy };
       }
-      function start(ev){ if(_locked)return; ev.preventDefault(); drawing = true; var p = pos(ev); lastX = p.x; lastY = p.y; }
+      function start(ev){
+        if(_locked)return; ev.preventDefault();
+        // Bitmap -> on-screen size before the first stroke (see sigFitPad);
+        // resizing resets the context, so re-apply the pen each time.
+        var pen = drawCtx.strokeStyle;
+        window.sigFitPad(canvas);
+        var r = canvas.getBoundingClientRect();
+        drawCtx.strokeStyle = pen; drawCtx.lineCap = 'round'; drawCtx.lineJoin = 'round';
+        drawCtx.lineWidth = 2.4 * (r.width ? canvas.width / r.width : 1);
+        drawing = true; var p = pos(ev); lastX = p.x; lastY = p.y;
+      }
       function move(ev){ if(!drawing||_locked)return; ev.preventDefault(); var p = pos(ev); drawCtx.beginPath(); drawCtx.moveTo(lastX,lastY); drawCtx.lineTo(p.x,p.y); drawCtx.stroke(); lastX=p.x; lastY=p.y; _updateSignedState(); }
       function end(){ drawing = false; }
       canvas.addEventListener('mousedown', start);
@@ -1562,11 +1653,11 @@ window.SigWidget = (function(){
       // Returns a PNG data URL regardless of method, so downstream print /
       // email code can just slot an <img src=...>.
       if (currentMethod === 'draw' && canvas) {
-        return isSigned() ? canvas.toDataURL('image/png') : '';
+        return isSigned() ? window.sigExportPng(canvas) : '';
       }
       if (currentMethod === 'type' && typeInput) {
         var v = typeInput.value.trim();
-        return v ? _renderTypedToDataURL(v, canvas ? canvas.width : 700, height) : '';
+        return v ? _renderTypedToDataURL(v, 700, height) : '';
       }
       // Wet / external e-sign doesn't produce a pixel signature in-app;
       // return empty data URL and caller should use getMeta() for the ref.

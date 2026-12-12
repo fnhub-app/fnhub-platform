@@ -161,3 +161,115 @@ account, so the Finance module appears to be off for this nation.
 - The on-screen keyboard: does it cover a focused field near the bottom of a
   card?
 - The Finance module, if it's enabled for a nation that uses iPads.
+
+---
+
+# Part 2: PDF generation and signing on iPad
+
+Method: a code review of every PDF generator (jsPDF in 10 files, pdf-lib for
+the lease template), every print path, and every signature/initials pad, plus
+a live, view-only look at the TIC residential lease agreement (7 pads) at
+iPad mini, Air portrait and Air landscape sizes. Nothing was generated, saved
+or signed.
+
+## High
+
+### P1. Signatures and initials are saved squashed sideways
+Every pad has a fixed bitmap size, for example `width="400" height="70"` for
+lease initials and 560–700 wide for signatures, but is displayed at
+`width:100%`. The drawing code maps touches into the bitmap correctly, so the
+saved image is the user's mark compressed by the stretch factor. Measured live
+in the lease agreement, which is a fixed 700px card at every iPad size:
+
+| Pad | Bitmap | Shown | Saved mark vs. drawn |
+|---|---|---|---|
+| Clause initials (`ls_init_*`, ×5) | 400×70 | 627×70 | **36% narrower** (×1.57) |
+| Tenant / staff signature | 600×90 | 653×90 | 8% narrower (×1.09) |
+
+The same pattern applies to the Maintenance Request and Contractor card
+signatures, the application wizard (`sig_canvas_*`), the RFQ contract pads,
+the hydro consent pad and the User Agreement pad. The bitmaps also ignore
+`devicePixelRatio`, so strokes are soft on Retina screens.
+
+It isn't iPad-only, but it's most visible there, where people sign with a
+finger or Apple Pencil.
+
+**Fixed (Dec 12).** The PDF boxes had the same problem: each generator
+stretched the image into a fixed box (e.g. 28×8 mm for lease initials), which
+squashed it a further ~40%. New helpers in shared.js, used by both pad types
+and every signature placement:
+- `sigFitPad` sizes a blank pad's bitmap to its on-screen size ×
+  `devicePixelRatio` at the first stroke (never touches a pad with ink).
+- `sigExportPng` saves just the inked area, in its true shape.
+- `pdfAddSig` fits the image inside the PDF box without stretching (left
+  edge, on the line); the pdf-lib lease template does the same.
+- Reloaded drafts and saved contractor/Maintenance Request signatures are
+  drawn back without stretching (`sigDrawFit`).
+
+Verified live (iPad Air portrait, view only): a 50×50 circle on a lease
+initials pad now saves 122×121 px (was squashed to ~0.64), lands 8×8 mm in
+the 28×8 mm box, and reloads round. Signatures saved before this fix keep
+their old squash. Still to confirm with Apple Pencil on a real iPad.
+
+## Medium
+
+### P2. Printing through a hidden frame probably fails on iPad (verify)
+The Score Report and the RFQ preview print via `triggerPrint()`
+(shared-data.js ≈12519), and finance vouchers via a 0×0 frame
+(finance-vouchers.js ≈342). Both call `print()` inside a hidden iframe. iPad
+Safari has long printed the parent page instead of the frame, or nothing.
+
+Fix: on touch devices, open the print document in a tab opened during the tap
+(the `openPendingTab` pattern), or generate a PDF instead. The Finance module
+is off for CLFN today.
+
+### P3. QR key tags and metal labels open their print window too late
+`_keyPrintTags` (shared-data.js ≈1306–1331) and labels.js `_printHtml`
+(≈481–506) load the QR library and render the codes first, then call
+`window.open`. On iPad the pop-up blocker will usually stop it, so nothing
+prints. Fix: open the window first, during the tap, then write into it.
+
+### P4. User Agreement "Print" can silently do nothing
+user-agreement.js ≈276 calls jsPDF `output('dataurlnewwindow')` after loading
+jsPDF. If the pop-up is blocked, jsPDF returns `null` without throwing, so the
+download fallback never runs. Even when the tab opens, iPad Safari shows a PDF
+inside an iframe as its first page only.
+
+Fix: open the tab with `openPendingTab()` before loading jsPDF, then `go()` to
+a `bloburl`.
+
+### P5. The pads make the lease agreement hard to scroll on iPad
+The pads block scrolling (`touch-action:none`) so that signing doesn't move
+the page. In the lease agreement they fill 90% of the form's width (627 of
+700px): 7 pads, ~530px of a 2,511px form. A swipe that starts on a pad draws a
+stroke instead of scrolling, and there's only a thin margin to scroll from.
+
+Fix: narrower pads with a scroll gutter, or show each pad collapsed with a
+"Tap to sign" button that expands it.
+
+## Low
+- **P6.** Print previews built by the letterhead helper (`ctx.openDoc`,
+  notifications.js ≈1767: Work Order print, application preview) open a
+  `blob:` tab after async work. If iPad blocks it, they fall back to a
+  download, so it still works, just as a download instead of a preview.
+- **P7.** Pads read `touches[0]` and don't handle `touchcancel`, so a resting
+  palm can start a stroke. Minor. Clear and redraw already exist.
+
+## Already in good shape
+- Every flow that files and emails a PDF does that **first** and downloads
+  last: the lease and other TIC agreements, RFQ and Maintenance Request
+  contracts, and `fileContractPdf`. So the iPad download suspension can't lose
+  a signed document. The only exception is the Capital Projects claim export
+  (H1).
+- All pads take finger and Apple Pencil input (touch events, `touch-action:
+  none`, `preventDefault`). The lease pads also offer Type (Georgia, built into
+  iPadOS) and Wet / paper signing.
+- The lease agreement card fits every iPad size. Generate PDF stays reachable,
+  and the AI button stays hidden while it's open.
+- jsPDF and pdf-lib load from the cached CDN, so after one online visit,
+  generating PDFs works offline (Phase O1).
+
+## Still to check on a real iPad
+- Sign with Apple Pencil and with a finger, generate the lease, and compare the
+  initials in the PDF with what was drawn (P1).
+- Print a Score Report (P2), a key tag (P3) and the User Agreement (P4).

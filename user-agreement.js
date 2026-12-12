@@ -236,7 +236,7 @@
     }
     var c = document.getElementById('ua_sig_pad');
     if (c && c.classList.contains('has-sig')) {
-      try { return { type: 'draw', data: c.toDataURL('image/png') }; } catch (e) { return null; }
+      try { return { type: 'draw', data: (typeof window.sigExportPng === 'function') ? window.sigExportPng(c) : c.toDataURL('image/png') }; } catch (e) { return null; }
     }
     return null;
   }
@@ -346,7 +346,7 @@
     doc.setFont('helvetica', 'bold'); doc.setFontSize(10); ink(22, 33, 28);
     doc.text(sig ? 'Signed and accepted' : 'Signature', M, y); y += 16;
     if (sig && sig.type === 'draw') {
-      try { doc.addImage(sig.data, 'PNG', M, y, 180, 50); } catch (e) {}
+      try { window.pdfAddSig(doc, sig.data, M, y, 180, 50); } catch (e) {}
       y += 54;
     } else if (sig) {
       doc.setFont('times', 'italic'); doc.setFontSize(20); ink(20, 49, 42);

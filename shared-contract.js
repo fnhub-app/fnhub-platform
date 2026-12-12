@@ -198,7 +198,7 @@ window.buildContractPdf = async function(tokens, d, savedBody, numFmt, opts) {
       var _ix = ctx.marginL + 34;
       var _initData = (typeof getSigDataURL === 'function') ? getSigDataURL(_sig.initial) : '';
       if (_initData && _initData.indexOf('data:image/png;base64,') === 0) {
-        try { pdf.addImage(_initData, 'PNG', _ix, ctx.y - 1, 24, 9); } catch(e) {}
+        try { window.pdfAddSig(pdf, _initData, _ix, ctx.y - 1, 24, 9); } catch(e) {}
       } else if (_initData && _initData.indexOf('typed:') === 0) {
         pdf.setFont('helvetica', 'italic'); pdf.setFontSize(13); pdf.setTextColor(20);
         pdf.text(_initData.replace('typed:', ''), _ix, ctx.y + 4);
@@ -223,7 +223,7 @@ window.buildContractPdf = async function(tokens, d, savedBody, numFmt, opts) {
         pdf.text(label, ctx.marginL, ctx.y + 3); ctx.y += 6;
         var sigData = (typeof getSigDataURL === 'function') ? getSigDataURL(sigId) : '';
         if (sigData && sigData.indexOf('data:image/png;base64,') === 0) {
-          try { pdf.addImage(sigData, 'PNG', ctx.marginL, ctx.y, 50, 12); } catch(e) {}
+          try { window.pdfAddSig(pdf, sigData, ctx.marginL, ctx.y, 50, 12); } catch(e) {}
           ctx.y += 14;
         } else if (sigData && sigData.indexOf('typed:') === 0) {
           pdf.setFont('helvetica', 'italic'); pdf.setFontSize(14); pdf.setTextColor(20);

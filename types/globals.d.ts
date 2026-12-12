@@ -583,3 +583,7 @@ interface Array<T> { _total?: number; }
 declare var showEmployeeHome: any;
 declare var _setFavicon: any;
 declare var refreshPositionNames: any;
+declare var sigFitPad: (canvas: any) => boolean;
+declare var sigExportPng: (canvas: any) => string;
+declare var sigDrawFit: (ctx: any, img: any, w: number, h: number) => void;
+declare var pdfAddSig: (doc: any, data: string, x: number, y: number, w: number, h: number) => void;

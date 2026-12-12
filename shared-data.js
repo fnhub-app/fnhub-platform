@@ -6480,12 +6480,22 @@ function _initSigPad(canvasId) {
     var src = e.touches ? e.touches[0] : e;
     return { x: (src.clientX - rect.left) * scaleX, y: (src.clientY - rect.top) * scaleY };
   }
-  function start(e) { e.preventDefault(); drawing = true; var p = getPos(e); lastX = p.x; lastY = p.y; }
+  // Size the bitmap to the pad's on-screen size before the first stroke, so
+  // the mark isn't saved squashed (no-op once there's ink). Line width is in
+  // CSS px, scaled to whatever the bitmap ended up as.
+  var lineW = 1.8;
+  function start(e) {
+    e.preventDefault();
+    if (typeof window.sigFitPad === 'function') window.sigFitPad(canvas);
+    var r = canvas.getBoundingClientRect();
+    lineW = 2.2 * (r.width ? canvas.width / r.width : 1);
+    drawing = true; var p = getPos(e); lastX = p.x; lastY = p.y;
+  }
   function move(e) {
     if (!drawing) return; e.preventDefault();
     var p = getPos(e);
     ctx.beginPath(); ctx.moveTo(lastX, lastY); ctx.lineTo(p.x, p.y);
-    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.stroke();
+    ctx.strokeStyle = '#111'; ctx.lineWidth = lineW; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
     lastX = p.x; lastY = p.y;
     canvas.classList.add('has-sig');
   }
@@ -6581,7 +6591,11 @@ function _restoreSigCanvas(canvasId, dataURL) {
   img.onload = function() {
     var ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    // Size the (now blank) pad to the screen, then draw without stretching.
+    if (typeof window.sigFitPad === 'function') { window.sigFitPad(canvas); ctx = canvas.getContext('2d'); }
+    if (typeof window.sigDrawFit === 'function') window.sigDrawFit(ctx, img, canvas.width, canvas.height);
+    else ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    canvas.classList.add('has-sig');
   };
   img.src = dataURL;
 }
@@ -13080,7 +13094,7 @@ function getSigDataURL(canvasId) {
   var ctx = canvas.getContext('2d');
   var data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
   for (var i = 3; i < data.length; i += 4) {
-    if (data[i] > 0) return canvas.toDataURL('image/png');
+    if (data[i] > 0) return (typeof window.sigExportPng === 'function') ? window.sigExportPng(canvas) : canvas.toDataURL('image/png');
   }
   return '';
 }

@@ -1823,7 +1823,7 @@ async function _generateApplicationPdfBase64(mode) {
       try { return getSigDataURL(canvasId); } catch (e) { return ''; }
     }
     var c = document.getElementById(canvasId);
-    try { return c ? c.toDataURL('image/png') : ''; } catch (e) { return ''; }
+    try { return c ? ((typeof window.sigExportPng === 'function') ? window.sigExportPng(c) : c.toDataURL('image/png')) : ''; } catch (e) { return ''; }
   }
 
   var today   = new Date().toLocaleDateString('en-CA');
@@ -2089,7 +2089,7 @@ async function _generateApplicationPdfBase64(mode) {
     pdf.setLineWidth(0.2);
     pdf.rect(x, ctx.y + 14, sigW, sigBlockH - 14);
     if (imgUrl) {
-      try { pdf.addImage(imgUrl, 'PNG', x + 1, ctx.y + 15, sigW - 2, sigBlockH - 16); }
+      try { window.pdfAddSig(pdf, imgUrl, x + 1, ctx.y + 15, sigW - 2, sigBlockH - 16); }
       catch (e) { /* ignore unreadable canvas */ }
     } else {
       pdf.setFontSize(7);
@@ -2151,7 +2151,7 @@ async function _generateSowPdfBase64(mode) {
       try { return getSigDataURL(canvasId); } catch (e) { return ''; }
     }
     var c = document.getElementById(canvasId);
-    try { return c ? c.toDataURL('image/png') : ''; } catch (e) { return ''; }
+    try { return c ? ((typeof window.sigExportPng === 'function') ? window.sigExportPng(c) : c.toDataURL('image/png')) : ''; } catch (e) { return ''; }
   }
 
   var today    = new Date().toLocaleDateString('en-CA');
@@ -2287,7 +2287,7 @@ async function _generateSowPdfBase64(mode) {
     pdf.setLineWidth(0.2);
     pdf.rect(x, ctx.y + 11, sigW, sigBlockH - 11);
     if (imgUrl) {
-      try { pdf.addImage(imgUrl, 'PNG', x + 1, ctx.y + 12, sigW - 2, sigBlockH - 13); }
+      try { window.pdfAddSig(pdf, imgUrl, x + 1, ctx.y + 12, sigW - 2, sigBlockH - 13); }
       catch (e) { /* ignore unreadable canvas */ }
     } else {
       pdf.setFontSize(7);
@@ -2745,7 +2745,7 @@ async function _generateRfqPdfBase64(rfq, unit) {
 
   if (sigData && sigData.indexOf('data:image/png;base64,') === 0) {
     ctx.needSpace(20);
-    try { pdf.addImage(sigData, 'PNG', marginL, ctx.y, 55, 15); ctx.y += 17; } catch(e) { ctx.y += 14; }
+    try { window.pdfAddSig(pdf, sigData, marginL, ctx.y, 55, 15); ctx.y += 17; } catch(e) { ctx.y += 14; }
   } else if (sigData && sigData.indexOf('typed:') === 0) {
     ctx.needSpace(12);
     pdf.setFont('helvetica', 'italic'); pdf.setFontSize(14); pdf.setTextColor(20);
@@ -3176,7 +3176,7 @@ async function _generateContractorAgreementPdfBase64(ct, mode) {
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(60);
     pdf.text(role, x, _sigTop + 4);
     if (who.image) {
-      try { pdf.addImage(who.image, 'PNG', x + 1, _sigTop + 7, Math.min(sigW - 2, 55), 14); } catch (e) {}
+      try { window.pdfAddSig(pdf, who.image, x + 1, _sigTop + 7, Math.min(sigW - 2, 55), 14); } catch (e) {}
     }
     pdf.setDrawColor(160); pdf.setLineWidth(0.3);
     pdf.line(x, _sigTop + 22, x + sigW, _sigTop + 22);

@@ -4066,7 +4066,13 @@
     if (!canvas) return;
     var ctx = canvas.getContext('2d');
     var img = new Image();
-    img.onload = function(){ ctx.drawImage(img, 0, 0, canvas.width, canvas.height); canvas.classList.add('has-sig'); };
+    img.onload = function(){
+      if (typeof window.sigFitPad === 'function') window.sigFitPad(canvas);
+      ctx = canvas.getContext('2d');
+      if (typeof window.sigDrawFit === 'function') window.sigDrawFit(ctx, img, canvas.width, canvas.height);
+      else ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.classList.add('has-sig');
+    };
     img.src = val;
   }
   function _ticCloseLeaseModal() {
@@ -4778,7 +4784,7 @@
           pdf.text(label, ctx.marginL, ctx.y + 3); ctx.y += 6;
           var sigData = sig(sigId);
           if (sigData && sigData.indexOf('data:image/png;base64,') === 0) {
-            try { pdf.addImage(sigData, 'PNG', ctx.marginL, ctx.y, 50, 12); } catch(e) {}
+            try { window.pdfAddSig(pdf, sigData, ctx.marginL, ctx.y, 50, 12); } catch(e) {}
             ctx.y += 14;
           } else if (sigData && sigData.indexOf('typed:') === 0) {
             pdf.setFont('helvetica', 'italic'); pdf.setFontSize(14); pdf.setTextColor(20);
@@ -4818,7 +4824,7 @@
             var labelLines = pdf.splitTextToSize(cl.label || cl.id, ctx.contentW - 55);
             pdf.text(labelLines, ctx.marginL, ctx.y + 3);
             if (initData && initData.indexOf('data:image/png;base64,') === 0) {
-              try { pdf.addImage(initData, 'PNG', ctx.marginL + ctx.contentW - 52, ctx.y - 1, 28, 8); } catch(e) {}
+              try { window.pdfAddSig(pdf, initData, ctx.marginL + ctx.contentW - 52, ctx.y - 1, 28, 8); } catch(e) {}
             } else if (initData && initData.indexOf('typed:') === 0) {
               pdf.setFont('helvetica', 'italic'); pdf.setFontSize(12); pdf.setTextColor(20);
               pdf.text(initData.replace('typed:',''), ctx.marginL + ctx.contentW - 52, ctx.y + 4);
@@ -4989,7 +4995,10 @@
             var pngArr = new Uint8Array(raw.length);
             for (bi = 0; bi < raw.length; bi++) pngArr[bi] = raw.charCodeAt(bi);
             var pngImg = await pdfDoc.embedPng(pngArr);
-            pages[pageIdx].drawImage(pngImg, { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+            // Fit inside the field keeping the mark's shape (pdf-lib's y is
+            // the bottom edge, so it sits on the line, left-aligned).
+            var _fs = Math.min(rect.width / pngImg.width, rect.height / pngImg.height);
+            pages[pageIdx].drawImage(pngImg, { x: rect.x, y: rect.y, width: pngImg.width * _fs, height: pngImg.height * _fs });
             try { targetField.setText(''); } catch(e2) {}
           } else if (sigData.indexOf('typed:') === 0) {
             try { targetField.setText(sigData.replace('typed:','')); } catch(e2) {}
@@ -5234,7 +5243,7 @@
     function renderSig(sigImg, x, lineY, w) {
       var sigH = 15;
       if (sigImg && sigImg.indexOf('data:image') === 0) {
-        try { pdf.addImage(sigImg, 'PNG', x, lineY - sigH, w, sigH); } catch(e) {}
+        try { window.pdfAddSig(pdf, sigImg, x, lineY - sigH, w, sigH); } catch(e) {}
       } else if (sigImg && sigImg.indexOf('typed:') === 0) {
         pdf.setFont('helvetica','italic'); pdf.setFontSize(12); pdf.setTextColor(0);
         pdf.text(sigImg.replace('typed:',''), x + 1, lineY - 3);
@@ -6385,7 +6394,7 @@
       pdf.setFont('helvetica','normal'); pdf.setFontSize(BODY); pdf.setTextColor(20);
       pdf.text('Initial:', lx, ctx.y + 3);
       var vx = lx + pdf.getTextWidth('Initial:  ');
-      if (cap && cap.indexOf('data:image/png') === 0) { try { pdf.addImage(cap, 'PNG', vx, ctx.y - 3, 20, 8); } catch(e){} }
+      if (cap && cap.indexOf('data:image/png') === 0) { try { window.pdfAddSig(pdf, cap, vx, ctx.y - 3, 20, 8); } catch(e){} }
       else if (cap && cap.indexOf('typed:') === 0) { pdf.setFont('helvetica','italic'); pdf.setFontSize(12); pdf.text(cap.replace('typed:',''), vx, ctx.y + 3); pdf.setFont('helvetica','normal'); pdf.setFontSize(BODY); }
       else if (cap && cap.indexOf('wet:') === 0) { pdf.setTextColor(90); pdf.text('(initialed on paper)', vx, ctx.y + 3); pdf.setTextColor(20); }
       else { pdf.setDrawColor(150); pdf.setLineWidth(0.3); pdf.line(vx, ctx.y + 3, vx + 28, ctx.y + 3); pdf.setDrawColor(0); }
@@ -6396,7 +6405,7 @@
       pdf.setFont('helvetica','normal'); pdf.setFontSize(BODY); pdf.setTextColor(20);
       pdf.text(label, x, ctx.y + 3);
       var lx = x + pdf.getTextWidth(label + ' '), lineY = ctx.y + 4, avail = (x + w) - lx;
-      if (sigCap && sigCap.indexOf('data:image/png') === 0) { try { pdf.addImage(sigCap, 'PNG', lx, lineY - 9, Math.min(avail, 46), 9); } catch(e){} }
+      if (sigCap && sigCap.indexOf('data:image/png') === 0) { try { window.pdfAddSig(pdf, sigCap, lx, lineY - 9, Math.min(avail, 46), 9); } catch(e){} }
       else if (sigCap && sigCap.indexOf('typed:') === 0) { pdf.setFont('helvetica','italic'); pdf.setFontSize(14); pdf.text(sigCap.replace('typed:',''), lx, lineY - 1); pdf.setFont('helvetica','normal'); pdf.setFontSize(BODY); }
       else if (sigCap && sigCap.indexOf('wet:') === 0) { pdf.setFontSize(8); pdf.setTextColor(90); pdf.text('wet signature on file', lx, lineY - 1); pdf.setFontSize(BODY); pdf.setTextColor(20); }
       else if (textVal) { pdf.text(String(textVal), lx, lineY - 1); }
