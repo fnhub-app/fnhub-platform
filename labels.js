@@ -480,9 +480,20 @@
   // Laser sheet / roll / alignment -- exact-inch HTML print.
   async function _printHtml(units, mode) {
     var g = geom();
+    // Open the print window NOW, inside the tap, before the QR codes load:
+    // iPad Safari blocks a window opened after an await (audit P3).
+    var w = window.open('', '_blank', 'width=900,height=1000');
+    if (!w) { toast('Allow pop-ups to print labels'); return; }
+    try { w.document.write('<p style="font-family:sans-serif;padding:24px;">Preparing labels…</p>'); } catch (e) {}
     // Pre-generate QR PNGs so the print window has static images.
     var pngs = {};
-    for (var i = 0; i < units.length; i++) { pngs[units[i].id] = await _qrPng(qrUrl(units[i])); }
+    try {
+      for (var i = 0; i < units.length; i++) { pngs[units[i].id] = await _qrPng(qrUrl(units[i])); }
+    } catch (e) {                            // e.g. offline and the QR library never loaded
+      try { w.close(); } catch (_e) {}
+      toast('Could not create the QR codes. Check your connection and try again.');
+      return;
+    }
     var labelsHtml = units.map(function (u) { return _labelPrintHtml(u, pngs[u.id], g); }).join('');
 
     var css, wrapOpen, wrapClose;
@@ -503,8 +514,8 @@
       wrapOpen = '<div class="grid">'; wrapClose = '</div>';
     }
 
-    var w = window.open('', '_blank', 'width=900,height=1000');
-    if (!w) { toast('Allow pop-ups to print labels'); return; }
+    if (w.closed) return;                    // closed while the QRs were loading
+    w.document.open();
     w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Unit Labels</title><style>'
       + '*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:0;padding:0;}'
       + 'html,body{font-family:Arial,Helvetica,sans-serif;}' + css

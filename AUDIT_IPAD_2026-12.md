@@ -229,6 +229,13 @@ is off for CLFN today.
 `window.open`. On iPad the pop-up blocker will usually stop it, so nothing
 prints. Fix: open the window first, during the tap, then write into it.
 
+**Fixed (Dec 12):** both now open the print window first, inside the tap,
+showing "Preparing…" while the QR codes load, then write the tags or
+labels into it. If the window is closed meanwhile it stops quietly; if the
+QR library can't load (offline), the labels window closes with a message.
+Not testable here (the browser pane blocks scripted pop-ups); confirm on a
+real iPad.
+
 ### P4. User Agreement "Print" can silently do nothing
 user-agreement.js ≈276 calls jsPDF `output('dataurlnewwindow')` after loading
 jsPDF. If the pop-up is blocked, jsPDF returns `null` without throwing, so the

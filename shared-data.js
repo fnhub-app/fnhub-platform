@@ -1307,6 +1307,11 @@ async function _keyPrintTags(unitId){
   var unit = (window._keysCtx && window._keysCtx.unit) || {};
   var keys = ((window._unitKeysCache||{})[unitId]||[]).filter(function(k){ return k.status!=='retired'; });
   if(!keys.length){ _keyToast('No keys to print.', 'info'); return; }
+  // Open the print window NOW, inside the tap, before the QR code loads:
+  // iPad Safari blocks a window opened after an await (audit P3).
+  var w = window.open('', '_blank', 'width=780,height=920');
+  if(!w){ _keyToast('Allow pop-ups to print key tags.', 'error'); return; }
+  try { w.document.write('<p style="font-family:sans-serif;padding:24px;">Preparing key tags…</p>'); } catch(e){}
   var code   = unit.unitCode || unit.id || '';
   var nation = (window.NATION_CONFIG && (NATION_CONFIG.short || NATION_CONFIG.display_name)) || 'Housing';
   var base   = (typeof window.nationPortalBase === 'function') ? window.nationPortalBase() : location.origin;
@@ -1328,8 +1333,8 @@ async function _keyPrintTags(unitId){
     }
   } catch(e){ qrSrc = ''; }
   var accent = (typeof window._themeAccentHex === 'function') ? window._themeAccentHex() : 'black';
-  var w = window.open('', '_blank', 'width=780,height=920');
-  if(!w){ _keyToast('Allow pop-ups to print key tags.', 'error'); return; }
+  if(w.closed) return;                      // closed while the QR was loading
+  w.document.open();
   var tagHtml = keys.map(function(k){
     var typ = _keyTypeLabel(k.key_type) + (k.label ? (' — ' + k.label) : '');
     return '<div class="tag"><div class="bar"></div>'
