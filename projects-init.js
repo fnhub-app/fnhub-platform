@@ -2613,6 +2613,12 @@ async function _prjExportRequest(reqId) {
 async function _prjExportRequestFiles(req) {
   var d = window._prjDraft;
   var exp = (d.data.expenses || []).filter(function(e){ return (req.expenseIds || []).indexOf(e.id) !== -1; });
+  // iPad / iPhone: a download previews the file and suspends the page, so the
+  // loop below never gets past the summary PDF (audit H1). Deliver the whole
+  // package as one zip instead; fall back to the loop if the zip can't be made.
+  if (typeof window.isAppleTouchDevice === 'function' && window.isAppleTouchDevice()) {
+    if (await _prjExportRequestZip(req, exp)) return;
+  }
   try {
     await _prjGenerateRequestPdf(req, exp);
   } catch(e) {
@@ -2637,21 +2643,87 @@ async function _prjExportRequestFiles(req) {
   if (failed) showToast(failed + ' document download' + (failed === 1 ? '' : 's') + ' failed — use the row links to fetch them individually', { type: 'error' });
 }
 
-async function _prjDownloadDoc(doc, prefix) {
+async function _prjFetchDocBlob(doc) {
   var url = await sbGetSignedUrl(doc.path);
   if (!url) throw new Error('no url');
   var r = await fetch(url);
   if (!r.ok) throw new Error('fetch failed');
-  var blob = await r.blob();
+  return r.blob();
+}
+
+function _prjSaveBlob(blob, name) {
   var a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = (prefix ? prefix + '_' : '') + (doc.name || 'document');
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(function(){ URL.revokeObjectURL(a.href); }, 10000);
+}
+
+async function _prjDownloadDoc(doc, prefix) {
+  var blob = await _prjFetchDocBlob(doc);
+  // Same name the claim PDF's "Supporting Documents" index lists.
+  _prjSaveBlob(blob, (prefix ? prefix + '_' : '') + (doc.name || 'document'));
   // Small gap so the browser treats each download as user-initiated flow.
   await new Promise(function(res){ setTimeout(res, 350); });
+}
+
+// Lazy-load JSZip (cdnjs, already allowed by the CSP) for the one-file claim
+// package used on iPad / iPhone.
+function _prjLoadJsZip() {
+  if (window.JSZip) return Promise.resolve();
+  var src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+  return new Promise(function(resolve, reject) {
+    var s = document.createElement('script');
+    s.src = src;
+    s.onload = function(){ window.JSZip ? resolve() : reject(new Error('JSZip unavailable')); };
+    s.onerror = function(){ try { s.remove(); } catch(e) {} reject(new Error('script load failed: ' + src)); };
+    document.head.appendChild(s);
+  });
+}
+
+// Build ONE zip holding the claim summary PDF and every supporting document
+// (each once, named exactly as the PDF's index lists it) and download it.
+// Resolves true when the zip was delivered, false to fall back.
+async function _prjExportRequestZip(req, exp) {
+  try { await _prjLoadJsZip(); }
+  catch (e) { console.warn('[Projects] JSZip:', e); return false; }
+  var d = window._prjDraft;
+  var zip = new window.JSZip();
+  var used = {};
+  function uniqueName(n) {
+    var name = n, i = 2, dot = n.lastIndexOf('.');
+    while (used[name.toLowerCase()]) {
+      name = dot > 0 ? n.slice(0, dot) + ' (' + i + ')' + n.slice(dot) : n + ' (' + i + ')';
+      i++;
+    }
+    used[name.toLowerCase()] = true;
+    return name;
+  }
+  try {
+    var summary = await _prjGenerateRequestPdf(req, exp, { asBlob: true });
+    zip.file(uniqueName(summary.name), summary.blob);
+  } catch (e) {
+    console.warn('[Projects] request PDF:', e);
+    showToast('Could not generate the summary PDF', { type: 'error' });
+  }
+  var failed = 0, seen = {};
+  for (var i = 0; i < exp.length; i++) {
+    for (var k = 0; k < PRJ_EXP_DOC_KINDS.length; k++) {
+      var doc = _prjExpDoc(exp[i], PRJ_EXP_DOC_KINDS[k].k);
+      if (!doc || seen[doc.path]) continue;
+      seen[doc.path] = true;
+      try { zip.file(uniqueName(req.number + '_' + (doc.name || 'document')), await _prjFetchDocBlob(doc)); }
+      catch (e) { console.warn('[Projects] doc fetch:', e); failed++; }
+    }
+  }
+  var blob;
+  try { blob = await zip.generateAsync({ type: 'blob' }); }
+  catch (e) { console.warn('[Projects] zip:', e); return false; }
+  _prjSaveBlob(blob, ((d.project_number || 'project') + '_' + req.number + '_ClaimPackage.zip').replace(/\s+/g, '_'));
+  if (failed) showToast(failed + ' document' + (failed === 1 ? '' : 's') + ' could not be added to the package — use the row links to fetch them individually', { type: 'error' });
+  return true;
 }
 
 // Lazy-load jsPDF + the autotable plugin (shared by the payment-request
@@ -2661,7 +2733,7 @@ function _prjLoadJsPdf(cb, onerr) {
   window.loadJsPdf({ autotable: true }).then(function(){ cb(); }, function(e){ if (onerr) onerr(e); });
 }
 
-function _prjGenerateRequestPdf(req, exp) {
+function _prjGenerateRequestPdf(req, exp, opts) {
   return new Promise(function(resolve, reject) {
     _prjLoadJsPdf(function() {
       try {
@@ -2749,7 +2821,9 @@ function _prjGenerateRequestPdf(req, exp) {
         doc.line(120, fy + 12, 170, fy + 12);
         doc.text('Date', 120, fy + 17);
 
-        doc.save(((d.project_number || 'project') + '_' + req.number + '_PaymentRequest.pdf').replace(/\s+/g, '_'));
+        var pdfName = ((d.project_number || 'project') + '_' + req.number + '_PaymentRequest.pdf').replace(/\s+/g, '_');
+        if (opts && opts.asBlob) { resolve({ name: pdfName, blob: doc.output('blob') }); return; }
+        doc.save(pdfName);
         resolve();
       } catch(e) { reject(e); }
     }, reject);

@@ -31,6 +31,14 @@ allowlisted cdnjs) or one merged PDF (pdf-lib is already used by the TIC). A
 simpler alternative is to show a list of per-document Download buttons, one
 tap each.
 
+**Fixed (Dec 12):** on iPad / iPhone the export now builds ONE zip,
+`<CP>_<REQ>_ClaimPackage.zip`, holding the summary PDF and every supporting
+document once, each named exactly as the PDF's "Supporting Documents" index
+lists it, and downloads that single file. JSZip 3.10.1 is lazy-loaded from
+cdnjs (already allowed by the CSP; verified loading on the live site). If the
+zip can't be built it falls back to the old one-by-one downloads. Desktop is
+unchanged. Confirm on a real iPad with a saved payment request.
+
 ### H2. Opening a stored file can be blocked as a pop-up (verify on a device)
 Several "open file" actions fetch a signed link first and only then call
 `window.open`. Safari's pop-up blocker is on by default on iPad and usually
