@@ -157,6 +157,11 @@ create table if not exists public.ps_mileage_log (
 -- so a re-run on an existing table picks them up.
 alter table public.ps_mileage_log add column if not exists start_address text;
 alter table public.ps_mileage_log add column if not exists end_address   text;
+-- Fuller CRA logbook: client/project, per-trip odometer readings, parking/tolls.
+alter table public.ps_mileage_log add column if not exists client     text;
+alter table public.ps_mileage_log add column if not exists odo_start  numeric(12,1);
+alter table public.ps_mileage_log add column if not exists odo_end    numeric(12,1);
+alter table public.ps_mileage_log add column if not exists parking    numeric(12,2) not null default 0;
 create index if not exists ps_mileage_log_date_idx on public.ps_mileage_log (trip_date desc);
 alter table public.ps_mileage_log enable row level security;
 drop policy if exists ps_mileage_log_all on public.ps_mileage_log;
