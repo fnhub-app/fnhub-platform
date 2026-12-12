@@ -131,13 +131,15 @@ function sowFileDrop(e) {
 // rather than downloading.
 async function _sowViewFile(path) {
   if (!path) return;
+  var tab = window.openPendingTab();   // before the await: keeps the tap's pop-up permission (iPad)
   try {
     var url = (typeof sbGetSignedUrl === 'function')
       ? await sbGetSignedUrl(path)
       : null;
-    if (url) { window.open(url, '_blank', 'noopener'); }
-    else { showToast('Could not generate a link for that file.', {type:'error'}); }
+    if (url) { tab.go(url); }
+    else { tab.fail(); showToast('Could not generate a link for that file.', {type:'error'}); }
   } catch(e) {
+    tab.fail();
     console.warn('[SOW FILE] view failed:', e);
     showToast('Could not open file: ' + (e.message || 'unknown error'), {type:'error'});
   }
@@ -4109,11 +4111,13 @@ async function _sowViewDrawInvoice(id){
   var st = window._sowPayState;
   var d = st && st.draws && st.draws.find(function(x){ return x.id === id; });
   if(!d || !d.invoice || !d.invoice.path) return;
+  var tab = window.openPendingTab();   // before the await: keeps the tap's pop-up permission (iPad)
   try{
     var url = (typeof sbGetSignedUrl === 'function') ? await sbGetSignedUrl(d.invoice.path) : null;
-    if(url) window.open(url, '_blank');
-    else if(typeof showToast==='function') showToast('Could not open invoice', {type:'error'});
+    if(url) tab.go(url);
+    else { tab.fail(); if(typeof showToast==='function') showToast('Could not open invoice', {type:'error'}); }
   }catch(e){
+    tab.fail();
     console.warn('[SOW pay] view invoice failed:', e);
     if(typeof showToast==='function') showToast('Could not open invoice', {type:'error'});
   }

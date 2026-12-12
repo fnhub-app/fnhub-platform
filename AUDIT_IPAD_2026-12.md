@@ -46,7 +46,13 @@ do nothing. Affected:
 
 The app already uses the safe pattern elsewhere: `shared-data.js` ≈9375 and
 `mail-init.js` ≈314 open a blank tab during the tap, then point it at the link.
-Fix: one shared helper using that pattern, called from all of the above.
+**Fixed (Dec 12):** a shared helper, `window.openPendingTab()` in
+`shared.js`, opens the blank tab inside the tap and then sends it to the link,
+or closes it if the fetch fails. All of the nation-app sites above now use it.
+Still to do: confirm on a real iPad. The admin control plane has the same
+pattern in 5 places (`admin/admin.js` ≈4481, ≈4488, ≈5540;
+`admin/bookkeeping.js` ≈448; `admin/reseller.js` ≈463), which haven't been
+changed.
 
 ### H3. The floating AI button covers the Save button (confirmed live)
 The ✦ AI launcher (`ai-assistant.js` ≈225, `#ai_launcher`,

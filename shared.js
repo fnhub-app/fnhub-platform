@@ -613,6 +613,44 @@ window.fmtPhone = function(input){
 };
 
 // ═══════════════════════════════════════════════════════════════════════
+// openPendingTab — open a file whose link must be fetched first (a signed
+// Storage URL) without tripping the pop-up blocker. Safari (on by default on
+// iPad) blocks window.open() that runs after an await/then, because it's no
+// longer inside the tap. So: call this FIRST, synchronously in the tap handler
+// (before any await), then hand it the URL once it resolves:
+//
+//   var tab = openPendingTab();
+//   var url = await sbGetSignedUrl(path);
+//   if (url) tab.go(url); else { tab.fail(); showToast(...); }
+//
+// go() points the pre-opened blank tab at the URL (detaching it from this page
+// first); if the browser blocked even the blank tab it falls back to a plain
+// window.open. fail() closes the blank tab so a failed fetch leaves nothing
+// behind. Call exactly one of them.
+// ═══════════════════════════════════════════════════════════════════════
+window.openPendingTab = function(){
+  /** @type {Window|null} */
+  var w = null;
+  try { w = window.open('', '_blank'); } catch (e) { w = null; }
+  var done = false;
+  return {
+    go: function(url){
+      if (done) return; done = true;
+      if (!url) { if (w && !w.closed) { try { w.close(); } catch (e) {} } return; }
+      if (w && !w.closed) {
+        try { w.opener = null; } catch (e) {}
+        try { w.location.href = url; return; } catch (e) {}
+      }
+      window.open(url, '_blank', 'noopener');
+    },
+    fail: function(){
+      if (done) return; done = true;
+      if (w && !w.closed) { try { w.close(); } catch (e) {} }
+    }
+  };
+};
+
+// ═══════════════════════════════════════════════════════════════════════
 // formatCurrency — canonical "$1,234.56" formatter for any rendered dollar
 // amount in the app. Always uses en-CA so commas + dot-decimal stay
 // consistent regardless of the browser's locale. Single source of truth
@@ -2577,7 +2615,8 @@ window.DocLibrary = (function(){
           if (typeof window.openPhotoLightbox === 'function') {
             window.openPhotoLightbox(list.paths, list.names, idx);
           } else {
-            _signUrl(opts, list.paths[idx]).then(function(u){ if (u) window.open(u, '_blank'); });
+            var tab = window.openPendingTab();   // inside the tap, before the fetch (iPad pop-up blocker)
+            _signUrl(opts, list.paths[idx]).then(function(u){ if (u) tab.go(u); else tab.fail(); }, function(){ tab.fail(); });
           }
         };
       });
@@ -2668,10 +2707,11 @@ window.DocLibrary = (function(){
       root.querySelectorAll('[data-dl-view]').forEach(function(btn){
         btn.onclick = function(){
           var p = btn.getAttribute('data-dl-view');
+          var tab = window.openPendingTab();   // inside the tap, before the fetch (iPad pop-up blocker)
           _signUrl(opts, p).then(function(u){
-            if (u) window.open(u, '_blank');
-            else _setError('Could not generate link for that file.');
-          }).catch(function(){ _setError('Could not generate link for that file.'); });
+            if (u) tab.go(u);
+            else { tab.fail(); _setError('Could not generate link for that file.'); }
+          }).catch(function(){ tab.fail(); _setError('Could not generate link for that file.'); });
         };
       });
       // Move — pick a destination library and re-home the file (metadata only)

@@ -828,11 +828,13 @@ async function _prjOpenGrantDoc(i) {
   var d = window._prjDraft;
   var g = d && d.data.grants && d.data.grants[i];
   if (!g || !g.doc || !g.doc.path) return;
+  var tab = window.openPendingTab();   // before the await: keeps the tap's pop-up permission (iPad)
   try {
     var url = await sbGetSignedUrl(g.doc.path);
-    if (url) window.open(url, '_blank', 'noopener');
-    else showToast('Could not open the agreement', { type: 'error' });
+    if (url) tab.go(url);
+    else { tab.fail(); showToast('Could not open the agreement', { type: 'error' }); }
   } catch(err) {
+    tab.fail();
     console.warn('[Projects] open grant doc:', err);
     showToast('Could not open the agreement', { type: 'error' });
   }
@@ -2082,11 +2084,12 @@ async function _prjPoUploadInvoice(poId, drawId, input) {
 async function _prjPoViewInvoice(poId, drawId) {
   var po = _prjPoFind(poId); var dr = po && po.draws && po.draws.find(function(x){ return x.id === drawId; });
   if (!dr || !dr.invoice || !dr.invoice.path) return;
+  var tab = window.openPendingTab();   // before the await: keeps the tap's pop-up permission (iPad)
   try {
     var url = (typeof sbGetSignedUrl === 'function') ? await sbGetSignedUrl(dr.invoice.path) : null;
-    if (url) window.open(url, '_blank');
-    else if (typeof showToast === 'function') showToast('Could not open invoice', { type: 'error' });
-  } catch (e) { if (typeof showToast === 'function') showToast('Could not open invoice', { type: 'error' }); }
+    if (url) tab.go(url);
+    else { tab.fail(); if (typeof showToast === 'function') showToast('Could not open invoice', { type: 'error' }); }
+  } catch (e) { tab.fail(); if (typeof showToast === 'function') showToast('Could not open invoice', { type: 'error' }); }
 }
 function _prjPoRemoveInvoice(poId, drawId) {
   var po = _prjPoFind(poId); var dr = po && po.draws && po.draws.find(function(x){ return x.id === drawId; });
@@ -2149,11 +2152,13 @@ function _prjPoAttachDoc(poId) {
 async function _prjPoOpenDoc(poId) {
   var po = _prjPoFind(poId);
   if (!po || !po.doc || !po.doc.path) return;
+  var tab = window.openPendingTab();   // before the await: keeps the tap's pop-up permission (iPad)
   try {
     var url = (typeof sbGetSignedUrl === 'function') ? await sbGetSignedUrl(po.doc.path) : null;
-    if (url) window.open(url, '_blank', 'noopener');
-    else if (typeof showToast === 'function') showToast('Could not open the PO document', { type: 'error' });
+    if (url) tab.go(url);
+    else { tab.fail(); if (typeof showToast === 'function') showToast('Could not open the PO document', { type: 'error' }); }
   } catch (e) {
+    tab.fail();
     console.warn('[Projects PO] open doc:', e);
     if (typeof showToast === 'function') showToast('Could not open the PO document', { type: 'error' });
   }
@@ -2351,11 +2356,13 @@ async function _prjOpenExpenseDoc(i, kind) {
   var e = d && d.data.expenses && d.data.expenses[i];
   var doc = e && _prjExpDoc(e, kind || 'invoice');
   if (!doc) return;
+  var tab = window.openPendingTab();   // before the await: keeps the tap's pop-up permission (iPad)
   try {
     var url = await sbGetSignedUrl(doc.path);
-    if (url) window.open(url, '_blank', 'noopener');
-    else showToast('Could not open the document', { type: 'error' });
+    if (url) tab.go(url);
+    else { tab.fail(); showToast('Could not open the document', { type: 'error' }); }
   } catch(err) {
+    tab.fail();
     console.warn('[Projects] open expense doc:', err);
     showToast('Could not open the document', { type: 'error' });
   }

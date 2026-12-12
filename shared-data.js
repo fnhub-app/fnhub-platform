@@ -5112,11 +5112,12 @@ async function _wlViewContractorSub(id){
     return;
   }
   if(!s.file_path){ if(typeof showToast==='function') showToast('No file on this submission.', {type:'error'}); return; }
+  var tab = window.openPendingTab();   // before the await: keeps the tap's pop-up permission (iPad)
   try {
     var url = (typeof sbGetSignedUrl === 'function') ? await sbGetSignedUrl(s.file_path) : '';
-    if(url) window.open(url, '_blank', 'noopener');
-    else if(typeof showToast==='function') showToast('Could not open the file.', {type:'error'});
-  } catch(e){ if(typeof showToast==='function') showToast('Could not open the file.', {type:'error'}); }
+    if(url) tab.go(url);
+    else { tab.fail(); if(typeof showToast==='function') showToast('Could not open the file.', {type:'error'}); }
+  } catch(e){ tab.fail(); if(typeof showToast==='function') showToast('Could not open the file.', {type:'error'}); }
 }
 window._wlViewContractorSub = _wlViewContractorSub;
 
