@@ -135,3 +135,6 @@ alter table public.ps_journal_entries add column if not exists attachment_name t
 -- Records which CRA tax treatment an income/expense entry was recorded under,
 -- so the GST/HST return can tell taxable from zero-rated from exempt supplies.
 alter table public.ps_journal_entries add column if not exists tax_treatment text;
+
+-- ---- Entry notes (added for the entry Notes section) -----------------------
+alter table public.ps_journal_entries add column if not exists notes text;
