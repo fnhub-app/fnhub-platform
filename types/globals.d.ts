@@ -438,7 +438,6 @@ declare var focus: any;
 declare var formatCurrency: any;
 declare var isAppleTouchDevice: () => boolean;
 declare var offlineFilesPending: () => Promise<Array<{ queuedAt: number | null }>>;
-declare var checkStaleOfflineQueue: () => Promise<any>;
 declare var maybeShowInstallHint: (opts?: { app?: string; force?: boolean }) => void;
 declare var printDocInTab: (html: string) => boolean;
 declare var openPendingTab: () => { ok: boolean; go: (url?: string | null) => void; fail: () => void };
