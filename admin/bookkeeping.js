@@ -1135,8 +1135,10 @@
     h += '<div class="bk-card"><div class="bk-card-h"><div><h3 style="font-size:13px">Record mileage reimbursement</h3><p class="sub">Books the ' + y + ' per-km allowance as Dr 5031 Vehicle &amp; Mileage / Cr 2200 Shareholder Loan — the business owes the owner a tax-free allowance.</p></div>'
       + '<div class="btns">' + (posted ? '<span class="pill income">Posted for ' + y + '</span>' : '<button class="btn sm" type="button" data-act="bk-mile-post" data-year="' + y + '">Post ' + money(sm.allowance) + '</button>') + '</div></div></div>';
     var rows = (S.trips || []).filter(function(t){ return String(t.trip_date || '').slice(0, 4) === String(y); }).map(function(t){
+      var routeTxt = (t.start_address || t.end_address) ? ((t.start_address || '?') + ' → ' + (t.end_address || '?')) : '';
       return '<tr class="clickable" data-act="bk-trip-edit" data-id="' + esc(t.id) + '"><td class="muted" style="white-space:nowrap">' + esc(t.trip_date || '') + '</td>'
-        + '<td>' + esc(t.purpose || '') + (t.vehicle ? ' <span class="muted">' + esc(t.vehicle) + '</span>' : '') + '</td>'
+        + '<td>' + (esc(t.purpose || '') || '<span class="muted">(no purpose)</span>') + (t.vehicle ? ' <span class="muted">' + esc(t.vehicle) + '</span>' : '')
+        + (routeTxt ? '<div class="muted" style="font-size:12px">' + esc(routeTxt) + '</div>' : '') + '</td>'
         + '<td>' + (t.is_business ? '<span class="pill income">Business</span>' : '<span class="pill manual">Personal</span>') + '</td>'
         + '<td class="num">' + (num(t.km)).toLocaleString() + ' km</td>'
         + '<td class="right"><button class="btn sm ghost" type="button" data-act="bk-trip-del" data-id="' + esc(t.id) + '">Delete</button></td></tr>';
@@ -1152,15 +1154,38 @@
     var t = id ? (S.trips || []).filter(function(x){ return x.id === id; })[0] : null;
     var body = '<div class="bk-grid2">'
       + '<div><label>Date</label><input type="date" id="bk-t-date" value="' + esc(t ? t.trip_date : today()) + '"/></div>'
-      + '<div><label>Kilometres</label><input type="number" step="0.1" id="bk-t-km" value="' + esc(t ? t.km : '') + '" placeholder="0"/></div>'
-      + '<div class="full"><label>Purpose / destination</label><input type="text" id="bk-t-purpose" value="' + esc(t ? (t.purpose || '') : '') + '" placeholder="e.g. Site visit - Moose Cree"/></div>'
       + '<div><label>Type</label><select id="bk-t-type"><option value="business"' + ((!t || t.is_business) ? ' selected' : '') + '>Business</option><option value="personal"' + ((t && !t.is_business) ? ' selected' : '') + '>Personal</option></select></div>'
+      + '<div class="full"><label>Start address</label><input type="text" id="bk-t-start" value="' + esc(t ? (t.start_address || '') : '') + '" placeholder="e.g. 123 Main St, Hearst ON"/></div>'
+      + '<div class="full"><label>End address</label><input type="text" id="bk-t-end" value="' + esc(t ? (t.end_address || '') : '') + '" placeholder="e.g. 1 Bay Rd, Constance Lake ON"/></div>'
+      + '<div class="full"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'
+        + '<button class="btn sm ghost" type="button" id="bk-t-calc">Calculate km from addresses</button>'
+        + '<label style="margin:0;display:flex;gap:6px;align-items:center;cursor:pointer;font-size:13px;text-transform:none;font-weight:500;letter-spacing:0;color:var(--ink,#334155)"><input type="checkbox" id="bk-t-rt" style="margin:0"/> Round trip</label>'
+        + '<span id="bk-t-calc-status" style="margin:0;font-size:13px;color:var(--ink,#334155)"></span>'
+      + '</div></div>'
+      + '<div><label>Kilometres</label><input type="number" step="0.1" id="bk-t-km" value="' + esc(t ? t.km : '') + '" placeholder="0"/></div>'
       + '<div><label>Vehicle</label><input type="text" id="bk-t-vehicle" value="' + esc(t ? (t.vehicle || '') : '') + '" placeholder="optional"/></div>'
+      + '<div class="full"><label>Purpose / destination</label><input type="text" id="bk-t-purpose" value="' + esc(t ? (t.purpose || '') : '') + '" placeholder="e.g. Site visit - Moose Cree"/></div>'
       + '</div><div class="bk-err" id="bk-err"></div>';
     var foot = '<span class="sp"></span>' + (t ? '<button class="btn ghost" type="button" id="bk-t-del">Delete</button>' : '') + '<button class="btn ghost" type="button" id="bk-cancel">Cancel</button><button class="btn" type="button" id="bk-save">' + (t ? 'Save trip' : 'Log trip') + '</button>';
     openModal(t ? 'Edit trip' : 'Log a trip', body, foot);
     document.getElementById('bk-cancel').onclick = closeModal;
     var dl = document.getElementById('bk-t-del'); if (dl) dl.onclick = function(){ closeModal(); deleteTrip(t.id); };
+    document.getElementById('bk-t-calc').onclick = async function(){
+      var btn = this, st = document.getElementById('bk-t-calc-status');
+      var s = document.getElementById('bk-t-start').value.trim();
+      var en = document.getElementById('bk-t-end').value.trim();
+      if (!s || !en){ st.textContent = 'Enter both addresses first.'; return; }
+      st.textContent = 'Calculating...'; btn.disabled = true;
+      try {
+        var d = await calcDistance(s, en);
+        var rt = document.getElementById('bk-t-rt').checked;
+        var km = rt ? r2(num(d.km) * 2) : r2(num(d.km));
+        document.getElementById('bk-t-km').value = km;
+        st.textContent = (d.method === 'estimate' ? 'Estimated ~' : '') + km + ' km' + (rt ? ' (round trip)' : '')
+          + (d.method === 'estimate' ? ' - approximate, confirm it' : '') + '.';
+      } catch (e){ st.textContent = String(e && e.message || e); }
+      finally { btn.disabled = false; }
+    };
     document.getElementById('bk-save').onclick = async function(){
       var err = document.getElementById('bk-err'); err.textContent = '';
       var km = num(document.getElementById('bk-t-km').value);
@@ -1168,16 +1193,36 @@
       var b = { trip_date: document.getElementById('bk-t-date').value || today(), km: r2(km),
                 purpose: document.getElementById('bk-t-purpose').value.trim() || null,
                 is_business: document.getElementById('bk-t-type').value === 'business',
-                vehicle: document.getElementById('bk-t-vehicle').value.trim() || null };
+                vehicle: document.getElementById('bk-t-vehicle').value.trim() || null,
+                start_address: document.getElementById('bk-t-start').value.trim() || null,
+                end_address: document.getElementById('bk-t-end').value.trim() || null };
       this.disabled = true;
       try {
-        var r;
-        if (t) r = await K().api('PATCH', '/ps_mileage_log?id=eq.' + encodeURIComponent(t.id), b, 'return=minimal');
-        else { b.created_by = K().jwtEmail(); r = await K().api('POST', '/ps_mileage_log', b, 'return=minimal'); }
-        if (!r.ok){ var tx = ''; try { tx = await r.text(); } catch(x){} throw new Error(/ps_mileage_log|relation|does not exist/.test(tx) ? 'Run supabase/platform/mileage.sql on the platform project first.' : ('Save failed (' + r.status + ').')); }
+        async function saveTrip(payload){
+          if (t) return K().api('PATCH', '/ps_mileage_log?id=eq.' + encodeURIComponent(t.id), payload, 'return=minimal');
+          payload.created_by = K().jwtEmail();
+          return K().api('POST', '/ps_mileage_log', payload, 'return=minimal');
+        }
+        var r = await saveTrip(b), tx = '';
+        if (!r.ok){ try { tx = await r.text(); } catch(x){} }
+        // Address columns not migrated yet: strip them and retry so the trip still saves.
+        if (!r.ok && /start_address|end_address/.test(tx) && 'start_address' in b){
+          delete b.start_address; delete b.end_address;
+          r = await saveTrip(b); tx = '';
+          if (!r.ok){ try { tx = await r.text(); } catch(x){} }
+        }
+        if (!r.ok) throw new Error(/ps_mileage_log|relation|does not exist/.test(tx) ? 'Run supabase/platform/bookkeeping.sql on the platform project first.' : ('Save failed (' + r.status + ').'));
         S.trips = null; closeModal(); await window.renderBookkeeping(true);
       } catch (e){ err.textContent = String(e && e.message || e); this.disabled = false; }
     };
+  }
+  async function calcDistance(start, end){
+    var r = await K().afetch(K().PBASE + '/functions/v1/platform-mileage-distance', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ start: start, end: end }) });
+    var d = {}; try { d = await r.json(); } catch(e){}
+    if (!r.ok || (d && d.error)) throw new Error((d && d.error) || ('Could not calculate the distance (' + r.status + ').'));
+    return d;
   }
   async function deleteTrip(id){
     if (!(await K().dlgConfirm('Delete this trip?', { title: 'Delete trip', okText: 'Delete' }))) return;

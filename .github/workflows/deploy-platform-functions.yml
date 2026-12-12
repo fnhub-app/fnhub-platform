@@ -51,6 +51,7 @@ on:
       - 'supabase/functions/platform-assist/**'
       - 'supabase/functions/platform-plan-assist/**'
       - 'supabase/functions/platform-finance-ocr/**'
+      - 'supabase/functions/platform-mileage-distance/**'
       - 'supabase/functions/scrape-travel-rates/**'
       - 'supabase/functions/_shared/**'
       - '.github/workflows/deploy-platform-functions.yml'
@@ -117,6 +118,8 @@ jobs:
           supabase functions deploy platform-plan-assist --project-ref "$REF" --yes
           echo "──── Deploying platform-finance-ocr to $REF (JWT verify ON; super-admin-gated invoice / bank-statement OCR) ────"
           supabase functions deploy platform-finance-ocr --project-ref "$REF" --yes
+          echo "──── Deploying platform-mileage-distance to $REF (JWT verify ON; super-admin-gated address-to-distance) ────"
+          supabase functions deploy platform-mileage-distance --project-ref "$REF" --yes
           echo "──── Deploying scrape-travel-rates to $REF (JWT verify ON; super-admin-gated NJC rate fetch) ────"
           supabase functions deploy scrape-travel-rates --project-ref "$REF" --yes
           echo "Platform functions deployed."
