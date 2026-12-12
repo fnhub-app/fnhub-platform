@@ -84,7 +84,7 @@ function _ensureAIPanel() {
   var natSub = (window.NATION_CONFIG && (NATION_CONFIG.display_name || NATION_CONFIG.name)) || '';
   var wrap = document.createElement('div');
   wrap.id = 'ai_chat_panel';
-  wrap.style.cssText = 'display:none;position:fixed;bottom:24px;right:24px;width:360px;max-height:520px;background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,0.5);z-index:1200;flex-direction:column;overflow:hidden;';
+  wrap.style.cssText = 'display:none;position:fixed;bottom:calc(24px + env(safe-area-inset-bottom, 0px));right:24px;width:360px;max-height:520px;background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,0.5);z-index:1200;flex-direction:column;overflow:hidden;';
   wrap.innerHTML = ''
     + '<div style="background:var(--surface);padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">'
     +   '<div style="display:flex;align-items:center;gap:8px;">'
@@ -227,7 +227,7 @@ function _aiEnsureLauncher() {
   b.type = 'button';
   b.title = 'AI Assistant';
   b.setAttribute('aria-label', 'Open AI Assistant');
-  b.setAttribute('style', 'position:fixed;right:20px;bottom:20px;z-index:1190;width:56px;height:56px;padding:0;border-radius:50%;border:1px solid var(--border);background:var(--surface);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);overflow:hidden;');
+  b.setAttribute('style', 'position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom, 0px));z-index:1190;width:56px;height:56px;padding:0;border-radius:50%;border:1px solid var(--border);background:var(--surface);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);overflow:hidden;');
   b.innerHTML = inner;
   b.onclick = openAIChat;
   document.body.appendChild(b);

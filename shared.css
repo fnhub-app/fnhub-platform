@@ -868,7 +868,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .modal-hdr .btn-ghost-dark:hover { background: var(--bg); border-color: var(--muted); color: var(--text); }
 .modal-body   { padding: 20px; }
 .modal-footer {
-  padding: 14px 20px; border-top: 1px solid var(--border);
+  /* + home-indicator inset (0 except Home Screen app; iPad audit M2) */
+  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border);
   display: flex; justify-content: flex-end; gap: 8px;
   background: var(--bg); border-radius: 0 0 14px 14px;
 }

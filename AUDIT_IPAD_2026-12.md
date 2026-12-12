@@ -104,6 +104,16 @@ and the message box.
 Fix: add `padding-bottom: env(safe-area-inset-bottom)` to the shared footer
 classes. Verify on a device.
 
+**Fixed (Dec 12):** the home-indicator inset is now added to the bottom
+padding of `.tic-footer` (all cards, incl. the phone variant),
+`.modal-footer`, the application wizard's progress footer, and lifts the
+scorecard's sticky action bar; the floating AI button, AI chat panel and
+Help button sit above it too. The inset is 0 everywhere except an installed
+Home Screen app on a device without a Home button, so nothing changes in
+the browser (verified live: values resolve to the old 14px / 20px). The
+message box is top-right and needs no change. Confirm in Home Screen mode on
+a real iPad.
+
 ### M3. Tablet layout: mostly fits, with hidden tabs and a clipped table
 Live results:
 - **No page scrolls sideways** at any iPad size, including the 507px Split
