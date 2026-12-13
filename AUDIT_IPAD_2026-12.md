@@ -189,6 +189,12 @@ account, so the Finance module appears to be off for this nation.
   `onmouseover`/`onmouseout` style swaps (mostly `shared-data.js`, also
   `tenants.html`) leave the hover look on after a tap until the user taps
   elsewhere. Cosmetic. Move them to CSS `:hover` inside `@media (hover: hover)`.
+  **Fixed (Dec 13):** instead of rewriting each handler, one shared listener
+  in shared.js: after a finger/Pencil tap (pointerdown with a non-mouse
+  pointerType), each hovered element's own `onmouseout` runs 250 ms later, so
+  the tap still flashes the hover look and then it clears. All 28 handlers only
+  reset `this.style`. Mouse hover is untouched. Covers future inline hover
+  handlers too. Tested locally: touch and Pencil taps clear, mouse hover stays.
 - **L3. Tooltips can't be seen on touch.** 73 long `title="…"` tooltips are
   invisible on a touchscreen. Any that carry real instructions should be
   visible text instead.

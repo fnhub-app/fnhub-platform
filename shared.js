@@ -612,6 +612,35 @@ window.fmtPhone = function(input){
   } catch (e) {}
 };
 
+// ── Hover looks don't stick after a tap (iPad audit L2) ─────────────────────
+// ~30 elements swap colours with inline onmouseover/onmouseout. On a touch
+// screen the browser fires the emulated mouseover on a tap, but the matching
+// mouseout only when the user taps somewhere ELSE, so the hover look stuck.
+// After a finger/Pencil tap, run each hovered element's own onmouseout (they
+// only reset `this.style`) a moment later, so the tap still flashes the hover
+// look as feedback. Mouse input is untouched.
+(function(){
+  var lastTouch = 0;
+  document.addEventListener('pointerdown', function(e){
+    if (e.pointerType && e.pointerType !== 'mouse') lastTouch = Date.now();
+  }, true);
+  document.addEventListener('mouseover', function(e){
+    if (Date.now() - lastTouch > 1000) return;   // a real mouse hover
+    var el = e.target, hit = [];
+    while (el && el.nodeType === 1) {
+      if (typeof el.onmouseout === 'function') hit.push(el);
+      el = el.parentNode;
+    }
+    if (!hit.length) return;
+    setTimeout(function(){
+      hit.forEach(function(h){
+        if (!h.isConnected) return;
+        try { h.onmouseout.call(h, null); } catch (err) { /* cosmetic only */ }
+      });
+    }, 250);
+  }, true);
+})();
+
 // ── Signature pad touch tracker (iPad audit P7) ─────────────────────────────
 // One stroke follows ONE touch. The pads used e.touches[0], so a resting palm
 // (or a second finger) could start, hijack or restart a stroke, and with no
