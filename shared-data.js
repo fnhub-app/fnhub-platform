@@ -8314,7 +8314,9 @@ async function emailContractorAgreement() {
   window._ctAgreementPreview = function(){
     try {
       if (typeof _generateContractorAgreementPdfBase64 === 'function') {
-        Promise.resolve(_generateContractorAgreementPdfBase64(ctForPdf, 'print')).catch(function(e){
+        if (typeof window.pdfPreviewBegin === 'function') window.pdfPreviewBegin();   // iPad: open the tab in the tap (P6)
+        Promise.resolve(_generateContractorAgreementPdfBase64(ctForPdf, 'print')).then(function(){ if (typeof window.pdfPreviewFail === 'function') window.pdfPreviewFail(); }, function(e){
+          if (typeof window.pdfPreviewFail === 'function') window.pdfPreviewFail();
           console.warn('[contractor agreement] preview failed:', e);
           if (typeof showToast === 'function') showToast('Could not generate the preview PDF.', {type:'error'});
         });
@@ -8868,7 +8870,9 @@ function printContractorAgreement() {
   // notifications.js (loaded wherever the contractor card appears).
   var ct = window._ctLastSaved || (typeof _readContractorFormData === 'function' ? _readContractorFormData() : {});
   if (typeof _generateContractorAgreementPdfBase64 === 'function') {
-    Promise.resolve(_generateContractorAgreementPdfBase64(ct, 'print')).catch(function(e){
+    if (typeof window.pdfPreviewBegin === 'function') window.pdfPreviewBegin();   // iPad: open the tab in the tap (P6)
+    Promise.resolve(_generateContractorAgreementPdfBase64(ct, 'print')).then(function(){ if (typeof window.pdfPreviewFail === 'function') window.pdfPreviewFail(); }, function(e){
+      if (typeof window.pdfPreviewFail === 'function') window.pdfPreviewFail();
       console.warn('[contractor agreement] print failed:', e);
       if (typeof showToast === 'function') showToast('Could not generate the contractor agreement PDF.', { type:'error' });
     });
@@ -8892,7 +8896,11 @@ function printWorkOrder(){
   // rather than before — otherwise it covers the "who to notify" options.
   function _openWorkOrderPdf(){
     if (typeof _generateWorkOrderPdfBase64 === 'function') {
-      Promise.resolve(_generateWorkOrderPdfBase64('print')).catch(function(e){
+      // Runs after the send dialog closes; on iPad this opens the tab only if
+      // Safari still counts that tap, else openDoc falls back to a download.
+      if (typeof window.pdfPreviewBegin === 'function') window.pdfPreviewBegin();
+      Promise.resolve(_generateWorkOrderPdfBase64('print')).then(function(){ if (typeof window.pdfPreviewFail === 'function') window.pdfPreviewFail(); }, function(e){
+        if (typeof window.pdfPreviewFail === 'function') window.pdfPreviewFail();
         console.warn('[work order] print failed:', e);
         if (typeof showToast === 'function') showToast('Could not generate the work order PDF.', { type:'error' });
       });

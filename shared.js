@@ -848,6 +848,34 @@ window.openPendingTab = function(){
   };
 };
 
+// ── Branded PDF previews on iPad / iPhone (iPad audit P6) ───────────────────
+// The letterhead print buttons (application, Maintenance Request, Work Order,
+// Contractor Agreement) build the PDF after awaits (jsPDF + logo load), then
+// open it -- too late for Safari's pop-up blocker on iPad, so it fell back to
+// a download. On an Apple touch device, call pdfPreviewBegin() FIRST in the
+// tap: it pre-opens the tab and parks it; _makePdfDoc's openDoc() takes it
+// (pdfPreviewTake) and points it at the finished PDF. pdfPreviewFail() closes
+// a still-parked tab (generator error / returned without opening). Desktop:
+// begin() is a no-op and openDoc() behaves exactly as before.
+window._pdfPreviewTab = null;
+window.pdfPreviewBegin = function(){
+  if (typeof window.isAppleTouchDevice !== 'function' || !window.isAppleTouchDevice()) return null;
+  window.pdfPreviewFail();
+  var tab = window.openPendingTab();
+  if (!tab.ok) return null;
+  window._pdfPreviewTab = tab;
+  // Safety net: never leave a blank tab parked if nothing claims it.
+  setTimeout(function(){ if (window._pdfPreviewTab === tab) window.pdfPreviewFail(); }, 30000);
+  return tab;
+};
+window.pdfPreviewTake = function(){
+  var t = window._pdfPreviewTab; window._pdfPreviewTab = null; return t;
+};
+window.pdfPreviewFail = function(){
+  var t = window._pdfPreviewTab; window._pdfPreviewTab = null;
+  if (t) t.fail();
+};
+
 // ═══════════════════════════════════════════════════════════════════════
 // formatCurrency — canonical "$1,234.56" formatter for any rendered dollar
 // amount in the app. Always uses en-CA so commas + dot-decimal stay

@@ -345,6 +345,16 @@ Still to confirm by swiping on a real iPad.
   Tested with simulated touches on both engines: normal stroke, palm mid-stroke,
   second finger, palm alone, cancel, Pencil + resting palm, and mouse. Confirm
   with a real Apple Pencil.
+  **Fixed (Dec 13):** on an iPad/iPhone the letterhead print buttons
+  (application preview, Maintenance Request, Contractor Agreement print +
+  dialog Preview, Work Order) now pre-open the preview tab inside the tap
+  (`pdfPreviewBegin`, shared.js) and `_makePdfDoc`'s `openDoc` points it at the
+  finished PDF (`pdfPreviewTake`); a failed build closes the blank tab
+  (`pdfPreviewFail`, plus a 30 s safety net). Desktop is unchanged. Caveat: the
+  Work Order opens its PDF after the send dialog, so on iPad it opens a tab only
+  if Safari still counts that tap, else it downloads as before. Tested locally
+  with a stubbed `window.open` (iPad, iPad + error, desktop, iPad blocked).
+  Confirm on a real iPad.
 
 ## Already in good shape
 - Every flow that files and emails a PDF does that **first** and downloads

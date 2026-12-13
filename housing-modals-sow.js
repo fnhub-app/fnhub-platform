@@ -3679,7 +3679,9 @@ function printSOW(){
   if (typeof _sowSafePreprintSave === 'function') _sowSafePreprintSave();
   else if (typeof saveSOW === 'function') saveSOW({ keepOpen: true });
   if (typeof _generateSowPdfBase64 === 'function') {
-    Promise.resolve(_generateSowPdfBase64('print')).catch(function(e){
+    if (typeof window.pdfPreviewBegin === 'function') window.pdfPreviewBegin();   // iPad: open the tab in the tap (P6)
+    Promise.resolve(_generateSowPdfBase64('print')).then(function(){ if (typeof window.pdfPreviewFail === 'function') window.pdfPreviewFail(); }, function(e){
+      if (typeof window.pdfPreviewFail === 'function') window.pdfPreviewFail();
       console.warn('[maintenance request] print failed:', e);
       if (typeof showToast === 'function') showToast('Could not generate the maintenance request PDF.', { type:'error' });
     });

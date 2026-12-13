@@ -1869,7 +1869,9 @@ function printApplicationPreview() {
   // document. Show the review step first so the live form fields are current.
   try { if (typeof popReview === 'function') popReview(); } catch(e){}
   if (typeof _generateApplicationPdfBase64 === 'function') {
-    Promise.resolve(_generateApplicationPdfBase64('print')).catch(function(e){
+    if (typeof window.pdfPreviewBegin === 'function') window.pdfPreviewBegin();   // iPad: open the tab in the tap (P6)
+    Promise.resolve(_generateApplicationPdfBase64('print')).then(function(){ if (typeof window.pdfPreviewFail === 'function') window.pdfPreviewFail(); }, function(e){
+      if (typeof window.pdfPreviewFail === 'function') window.pdfPreviewFail();
       console.error('printApplicationPreview error:', e);
       if (typeof showToast === 'function') showToast('Could not generate the application PDF.', { type:'error' });
     });

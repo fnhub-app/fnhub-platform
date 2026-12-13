@@ -1769,6 +1769,9 @@ function _makePdfDoc(opts) {
     filename = filename || 'document.pdf';
     try {
       var url = pdf.output('bloburl');
+      // iPad / iPhone: a tab pre-opened in the tap (pdfPreviewBegin) -- P6.
+      var parked = (typeof window.pdfPreviewTake === 'function') ? window.pdfPreviewTake() : null;
+      if (parked) { parked.go(String(url)); return true; }
       var w = window.open(url, '_blank');
       if (!w) pdf.save(filename);
     } catch (e) {
