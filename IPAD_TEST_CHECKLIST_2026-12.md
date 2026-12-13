@@ -77,6 +77,23 @@ The portal part needs a test contractor who has been invited and has a Maintenan
 - [ ] **Portal file:** open a file attached to the work order — it opens in a new tab
 - [ ] **Support ticket device:** in the staff app, avatar menu > Get Help / Report an Issue, file a test ticket — in admin.fnhub.app > Support it shows as Tablet · iPadOS, not a Mac (L1). Resolve the test ticket afterwards.
 
+## Phones (iPhone and Android)
+
+Most of the fixes also apply to phones. Run this shorter pass on one iPhone and one Android phone, with the same test records. On Android, a PDF that downloads instead of opening a preview is normal for Chrome, not a fail.
+
+- [ ] **Opening files:** tap a PDF in a unit's Documents tab — it opens (iPhone: new tab; Android: a tab or a download) (H2)
+- [ ] **Print preview:** tap Print on a Maintenance Request — on iPhone the PDF opens in a new tab, not a download (P6)
+- [ ] **Signing with a finger:** sign the test lease's initials and signatures — lines follow the finger, a resting thumb or second finger leaves no marks (P7)
+- [ ] **Signature shape:** generate the agreement — initials and signatures in the PDF keep the shape you drew (P1)
+- [ ] **Hover highlights:** tap a worklist row — its colour returns to normal on its own (L2)
+- [ ] **Hints:** tap into a field with a hint and hold a button with a tooltip — the hint shows, fits on screen, and letting go doesn't press the button (L3)
+- [ ] **Home Screen prompt:** on the staff home screen in the browser, the Add to Home Screen box appears (iPhone: Share steps; Android: an Install button or menu steps) (M1)
+- [ ] **Bottom bars (iPhone):** in the Home Screen app, open a unit card — Save and Cancel sit above the home indicator line (M2)
+- [ ] **AI button:** open a unit card — the floating AI button is hidden and doesn't cover Save (H3)
+- [ ] **Cards view:** on Tenants, switch to Cards — one card per row, nothing cut off at the right (M3)
+- [ ] **Tenant card strip:** the info tiles at the top of a Tenant card show 2 per row with no empty gaps (M3)
+- [ ] **Support ticket (Android):** file a test ticket — in admin.fnhub.app > Support it shows as Mobile · Android (L1); resolve it afterwards
+
 ## Reporting results
 
 For each item that fails, record:
