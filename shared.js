@@ -626,7 +626,9 @@ window.fmtPhone = function(input){
   }, true);
   document.addEventListener('mouseover', function(e){
     if (Date.now() - lastTouch > 1000) return;   // a real mouse hover
-    var el = e.target, hit = [];
+    /** @type {any} */
+    var el = e.target;
+    var hit = [];
     while (el && el.nodeType === 1) {
       if (typeof el.onmouseout === 'function') hit.push(el);
       el = el.parentNode;
