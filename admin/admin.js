@@ -620,6 +620,7 @@
     { k:'bookkeeping', grp:'Business', label:'Bookkeeping', icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h12a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2z"/><path d="M18 20a2 2 0 0 0 2-2V8"/><path d="M8 8h6M8 12h6M8 16h4"/></svg>', eyebrow:'Business', title:'Bookkeeping', sub:'Double-entry ledger, HST, and Trial Balance / P&amp;L / Balance Sheet' },
     { k:'businessplan', grp:'Business', label:'Business plan', icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>', eyebrow:'Business', title:'Business plan', sub:'Projections, cash flow, budget vs actual, and a presentable PDF / deck' },
     { k:'pricing',   grp:'Business', label:'Pricing',       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>', eyebrow:'Business', title:'Pricing &amp; rates', sub:'Flat per-home plan, your hourly rate, and the travel rate schedule' },
+    { k:'library',   grp:'System',   label:'Document library', icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7M9 11h5"/></svg>', eyebrow:'System', title:'Document library', sub:'Reference documents: audits, test checklists, procedures, guides and specifications' },
     { k:'sop',       grp:'System',   label:'Onboarding SOP',icon:ICO.doc,    eyebrow:'System',        title:'Onboarding SOP',   sub:'The standard operating procedure for onboarding a nation' },
     { k:'admins',    grp:'System',   label:'Administrators',icon:ICO.shield, eyebrow:'System',        title:'Administrators',   sub:'Platform administrators and two-factor' }
   ];
@@ -947,6 +948,7 @@
       +   panel('bookkeeping', '<div id="bk-root"><p class="sub" style="margin-top:14px;">Loading&hellip;</p></div>', false)
       +   panel('businessplan', '<div id="bp-root"><p class="sub" style="margin-top:14px;">Loading&hellip;</p></div>', false)
       +   panel('pricing',   '<div id="pricing-root"><p class="sub" style="margin-top:14px;">Loading&hellip;</p></div>', false)
+      +   panel('library',   '<div id="lib-root"><p class="sub" style="margin-top:14px;">Loading&hellip;</p></div>', false)
       +   panel('admins',    adminsCard(admins, meEmail), false)
       + '</div>'   // panels wrapper
       + '</div>'   // .main
@@ -2196,6 +2198,7 @@
     if (name === 'support' && typeof window.renderPlatformSupport === 'function') window.renderPlatformSupport();
     if (name === 'requests' && typeof window.renderBuildTickets === 'function') window.renderBuildTickets();
     if (name === 'pricing'  && typeof window.renderPricing === 'function') window.renderPricing();
+    if (name === 'library'  && typeof window.renderLibrary === 'function') window.renderLibrary();
   };
 
   // ===== Pricing calculator (Dashboard -> Pricing) ===========================
