@@ -437,6 +437,7 @@ declare var flushOfflineFiles: any;
 declare var focus: any;
 declare var formatCurrency: any;
 declare var isAppleTouchDevice: () => boolean;
+declare var sigTouchTracker: () => { start: (e: any) => any; find: (list: any) => any; end: (e: any) => boolean };
 declare var offlineFilesPending: () => Promise<Array<{ queuedAt: number | null }>>;
 declare var maybeShowInstallHint: (opts?: { app?: string; force?: boolean }) => void;
 declare var printDocInTab: (html: string) => boolean;

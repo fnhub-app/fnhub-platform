@@ -337,6 +337,14 @@ Still to confirm by swiping on a real iPad.
   download, so it still works, just as a download instead of a preview.
 - **P7.** Pads read `touches[0]` and don't handle `touchcancel`, so a resting
   palm can start a stroke. Minor. Clear and redraw already exist.
+  **Fixed (Dec 13):** both pad engines (`_initSigPad`, `SigWidget`) now use a
+  shared `sigTouchTracker()` (shared.js): a stroke follows only the touch that
+  started it, other touches (palm, second finger) are ignored until it lifts,
+  very large contacts (radius > 40px) never start a stroke, an Apple Pencil on
+  a pad makes it ignore finger/palm touches, and `touchcancel` ends the stroke.
+  Tested with simulated touches on both engines: normal stroke, palm mid-stroke,
+  second finger, palm alone, cancel, Pencil + resting palm, and mouse. Confirm
+  with a real Apple Pencil.
 
 ## Already in good shape
 - Every flow that files and emails a PDF does that **first** and downloads

@@ -6531,11 +6531,11 @@ function _initSigPad(canvasId) {
   var ctx = canvas.getContext('2d');
   var drawing = false;
   var lastX = 0, lastY = 0;
-  function getPos(e) {
+  var tt = window.sigTouchTracker();   // one touch per stroke; palm rejection (P7)
+  function getPos(src) {   // src: a Touch or a mouse event
     var rect = canvas.getBoundingClientRect();
     var scaleX = canvas.width / rect.width;
     var scaleY = canvas.height / rect.height;
-    var src = e.touches ? e.touches[0] : e;
     return { x: (src.clientX - rect.left) * scaleX, y: (src.clientY - rect.top) * scaleY };
   }
   // Size the bitmap to the pad's on-screen size before the first stroke, so
@@ -6544,20 +6544,27 @@ function _initSigPad(canvasId) {
   var lineW = 1.8;
   function start(e) {
     e.preventDefault();
+    var src = e;
+    if (e.touches) { src = tt.start(e); if (!src) return; }
     if (typeof window.sigFitPad === 'function') window.sigFitPad(canvas);
     var r = canvas.getBoundingClientRect();
     lineW = 2.2 * (r.width ? canvas.width / r.width : 1);
-    drawing = true; var p = getPos(e); lastX = p.x; lastY = p.y;
+    drawing = true; var p = getPos(src); lastX = p.x; lastY = p.y;
   }
   function move(e) {
     if (!drawing) return; e.preventDefault();
-    var p = getPos(e);
+    var src = e.touches ? tt.find(e.touches) : e;
+    if (!src) return;   // not the touch that started this stroke
+    var p = getPos(src);
     ctx.beginPath(); ctx.moveTo(lastX, lastY); ctx.lineTo(p.x, p.y);
     ctx.strokeStyle = '#111'; ctx.lineWidth = lineW; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
     lastX = p.x; lastY = p.y;
     canvas.classList.add('has-sig');
   }
-  function end() { drawing = false; }
+  function end(e) {
+    if (e && e.changedTouches && !tt.end(e)) return;   // a palm/other finger lifted
+    drawing = false;
+  }
   canvas.addEventListener('mousedown', start);
   canvas.addEventListener('mousemove', move);
   canvas.addEventListener('mouseup', end);
@@ -6565,6 +6572,7 @@ function _initSigPad(canvasId) {
   canvas.addEventListener('touchstart', start, { passive: false });
   canvas.addEventListener('touchmove', move, { passive: false });
   canvas.addEventListener('touchend', end);
+  canvas.addEventListener('touchcancel', end);
   _sigPads[canvasId] = canvas; // store element ref so re-open detection works
 }
 function _rbaAllocRow(key, label, suggestedCost, eligiblePools, budgetData, approval) {

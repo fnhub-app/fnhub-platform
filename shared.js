@@ -612,6 +612,48 @@ window.fmtPhone = function(input){
   } catch (e) {}
 };
 
+// ── Signature pad touch tracker (iPad audit P7) ─────────────────────────────
+// One stroke follows ONE touch. The pads used e.touches[0], so a resting palm
+// (or a second finger) could start, hijack or restart a stroke, and with no
+// touchcancel handler an interrupted stroke stayed "on". This tracker:
+//  - locks a stroke to the touch that started it (by identifier) and ignores
+//    every other touch until that one lifts or is cancelled;
+//  - once an Apple Pencil has been used on the pad, ignores finger/palm
+//    touches on it (touchType 'direct') -- palm rejection while writing;
+//  - ignores very large contact areas (radius > 40px), which are palms.
+// Usage: var tr = sigTouchTracker(); start: t = tr.start(e) (null = ignore);
+// move: t = tr.find(e.touches); end/cancel: if (tr.end(e)) stop drawing.
+window.sigTouchTracker = function () {
+  var id = null, stylusSeen = false;
+  function isPalm(t) { return Math.max(t.radiusX || 0, t.radiusY || 0) > 40; }
+  return {
+    start: function (e) {
+      if (id !== null) return null;                    // a stroke is already in progress
+      var ts = e.changedTouches || [], i, t;
+      for (i = 0; i < ts.length; i++) if (ts[i].touchType === 'stylus') stylusSeen = true;
+      for (i = 0; i < ts.length; i++) {
+        t = ts[i];
+        if (stylusSeen && t.touchType !== 'stylus') continue;
+        if (isPalm(t)) continue;
+        id = t.identifier;
+        return t;
+      }
+      return null;
+    },
+    find: function (list) {
+      if (id === null || !list) return null;
+      for (var i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i];
+      return null;
+    },
+    end: function (e) {
+      if (id === null) return false;
+      var ts = (e && e.changedTouches) || [];
+      for (var i = 0; i < ts.length; i++) if (ts[i].identifier === id) { id = null; return true; }
+      return false;
+    }
+  };
+};
+
 // ── Printing on iPad / iPhone (audit P2) ──────────────────────────────────
 // iOS Safari won't print a hidden iframe (it prints the page behind it, or
 // nothing), so on Apple touch devices print-preview documents go to a new
@@ -1693,14 +1735,16 @@ window.SigWidget = (function(){
 
       // Pointer handling (covers mouse + touch via pointer events where available)
       var drawing = false, lastX = 0, lastY = 0, _locked = false;
-      function pos(ev){
+      var _tt = window.sigTouchTracker();   // one touch per stroke; palm rejection (P7)
+      function pos(src){   // src: a Touch or a mouse event
         var rect = canvas.getBoundingClientRect();
         var sx = canvas.width / rect.width, sy = canvas.height / rect.height;
-        var src = ev.touches ? ev.touches[0] : ev;
         return { x:(src.clientX - rect.left) * sx, y:(src.clientY - rect.top) * sy };
       }
       function start(ev){
         if(_locked)return; ev.preventDefault();
+        var src = ev;
+        if (ev.touches) { src = _tt.start(ev); if (!src) return; }
         // Bitmap -> on-screen size before the first stroke (see sigFitPad);
         // resizing resets the context, so re-apply the pen each time.
         var pen = drawCtx.strokeStyle;
@@ -1708,10 +1752,18 @@ window.SigWidget = (function(){
         var r = canvas.getBoundingClientRect();
         drawCtx.strokeStyle = pen; drawCtx.lineCap = 'round'; drawCtx.lineJoin = 'round';
         drawCtx.lineWidth = 2.4 * (r.width ? canvas.width / r.width : 1);
-        drawing = true; var p = pos(ev); lastX = p.x; lastY = p.y;
+        drawing = true; var p = pos(src); lastX = p.x; lastY = p.y;
       }
-      function move(ev){ if(!drawing||_locked)return; ev.preventDefault(); var p = pos(ev); drawCtx.beginPath(); drawCtx.moveTo(lastX,lastY); drawCtx.lineTo(p.x,p.y); drawCtx.stroke(); lastX=p.x; lastY=p.y; _updateSignedState(); }
-      function end(){ drawing = false; }
+      function move(ev){
+        if(!drawing||_locked)return; ev.preventDefault();
+        var src = ev.touches ? _tt.find(ev.touches) : ev;
+        if (!src) return;   // not the touch that started this stroke
+        var p = pos(src); drawCtx.beginPath(); drawCtx.moveTo(lastX,lastY); drawCtx.lineTo(p.x,p.y); drawCtx.stroke(); lastX=p.x; lastY=p.y; _updateSignedState();
+      }
+      function end(ev){
+        if (ev && ev.changedTouches && !_tt.end(ev)) return;   // a palm/other finger lifted
+        drawing = false;
+      }
       canvas.addEventListener('mousedown', start);
       canvas.addEventListener('mousemove', move);
       canvas.addEventListener('mouseup', end);
@@ -1719,6 +1771,7 @@ window.SigWidget = (function(){
       canvas.addEventListener('touchstart', start, {passive:false});
       canvas.addEventListener('touchmove', move, {passive:false});
       canvas.addEventListener('touchend', end);
+      canvas.addEventListener('touchcancel', end);
       root._setDrawLocked = function(v){ _locked = !!v; };
     }
 
