@@ -198,6 +198,18 @@ account, so the Finance module appears to be off for this nation.
 - **L3. Tooltips can't be seen on touch.** 73 long `title="…"` tooltips are
   invisible on a touchscreen. Any that carry real instructions should be
   visible text instead.
+  **Fixed (Dec 13):** one shared touch-only handler in shared.js covers every
+  `title` tooltip (all 73 long ones and the short ones): tapping into a field
+  with a title shows it as a hint bubble (the ~13 field tooltips are the real
+  instructions, e.g. the original Application Date); pressing and holding any
+  other titled element ~0.5 s shows its tooltip, and the release doesn't also
+  press the button. The bubble closes on the next touch, scroll, blur or after
+  6 s. Kept off desktop so mouse users keep the normal tooltip and screens
+  aren't cluttered. Tested locally: quick tap still clicks with no bubble; hold
+  shows it and swallows the click; drag/scroll cancels; titled field shows its
+  hint below the field, untitled field none; mouse unaffected. (The test
+  browser doesn't fire native focus events while in the background, so the
+  field hint was checked with a dispatched focus event.)
 - **L4. (Not iPad-specific, noticed in passing.)** Every page logs a CSP error
   because Cloudflare Web Analytics injects `static.cloudflareinsights.com`,
   which `script-src` doesn't allow. Either allowlist it in `_headers` or turn

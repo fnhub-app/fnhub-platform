@@ -32,12 +32,13 @@
   // BUMP THIS whenever the procedures are updated to match app changes so staff
   // can see how current the guidance is. A single doc may override it with its
   // own `rev` field once its content diverges from the rest of the set.
-  var SOP_REVISION = '2026-12-12';
+  var SOP_REVISION = '2026-12-13';
 
   // Revision history shown at the foot of every document. Add a new entry
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-13', change: 'Help &amp; Training &rarr; Using the app on a phone or tablet: how to read <strong>tooltips on a touch screen</strong> &mdash; tap into a field to see its hint, or press and hold a button to read what it does (letting go does not press it).' },
     { date: '2026-12-12', change: 'Help &amp; Training: new <strong>Using the app on a phone or tablet</strong> section &mdash; add the app to your Home Screen (iPad/iPhone Safari deletes unsent offline work after 7 days without a visit; Home Screen apps are exempt), with steps for iPad/iPhone and Android and how the new reminder box works. Contractor Portal SOP and the Contractor guide note that the portal suggests the same.' },
     { date: '2026-12-10', change: 'Worklist: <strong>Renovations Waiting Approval</strong> now has an <strong>Approve all</strong> button to approve every Maintenance Request waiting for your sign-off at once (over-budget ones still route to the Executive Director). Per-request tenant/contractor notification emails are not sent for a batch &mdash; use a request&rsquo;s <strong>Work Order</strong> button to notify.' },
     { date: '2026-12-09', change: 'Worklist: the <strong>Inventory Approvals</strong> section is now <strong>Renovation Budget Approvals</strong> (it is the unit&rsquo;s HM/ED renovation-budget sign-off). You can <strong>Approve</strong> a unit right on the row, use <strong>Approve all</strong> to clear the whole list at once, or <strong>Review &rarr;</strong> to open the unit first; the header now shows the true pending count instead of capping at 8.' },
@@ -1115,6 +1116,7 @@
     <li>The reminder stops by itself once you open the app from the Home Screen icon.</li>
     <li>Field iPads that are used off-site or only now and then should always be set up this way.</li>
     </ul>
+    <p><strong>Tooltips on a touch screen.</strong> On a computer, hovering over a button or field shows a short explanation. On an iPad or phone, <strong>tap into a field</strong> to see its hint, or <strong>press and hold a button</strong> for about half a second to read what it does &mdash; letting go after the hint appears does not press the button. The hint closes when you touch the screen again.</p>
     <h2>Notes and cautions</h2>
     <ul>
     <li><strong>This is reference, not a control panel</strong> &mdash; reading an SOP changes nothing in the app.</li>

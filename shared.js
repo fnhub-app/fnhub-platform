@@ -643,6 +643,84 @@ window.fmtPhone = function(input){
   }, true);
 })();
 
+// ── Tooltips on touch screens (iPad audit L3) ───────────────────────────────
+// title="…" tooltips only appear on mouse hover, so on an iPad/phone their
+// text (some of it real instructions, e.g. "enter the ORIGINAL application
+// date") was unreachable. On touch input only:
+//  - tapping into a field that has a title shows it as a hint bubble;
+//  - pressing and holding (~0.5 s) any other element with a title shows it,
+//    and the tap that ends the hold doesn't also trigger the button.
+// The bubble closes on the next touch, on scroll, or after 6 s. Mouse users
+// still get the browser's normal tooltip; nothing changes on desktop.
+(function(){
+  var bubble = null, hideTimer = null, holdTimer = null, swallowUntil = 0;
+  var startX = 0, startY = 0, lastTouch = 0;
+  var FIELD = /^(INPUT|TEXTAREA|SELECT)$/;
+
+  function hide(){
+    clearTimeout(hideTimer);
+    if (bubble && bubble.parentNode) bubble.parentNode.removeChild(bubble);
+    bubble = null;
+  }
+  function show(el){
+    var text = el && el.getAttribute('title');
+    if (!text || !String(text).trim()) return false;
+    hide();
+    bubble = document.createElement('div');
+    bubble.setAttribute('role', 'tooltip');
+    bubble.textContent = text;
+    bubble.style.cssText = 'position:fixed;z-index:2147483000;max-width:min(320px,90vw);'
+      + 'padding:8px 11px;border-radius:8px;font-size:13px;line-height:1.4;'
+      + 'font-family:inherit;pointer-events:none;'
+      + 'background:var(--text, var(--cp-text, #1f2937));color:var(--surface, var(--cp-surface, #fff));'
+      + 'box-shadow:var(--shadow, none);';
+    document.body.appendChild(bubble);
+    var r = el.getBoundingClientRect(), b = bubble.getBoundingClientRect();
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var left = Math.max(8, Math.min(r.left, vw - b.width - 8));
+    var top = r.bottom + 8;
+    if (top + b.height > vh - 8) top = Math.max(8, r.top - b.height - 8);
+    bubble.style.left = left + 'px';
+    bubble.style.top = top + 'px';
+    hideTimer = setTimeout(hide, 6000);
+    return true;
+  }
+  function cancelHold(){ clearTimeout(holdTimer); holdTimer = null; }
+
+  document.addEventListener('pointerdown', function(e){
+    if (!e.pointerType || e.pointerType === 'mouse') return;
+    lastTouch = Date.now();
+    hide(); cancelHold();
+    /** @type {any} */
+    var t = e.target;
+    var el = t && t.closest ? t.closest('[title]') : null;
+    if (!el || FIELD.test(el.tagName) || el.isContentEditable) return;
+    startX = e.clientX; startY = e.clientY;
+    holdTimer = setTimeout(function(){
+      holdTimer = null;
+      if (show(el)) swallowUntil = Date.now() + 1500;
+    }, 500);
+  }, true);
+  document.addEventListener('pointermove', function(e){
+    if (holdTimer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) cancelHold();
+  }, true);
+  document.addEventListener('pointerup', cancelHold, true);
+  document.addEventListener('pointercancel', cancelHold, true);
+  // The release after a hold must not also press the button underneath.
+  document.addEventListener('click', function(e){
+    if (Date.now() < swallowUntil) { swallowUntil = 0; e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  // Tapping into a titled field shows its hint.
+  document.addEventListener('focusin', function(e){
+    /** @type {any} */
+    var el = e.target;
+    if (Date.now() - lastTouch > 1500) return;   // keyboard / mouse focus
+    if (el && FIELD.test(el.tagName) && el.getAttribute('title')) show(el);
+  }, true);
+  document.addEventListener('focusout', function(){ if (bubble) hide(); }, true);
+  window.addEventListener('scroll', function(){ if (bubble) hide(); }, true);
+})();
+
 // ── Signature pad touch tracker (iPad audit P7) ─────────────────────────────
 // One stroke follows ONE touch. The pads used e.touches[0], so a resting palm
 // (or a second finger) could start, hijack or restart a stroke, and with no
