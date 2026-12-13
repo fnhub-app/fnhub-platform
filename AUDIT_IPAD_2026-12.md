@@ -239,6 +239,7 @@ account, so the Finance module appears to be off for this nation.
 - No feature is gated on browser or device sniffing.
 
 ## Still to check (needs a real iPad)
+The full step-by-step device test is in `IPAD_TEST_CHECKLIST_2026-12.md`.
 - H1: export a payment request and confirm only the summary PDF arrives.
 - H2: open a PDF from a Document Library and watch for a blocked pop-up.
 - M2: install to the Home Screen and check the bottom bars.
