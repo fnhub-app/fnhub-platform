@@ -166,7 +166,9 @@ Live results:
   The TIC strip (`#ticModal`, 7 tiles on Tenants / 8 on the home page) now
   flex-wraps so each row fills: one row on desktop, 4+3 / 4+4 on tablets,
   rows of 2 on phones, and the collapsed icon row stays one line; no empty
-  cells at 375, 744 or 1366px.
+  cells at 375, 744 or 1366px. Confirmed live (Dec 13, iPad Air portrait, view
+  only): Tenants Cards shows 2 per row for all 268 tenants, no clipped names,
+  every card's buttons on one row; the TIC strip shows 4+3 with no empty cells.
 
 The Finance page wasn't checked: it redirected to the home screen for this
 account, so the Finance module appears to be off for this nation.
@@ -194,6 +196,12 @@ account, so the Finance module appears to be off for this nation.
   because Cloudflare Web Analytics injects `static.cloudflareinsights.com`,
   which `script-src` doesn't allow. Either allowlist it in `_headers` or turn
   Web Analytics off for the zone.
+  **Decision (Dec 12): turn Web Analytics off** in the Cloudflare dashboard
+  rather than allowlist it, so no page-visit data leaves the nation's control
+  (OCAP). No code change: the CSP stays as is. It affects both clfn.fnhub.app
+  and admin.fnhub.app (one fnhub.app setting). **Done (Dec 13):** Real User
+  Measurements set to Disable for fnhub.app; verified the beacon is no longer
+  injected on clfn.fnhub.app or admin.fnhub.app and the CSP error is gone.
 
 ## Already in good shape
 - Every page has a proper viewport tag. Pinch-zoom is not disabled.
