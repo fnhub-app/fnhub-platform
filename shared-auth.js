@@ -950,6 +950,112 @@ window.openMfaSetup = openMfaSetup;
 function _mfaCloseSetup() { var h = document.getElementById('mfaSetupModal'); if (h) h.innerHTML = ''; }
 window._mfaCloseSetup = _mfaCloseSetup;
 
+// ── Change password (signed-in staff, from the avatar menu) ──────────────────
+// The sign-in screen only offers "Forgot password" (an emailed reset link).
+// This lets a signed-in user change their own password: confirm the current
+// one (a password grant, used ONLY as a check — its token is discarded, so an
+// MFA user's AAL2 session is kept), then PUT /auth/v1/user with the session
+// token. If the project's "Secure password change" setting asks for a
+// reauthentication code, GoTrue emails one and the modal asks for it.
+function openChangePassword() {
+  var token = (window.HOUSING_SESSION && HOUSING_SESSION.accessToken) || '';
+  var email = (window.HOUSING_SESSION && HOUSING_SESSION.email) || '';
+  if (!token || !email) { if (typeof showToast === 'function') showToast('Please sign in again before changing your password.', { type: 'error' }); return; }
+  var host = document.getElementById('changePwModal');
+  if (!host) { host = document.createElement('div'); host.id = 'changePwModal'; document.body.appendChild(host); }
+  var inStyle = 'width:100%;box-sizing:border-box;padding:11px 12px;font-size:15px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);';
+  var lbl = 'display:block;font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 5px;';
+  host.innerHTML =
+    '<div class="modal-overlay" style="display:flex;z-index:1200;" onclick="if(event.target===this)_closeChangePassword()">'
+    + '<div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;width:100%;max-width:420px;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;">'
+    +   '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:3px solid var(--accent);">'
+    +     '<div style="font-size:16px;font-weight:700;color:var(--text);">&#128273; Change Password</div>'
+    +     '<button type="button" onclick="_closeChangePassword()" class="tic-close-btn" aria-label="Close">&#10005;</button>'
+    +   '</div>'
+    +   '<form id="_cpwForm" style="padding:6px 20px 18px;overflow-y:auto;" autocomplete="on">'
+    +     '<input type="email" name="username" autocomplete="username" value="' + _mfaEsc(email) + '" readonly style="display:none;"/>'
+    +     '<label for="_cpwCurrent" style="' + lbl + '">Current password</label>'
+    +     '<input id="_cpwCurrent" type="password" autocomplete="current-password" style="' + inStyle + '"/>'
+    +     '<label for="_cpwNew" style="' + lbl + '">New password</label>'
+    +     '<input id="_cpwNew" type="password" autocomplete="new-password" style="' + inStyle + '"/>'
+    +     '<label for="_cpwConfirm" style="' + lbl + '">Confirm new password</label>'
+    +     '<input id="_cpwConfirm" type="password" autocomplete="new-password" style="' + inStyle + '"/>'
+    +     '<div id="_cpwNonceWrap" style="display:none;">'
+    +       '<label for="_cpwNonce" style="' + lbl + '">Verification code (sent to your email)</label>'
+    +       '<input id="_cpwNonce" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" style="' + inStyle + 'letter-spacing:3px;"/>'
+    +     '</div>'
+    +     '<div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5;">At least 8 characters. Use something you don&#8217;t use on other sites.</div>'
+    +     '<div id="_cpwMsg" style="min-height:16px;font-size:13px;color:var(--danger);margin-top:10px;"></div>'
+    +     '<div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end;">'
+    +       '<button type="button" class="btn btn-ghost" onclick="_closeChangePassword()">Cancel</button>'
+    +       '<button type="submit" id="_cpwSave" class="btn btn-primary">Change password</button>'
+    +     '</div>'
+    +   '</form>'
+    + '</div></div>';
+  var form = document.getElementById('_cpwForm');
+  var cur = document.getElementById('_cpwCurrent');
+  if (cur) setTimeout(function () { try { cur.focus(); } catch (e) {} }, 50);
+  if (form) form.addEventListener('submit', function (e) { e.preventDefault(); _submitChangePassword(); });
+}
+window.openChangePassword = openChangePassword;
+
+function _closeChangePassword() { var h = document.getElementById('changePwModal'); if (h) h.innerHTML = ''; }
+window._closeChangePassword = _closeChangePassword;
+
+async function _submitChangePassword() {
+  var token = (window.HOUSING_SESSION && HOUSING_SESSION.accessToken) || '';
+  var email = (window.HOUSING_SESSION && HOUSING_SESSION.email) || '';
+  var val = function (id) { var el = /** @type {HTMLInputElement|null} */ (document.getElementById(id)); return el ? el.value : ''; };
+  var msg = document.getElementById('_cpwMsg');
+  var btn = /** @type {HTMLButtonElement|null} */ (document.getElementById('_cpwSave'));
+  var nonceWrap = document.getElementById('_cpwNonceWrap');
+  function say(t, ok) { if (msg) { msg.textContent = t; msg.style.color = ok ? 'var(--muted)' : 'var(--danger)'; } }
+  function busy(on) { if (btn) { btn.disabled = on; btn.textContent = on ? 'Saving…' : 'Change password'; } }
+  var current = val('_cpwCurrent'), pw1 = val('_cpwNew'), pw2 = val('_cpwConfirm');
+  var nonce = (val('_cpwNonce') || '').trim();
+  var needNonce = !!(nonceWrap && nonceWrap.style.display !== 'none');
+  if (!current) { say('Enter your current password.'); return; }
+  if (pw1.length < 8) { say('New password must be at least 8 characters.'); return; }
+  if (pw1 !== pw2) { say('The new passwords do not match.'); return; }
+  if (pw1 === current) { say('The new password must be different from the current one.'); return; }
+  if (needNonce && !nonce) { say('Enter the verification code we emailed you.'); return; }
+  busy(true); say('');
+  try {
+    // 1. Confirm the current password. The returned session is discarded.
+    var chk = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=password', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON },
+      body: JSON.stringify({ email: email, password: current })
+    });
+    if (!chk.ok) { busy(false); say(chk.status === 429 ? 'Too many attempts. Wait a minute and try again.' : 'Your current password is not correct. (Forgot it? Sign out and use \u201cForgot password\u201d on the sign-in screen.)'); return; }
+    // 2. Set the new password on the live session.
+    var body = { password: pw1 };
+    if (nonce) body.nonce = nonce;
+    var r = await fetch(SUPABASE_URL + '/auth/v1/user', { method: 'PUT', headers: _mfaHeaders(token), body: JSON.stringify(body) });
+    var d = await r.json().catch(function () { return {}; });
+    if (!r.ok) {
+      var code = String(d.error_code || d.code || ''), text = String(d.msg || d.message || d.error_description || '');
+      if (code === 'reauthentication_needed' || /reauthenticat/i.test(text)) {
+        await fetch(SUPABASE_URL + '/auth/v1/reauthenticate', { method: 'GET', headers: _mfaHeaders(token) }).catch(function () {});
+        if (nonceWrap) nonceWrap.style.display = '';
+        var n = document.getElementById('_cpwNonce'); if (n) n.focus();
+        busy(false); say('For your security we emailed you a verification code. Enter it above, then press Change password again.', true);
+        return;
+      }
+      if (code === 'same_password') { busy(false); say('The new password must be different from the current one.'); return; }
+      if (code === 'weak_password') { busy(false); say(text || 'That password is too weak. Try a longer one.'); return; }
+      if (code === 'insufficient_aal') { busy(false); say('Please sign out and sign in again with your two-factor code, then try again.'); return; }
+      throw new Error(text || ('HTTP ' + r.status));
+    }
+    try { if (typeof auditEntry === 'function') auditEntry('STAFF', 'password_changed', 'Changed own password', email); } catch (e) {}
+    _closeChangePassword();
+    if (typeof showToast === 'function') showToast('Your password has been changed. Use the new one next time you sign in.', { type: 'info' });
+  } catch (e) {
+    busy(false);
+    say('Could not change your password. ' + ((e && e.message) || 'Check your connection and try again.'));
+  }
+}
+window._submitChangePassword = _submitChangePassword;
+
 function _mfaBeginEnroll(token, shell, onDone, onCancel) {
   shell('<div style="color:var(--muted);font-size:13px;">Generating your code…</div>');
   var friendly = (window.HOUSING_SESSION && HOUSING_SESSION.email) || ('Staff-' + Date.now());
