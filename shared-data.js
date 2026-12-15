@@ -3677,6 +3677,9 @@ async function _ctSendInvites(ct, invitees){
     console.warn('[portal] invite insert failed:', r.status, t.slice(0, 200));
     return false;
   }
+  // Show the new invite on the card if this contractor is open.
+  var _openCt = (typeof window._ctEditIdx === 'number' && window._ctEditIdx >= 0) ? (window._contractors || [])[window._ctEditIdx] : null;
+  if(_openCt && String(_openCt.id) === String(ct.id) && document.getElementById('ct_portal_flag')) _ctLoadPortalAccess(ct.id, true);
   if(typeof auditEntry === 'function') auditEntry('CT:' + ct.id, 'contractor_portal_invited', 'Portal invite(s) issued to ' + who, window.currentRole || 'staff');
   var _portalLink = ((window.NATION_CONFIG && window.NATION_CONFIG.portal_base) || (window.location && window.location.origin) || '') + '/contractor-portal.html';
 
@@ -5953,6 +5956,7 @@ function inviteApplicantToPortal(email, name, appId){
     _appSubSendInvite(addr, appId).then(function(res){
       if(res.ok && res.data && res.data.ok){
         if(typeof showToast === 'function') showToast('✓ Portal invite sent to ' + addr, {type:'info'});
+        if(typeof window._ticLoadPortalStatus === 'function') window._ticLoadPortalStatus();   // refresh an open Tenant card
         if(appId && typeof auditEntry === 'function') auditEntry(appId, 'portal_invite_sent', 'Portal invite emailed to ' + addr, (window.HOUSING_SESSION && HOUSING_SESSION.email) || '');
       } else {
         if(typeof showToast === 'function') showToast((res.data && res.data.error) || 'Could not send the invite', { type:'error' });
@@ -7660,6 +7664,146 @@ function ctGetPeople() {
   // Return a filtered copy for saving — blank rows are excluded from the payload.
   return people.filter(function(p){ return p && (p.name||p.phone||p.email); });
 }
+// ── Portal invite status on the Contractor card ─────────────────────────────
+// When each key contact was invited to the Contractor Portal, by whom, and
+// whether they have signed in. Read-only, from contractor_invites (one row per
+// invite) + contractor_users (one row per login, created at first sign-in).
+// Painted into the hero flag (#ct_portal_flag) and a line under each Key Person
+// (.ct-portal-line) without redrawing the inputs.
+window._ctPortalAccess = null;   // {ctId, at, loading, error, noLogins, invites[], users[]}
+
+// "Dec 15, 2026" / "Dec 15, 2026, 2:10 p.m." -- shared with the Tenant card.
+function _portalDay(v){ return v ? new Date(v).toLocaleDateString('en-CA', { year:'numeric', month:'short', day:'numeric' }) : ''; }
+function _portalWhen(v){ return v ? _portalDay(v) + ', ' + new Date(v).toLocaleTimeString('en-CA', { hour:'numeric', minute:'2-digit' }) : ''; }
+window._portalDay = _portalDay; window._portalWhen = _portalWhen;
+// Login times come from a staff-only database function (20261215_portal_last_login.sql).
+// Returns its rows, or null when that migration has not been run on this nation.
+async function _portalLoginRows(fn, args){
+  var r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, {
+    method: 'POST', headers: Object.assign({}, HOUSING_HEADERS, { 'Content-Type': 'application/json' }), body: JSON.stringify(args)
+  });
+  if(r.status === 404) return null;
+  if(!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+window._portalLoginRows = _portalLoginRows;
+
+function _ctPortalPhoneKey(v){ var d = String(v || '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; }
+
+// {state:'active'|'off'|'invited'|'expired'|'closed'|'none', invite, user, count}
+// for one person. Matches on phone OR email, the same rule contractor-claim uses.
+function _ctPortalPersonStatus(p, access, nowMs){
+  var ph = _ctPortalPhoneKey(p && p.phone), em = String((p && p.email) || '').trim().toLowerCase();
+  var mine = function(r){ return !!((ph && _ctPortalPhoneKey(r.phone) === ph) || (em && String(r.email || '').trim().toLowerCase() === em)); };
+  var t = function(v){ return v ? new Date(v).getTime() : 0; };
+  var newest = function(a, b){ return t(b.created_at) - t(a.created_at); };
+  var invites = (access.invites || []).filter(mine).sort(newest);
+  var users   = (access.users   || []).filter(mine).sort(newest);
+  var out = { state:'none', invite: invites[0] || null, user: null, count: invites.length };
+  var active = users.filter(function(u){ return u.is_active !== false; })[0];
+  if(active){
+    // Show the invite they signed in with, not a later re-send.
+    out.state = 'active'; out.user = active;
+    out.invite = invites.filter(function(i){ return t(i.created_at) <= t(active.created_at); })[0] || out.invite;
+    return out;
+  }
+  // A switched-off login stays off even if re-invited (contractor-claim refuses it).
+  if(users.length){ out.state = 'off'; out.user = users[0]; return out; }
+  if(!invites.length) return out;
+  var open = invites.filter(function(i){ return !i.used_at && (!i.expires_at || t(i.expires_at) > nowMs); })[0];
+  if(open){ out.state = 'invited'; out.invite = open; return out; }
+  out.state = out.invite.used_at ? 'closed' : 'expired';
+  return out;
+}
+
+function _ctPaintPortalAccess(){
+  var flag  = document.getElementById('ct_portal_flag');
+  var lines = document.querySelectorAll('#ct_people_list .ct-portal-line');
+  var a = window._ctPortalAccess;
+  var hide = function(){ if(flag){ flag.style.display = 'none'; flag.textContent = ''; } lines.forEach(function(el){ el.textContent = ''; }); };
+  if(!a) return hide();
+  var say = function(txt, color){
+    if(flag){ flag.style.display = ''; flag.style.color = color || 'var(--muted)'; flag.textContent = '\uD83D\uDCF1 ' + txt; }
+  };
+  if(a.loading || a.error){
+    hide();
+    say(a.loading ? 'Checking portal status…' : 'Portal status could not be loaded');
+    return;
+  }
+  var now = Date.now(), people = window._ctPeople || [];
+  var day = _portalDay, when = _portalWhen;
+  // Staff invites record an email; a crew member added by the account owner
+  // records the owner's phone -- show that person's name instead.
+  var by = function(v){
+    if(!v) return '';
+    var k = _ctPortalPhoneKey(v), e = String(v).toLowerCase();
+    var hit = people.filter(function(p){ return p && p.name && ((k && _ctPortalPhoneKey(p.phone) === k) || (e && String(p.email || '').toLowerCase() === e)); })[0];
+    return ' by ' + (hit ? hit.name : v);
+  };
+  var n = { active:0, off:0, invited:0, expired:0, closed:0, none:0 }, latest = '', lastIn = '';
+  var stats = people.map(function(p){
+    var s = (p && (p.name || p.phone || p.email)) ? _ctPortalPersonStatus(p, a, now) : null;
+    if(s){ n[s.state]++; if(s.invite && s.invite.created_at && (!latest || new Date(s.invite.created_at) > new Date(latest))) latest = s.invite.created_at;
+      if(s.user && s.user.last_sign_in_at && (!lastIn || new Date(s.user.last_sign_in_at) > new Date(lastIn))) lastIn = s.user.last_sign_in_at; }
+    return s;
+  });
+  lines.forEach(function(el){
+    var s = stats[parseInt(el.getAttribute('data-pl'), 10)];
+    if(!s){ el.textContent = ''; return; }
+    var i = s.invite;
+    var sent = i ? 'Invited ' + when(i.created_at) + by(i.invited_by) : '';
+    var to = i ? [i.phone ? ((typeof formatPhone === 'function') ? formatPhone(i.phone) : i.phone) : '', i.email || ''].filter(Boolean).join(' and ') : '';
+    if(to) sent += ', for ' + to;
+    if(s.count > 1) sent += ' (' + s.count + ' invites sent)';
+    var last = !s.user ? '' : (s.user.last_sign_in_at ? ' Last login ' + when(s.user.last_sign_in_at) + '.' : (a.noLogins ? ' Last login not available yet.' : ''));
+    var map = {
+      active:  ['✓ Portal active.' + last + ' First signed in ' + when(s.user && s.user.created_at) + '.' + (sent ? ' ' + sent + '.' : ''), 'var(--success)'],
+      off:     ['Portal access turned off.' + last + (sent ? ' ' + sent + '.' : ''), 'var(--danger)'],
+      invited: [sent + '. Not signed in yet' + (i && i.expires_at ? '; invite expires ' + day(i.expires_at) : '') + '.', 'var(--text)'],
+      expired: [sent + '. Invite expired ' + day(i && i.expires_at) + ' without a sign-in. Send a new one.', 'var(--danger)'],
+      closed:  [sent + '. That invite is no longer valid. Send a new one if they need access.', 'var(--muted)'],
+      none:    ['Not invited to the portal.', 'var(--muted)']
+    };
+    el.textContent = map[s.state][0].replace(/\.\./g, '.');   // "2:10 p.m." + sentence period
+    el.style.color = map[s.state][1];
+  });
+  var bits = [];
+  if(n.active)  bits.push(n.active + ' signed in');
+  if(n.invited) bits.push(n.invited + ' invited, not signed in');
+  if(n.expired) bits.push(n.expired + ' expired');
+  if(n.off)     bits.push(n.off + ' turned off');
+  if(!bits.length && !latest) say('Not invited to the portal');
+  else say('Portal: ' + (bits.join(' · ') || 'no current invite') + (lastIn ? ' · last login ' + when(lastIn) : '') + (latest ? ' · last invited ' + day(latest) : ''), n.active ? 'var(--success)' : (n.invited ? 'var(--text)' : 'var(--danger)'));
+}
+
+// Load (or refresh) the open contractor's invite history, then paint. `force`
+// re-reads straight away (after sending an invite); otherwise a 15 s cache keeps
+// Add Person / Owner re-renders from re-fetching.
+async function _ctLoadPortalAccess(ctId, force){
+  var id = String(ctId), a = window._ctPortalAccess;
+  if(!force && a && a.ctId === id && (a.loading || Date.now() - a.at < 15000)){ _ctPaintPortalAccess(); return; }
+  var mine = window._ctPortalAccess = { ctId: id, at: Date.now(), loading: true, invites: [], users: [] };
+  _ctPaintPortalAccess();
+  try {
+    var get = async function(path){
+      var r = await fetch(SUPABASE_URL + '/rest/v1/' + path + '&contractor_id=eq.' + encodeURIComponent(id) + '&order=created_at.desc', { headers: HOUSING_HEADERS });
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    };
+    var res = await Promise.all([
+      get('contractor_invites?select=phone,email,invited_by,created_at,expires_at,used_at'),
+      _portalLoginRows('contractor_portal_logins', { p_contractor_id: id })
+    ]);
+    mine.invites = res[0] || []; mine.users = res[1];
+    if(!mine.users){   // migration not run: still show who has signed in, without the last-login time
+      mine.noLogins = true;
+      mine.users = await get('contractor_users?select=phone,email,is_active,created_at') || [];
+    }
+  } catch(e){ console.warn('[portal] invite status load failed:', e); mine.error = true; }
+  mine.loading = false;
+  if(window._ctPortalAccess === mine) _ctPaintPortalAccess();   // another contractor may be open by now
+}
+
 function ctRenderPeople(people) {
   // Sync in-memory array — always render from _ctPeople, not a filtered copy,
   // so blank rows persist while the user is still filling them in.
@@ -7688,8 +7832,13 @@ function ctRenderPeople(people) {
       if(_syncBtn) _syncBtn.style.display = _showPortalBtns;
     }
   } catch(e){ /* non-fatal */ }
+  var _showPortalStatus = function(){
+    if(_ctCanInvite) _ctLoadPortalAccess(_savedCt.id);
+    else { window._ctPortalAccess = null; _ctPaintPortalAccess(); }
+  };
   if(!window._ctPeople.length) {
     list.innerHTML = '<div style="font-size:12px;color:var(--muted);font-style:italic;padding:4px 0;">No key contacts added yet.</div>';
+    _showPortalStatus();
     return;
   }
   // Contractor Portal: one key contact can be the account "Owner" — they control
@@ -7722,8 +7871,10 @@ function ctRenderPeople(people) {
       + _inviteBtn
       +'<button type="button" onclick="ctRemovePerson('+i+')" style="background:none;border:none;color:var(--danger);cursor:pointer;font-size:18px;padding:2px 8px;line-height:1;" title="Remove">✕</button>'
       +'</div>'
+      +(_ctCanInvite ? '<div class="ct-portal-line" data-pl="'+i+'"></div>' : '')
       +'</div>';
   }).join('');
+  _showPortalStatus();
 }
 // Toggle a key contact's Contractor Portal account-owner flag. MULTIPLE owners
 // are allowed — each owner independently can manage crew + control invoice
@@ -12232,6 +12383,9 @@ function _buildAddContractorModalHTML() {
           '<div class="tic-hero-main">',
             '<div class="lbl-uppercase-sm">Contractor Application</div>',
             '<h2 id="ct_modal_title" class="tic-name">New Contractor</h2>',
+            // Portal invite summary (_ctPaintPortalAccess); per-contact detail is
+            // under each Key Person.
+            '<div id="ct_portal_flag" role="status" style="display:none;margin-top:4px;font-size:12px;font-weight:700;"></div>',
           '</div>',
           '<div class="flex-gap8 flex-wrap">',
             // Document-generation actions (Print / Email the agreement) sit

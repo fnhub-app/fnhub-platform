@@ -290,6 +290,8 @@
   padding: 10px 12px; margin-bottom: 6px;
 }
 .ct-person-row > input { flex: 1 1 160px; min-width: 140px; }
+.ct-portal-line { flex: 1 1 100%; font-size: 12px; line-height: 1.45; }
+.ct-portal-line:empty { display: none; }
 .ct-person-actions { display: flex; flex: 0 0 auto; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 640px) {
   .ct-person-row > input { flex: 1 1 100%; min-width: 0; }

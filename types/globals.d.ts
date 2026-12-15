@@ -140,6 +140,11 @@ interface Window {
   notifyContractorMessage: (...args: any[]) => any; // shared-data.js (text contractor on a new office message)
   subComplianceIssues: (...args: any[]) => any; // shared-contract.js (subcontractor requirements)
   subcontractorRequirements: (...args: any[]) => any; // shared-contract.js (subcontractor requirements)
+  _ctPortalAccess: any; // shared-data.js (Contractor card portal invite status)
+  _portalDay: (...args: any[]) => any; // shared-data.js
+  _portalWhen: (...args: any[]) => any; // shared-data.js
+  _portalLoginRows: (...args: any[]) => any; // shared-data.js (portal last-login times)
+  _ticLoadPortalStatus: (...args: any[]) => any; // housing-tic.js (Tenant card portal status)
   subcontractorStatusHtml: (...args: any[]) => any; // shared-contract.js (subcontractor requirements)
   refreshSubcontractors: (...args: any[]) => any; // shared-contract.js (subcontractor requirements)
   notifyContractorJobInPortal: (...args: any[]) => any; // shared-data.js (when to text: approved job reached the portal)

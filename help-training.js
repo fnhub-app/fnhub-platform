@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-15', change: 'Contractor card: shows <strong>when each key contact was invited to the Contractor Portal</strong>, who invited them, when the invite expires, and their first and <strong>last login</strong>, with a summary under the contractor&rsquo;s name. The <strong>Tenant card</strong> shows the same for the community portal.' },
     { date: '2026-12-15', change: 'Contracting (Maintenance Requests and RFQs): entering a <strong>Subcontractors</strong> amount now requires linking a subcontractor from the contractor registry. Every linked subcontractor needs a current WSIB clearance and at least $2,000,000 of current liability insurance on their contractor file before the contract can be generated.' },
     { date: '2026-12-15', change: 'Contractors are now <strong>texted automatically</strong> when an approved Maintenance Request is added to their Contractor Portal (final approval, RFQ award, or a switch to a different contractor). Drafts and requests awaiting approval do not text. Turn it off or edit the wording in Settings &rarr; Notifications.' },
     { date: '2026-12-13', change: 'Help &amp; Training &rarr; Using the app on a phone or tablet: how to read <strong>tooltips on a touch screen</strong> &mdash; tap into a field to see its hint, or press and hold a button to read what it does (letting go does not press it).' },
@@ -409,6 +410,7 @@
 
   var MOD_TENANTS = `
     <p>The Tenants page lists everyone housed by the nation. Each tenant has a full-screen <strong>Tenant Information Card (TIC)</strong> holding their details, utilities, documents, notes, and unit history, and generating their occupancy agreement.</p>
+    <p>Under the tenant's name, the card shows their <strong>community portal</strong> status: when they were invited and by whom, when they first signed in, and the date and time of their <strong>last login</strong>.</p>
     <div class="ht-fig"><div class="ht-flow">
     <div class="ht-fstep"><span class="ht-fnum">1</span><div class="ht-fttl">Open the Tenant Card</div><div class="ht-fsub">From a tenant row or the worklist.</div></div>
     <div class="ht-fstep"><span class="ht-fnum">2</span><div class="ht-fttl">Keep details current</div><div class="ht-fsub">Contact info, utilities, documents.</div></div>
@@ -716,6 +718,7 @@
     <p>One Key Person is the contractor's <strong>Account Owner</strong>. On a <strong>new</strong> contractor the first Key Person is marked owner automatically; change it any time with the <strong>&#9733; Owner</strong> toggle on the Key People list (there is always exactly one). The owner can manage their own crew and control who sees invoices from inside the Contractor Portal &mdash; see the Contractor Portal procedure.</p>
     <h2>Invite to portal</h2>
     <p>If the Contractor Portal is enabled, use <strong>Invite to portal</strong> on the contractor card to send a sign-in link to chosen key contacts &mdash; it is both <strong>texted and emailed</strong>, so a contact can sign in by phone or by email. See the Contractor Portal procedure for the full flow.</p>
+    <p>The card keeps track for you. A line under the contractor's name sums up portal access, and under each Key Person you can see the date and time they were invited, who invited them, when the invite expires (30 days), and the date and time of their first and last login. Last login is the last time they entered a sign-in code; the portal keeps people signed in for up to 7 days, so later visits may not change it. If an invite <strong>expired</strong>, press <strong>Invite</strong> again. The dates show an invite was issued; they do not prove the text or email was delivered.</p>
     <h2>Notes and cautions</h2>
     <ul>
     <li><strong>Contractor details live in a data blob</strong> &mdash; only name, trade, and status are top-level; contacts, phone, email, compliance, and the owner flag ride the contractor's data. This matters only for exports/integration.</li>

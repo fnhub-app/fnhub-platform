@@ -459,13 +459,16 @@ serve(async (req) => {
       const appId = String(body.app_id || '').trim()
       const rawRedirect = String(body.redirect_to || '').trim()
       const redirectTo = isSafeRedirect(rawRedirect) ? rawRedirect : undefined
-      if (appId) { try { await admin.from('applicant_invites').insert({ email: targetEmail, app_id: appId, invited_by: email }) } catch (_e) {} }
       const brand = emailBrand()
       const sent = await sendMagicLink(admin, targetEmail, redirectTo, {
         subject: 'You are invited to the ' + brand + ' portal',
         intro: 'You have been invited to the ' + brand + ' housing application portal. Sign in with the button below to submit or update your application.'
       })
       if (!sent.ok) { console.warn('[applicant-intake] invite failed: ' + sent.error); return json({ error: 'Could not send the invite. Please try again.' }, 502) }
+      // Record every invite that was sent, with or without an application to
+      // link, so the Tenant card can show when the person was invited.
+      const { error: invErr } = await admin.from('applicant_invites').insert({ email: targetEmail, app_id: appId || null, invited_by: email })
+      if (invErr) console.warn('[applicant-intake] invite record failed: ' + invErr.message)
       return json({ ok: true })
     }
 

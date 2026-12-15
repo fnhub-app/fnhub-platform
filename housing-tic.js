@@ -429,6 +429,74 @@
     // _ticLastNoteInfo() is kept in case the nudge is reinstated elsewhere.
     _ticEl('tic_hero_badges').innerHTML = badges.join('');
   }
+  // ── Community-portal status line under the hero badges ────────────────────
+  // When this tenant was invited, by whom, and their first / last portal login.
+  // Invites: applicant_invites. Logins: member_portal_logins() (staff-only
+  // function, 20261215_portal_last_login.sql); without it we fall back to
+  // applicant_profiles, which has the first sign-in only. Matched on the emails
+  // on file (tenant + application) or the linked application id.
+  var _ticPortalReq = null;
+  function _ticPaintPortal(txt, color){
+    var badges = _ticEl('tic_hero_badges'); if(!badges) return;
+    var el = _ticEl('tic_portal_flag');
+    if(!el){   // injected: the TIC markup is duplicated in housing.html + tenants.html
+      el = document.createElement('div');
+      el.id = 'tic_portal_flag'; el.setAttribute('role', 'status');
+      el.style.cssText = 'margin-top:4px;font-size:12px;font-weight:600;';
+      badges.parentNode.insertBefore(el, badges.nextSibling);
+    }
+    el.textContent = txt ? '\uD83D\uDCF1 ' + txt : '';
+    el.style.display = txt ? '' : 'none';
+    el.style.color = color || 'var(--muted)';
+  }
+  async function _ticLoadPortalStatus(){
+    var modal = _ticEl('ticModal');
+    var t = _ticState.tenant || {}, app = _ticState.application || {};
+    var req = _ticPortalReq = {};
+    if(!modal || (!_ticState.tenant && !_ticState.application)){ _ticPaintPortal(''); return; }
+    var emails = [];
+    [t.email, app.email].forEach(function(e){
+      e = String(e || '').trim().toLowerCase();
+      if(/^[^\s@"\\,()]+@[^\s@"\\,()]+\.[^\s@"\\,()]+$/.test(e) && emails.indexOf(e) < 0) emails.push(e);
+    });
+    var appId = /^[\w-]+$/.test(String(app.id || '')) ? String(app.id) : '';
+    if(!emails.length && !appId){ _ticPaintPortal('No portal invite on record'); return; }
+    _ticPaintPortal('Checking portal status…');
+    try {
+      var get = async function(path){
+        var r = await fetch(SUPABASE_URL + '/rest/v1/' + path, { headers: HOUSING_HEADERS });
+        if(!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      };
+      var emailList = 'in.(' + emails.map(function(e){ return '"' + e + '"'; }).join(',') + ')';
+      var or = [];
+      if(emails.length) or.push('email.' + emailList);
+      if(appId) or.push('app_id.eq.' + appId);
+      var res = await Promise.all([
+        get('applicant_invites?select=email,invited_by,invited_at&order=invited_at.desc&or=' + encodeURIComponent('(' + or.join(',') + ')')),
+        window._portalLoginRows('member_portal_logins', { p_emails: emails, p_app_id: appId })
+      ]);
+      var inv = (res[0] || [])[0], count = (res[0] || []).length, users = res[1], noLogins = !users;
+      if(noLogins){
+        var por = [];
+        if(emails.length) por.push('email.' + emailList);
+        if(appId) por.push('linked_app_ids.cs.{' + appId + '}');
+        users = await get('applicant_profiles?select=email,created_at&or=' + encodeURIComponent('(' + por.join(',') + ')'));
+      }
+      if(_ticPortalReq !== req) return;   // another tenant was opened meanwhile
+      var when = window._portalWhen, u = (users || [])[0];
+      var sent = inv ? 'Invited ' + when(inv.invited_at) + (inv.invited_by ? ' by ' + inv.invited_by : '') + (inv.email ? ', for ' + inv.email : '') + (count > 1 ? ' (' + count + ' invites sent)' : '') : '';
+      if(u){
+        _ticPaintPortal('Portal active · ' + (u.last_sign_in_at ? 'Last login ' + when(u.last_sign_in_at) : (noLogins ? 'Last login not available yet' : 'Last login unknown'))
+          + ' · First signed in ' + when(u.created_at) + (sent ? ' · ' + sent : ' · No invite on record'), 'var(--success)');
+      } else if(inv) _ticPaintPortal(sent + ' · Not signed in yet', 'var(--text)');
+      else _ticPaintPortal('No portal invite on record');
+    } catch(e){
+      console.warn('[TIC] portal status load failed:', e);
+      if(_ticPortalReq === req) _ticPaintPortal('Portal status could not be loaded');
+    }
+  }
+  window._ticLoadPortalStatus = _ticLoadPortalStatus;
   // Click the hero Score chip -> open the scoring sheet for this application.
   // On pages that host the scorecard view (housing.html) open it in place;
   // elsewhere (tenants.html has no #scorecardView) deep-link to it.
@@ -3659,6 +3727,7 @@
     _ticState.tenant = null; _ticState.unit = null; _ticState.application = null;
     _ticState.ledger = null; _ticState.notes = []; _ticState.applicationNotes = [];
     _ticState.movementLog = [];
+    _ticPortalReq = null; _ticPaintPortal('');
     _ticSyncFooter();   // hide View Unit until the assigned unit resolves
     var _si = document.getElementById('tic_saved_indicator');
     if(_si){ _si.textContent = _ticReadOnlyRole() ? '' : '💾'; _si.title = 'Fields save automatically'; }
@@ -3707,6 +3776,7 @@
         _ticRenderNotes();
         _ticRenderTenancyHistory();
         _ticApplyCommercialMode();   // application may now be loaded (appType signal)
+        _ticLoadPortalStatus();      // needs the application's email + id
         // Auto-open the agreement modal when arriving via the "Generate Agreement"
         // hand-off from a just-completed unit assignment (set in confirmAssignment).
         var _autoLease = window._ticAutoLease;
