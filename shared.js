@@ -861,6 +861,7 @@ window.printDocInTab = function(html){
     if (document.getElementById('app_install_hint')) return;
 
     var dev = deviceWord();
+    var portal = app === 'contractor';               // larger, darker text there
     var how, why;
     if (isApple()) {
       how = 'Tap the <b>Share</b> button (the square with an arrow), then <b>Add to Home Screen</b>.';
@@ -874,6 +875,7 @@ window.printDocInTab = function(html){
     }
     var btn = function (act, label, primary) {
       return '<button type="button" data-ih="' + act + '" style="font:inherit;font-weight:600;font-size:13px;'
+        + 'width:auto;margin:0;'                     // the portal's button rule is full-width
         + 'padding:7px 14px;border-radius:8px;cursor:pointer;'
         + (primary ? 'background:' + C.accent + ';color:' + C.onAcc + ';border:1px solid ' + C.accent + ';'
                    : 'background:transparent;color:' + C.text + ';border:1px solid ' + C.border + ';')
@@ -888,10 +890,10 @@ window.printDocInTab = function(html){
       + 'background:' + C.surface + ';color:' + C.text + ';border:1px solid ' + C.border + ';'
       + 'border-left:4px solid ' + C.accent + ';border-radius:12px;'
       + 'box-shadow:var(--shadow);padding:14px 16px;'
-      + 'font-family:var(--sans, -apple-system, sans-serif);font-size:13px;line-height:1.45;';
+      + 'font-family:var(--sans, -apple-system, sans-serif);font-size:' + (portal ? '15px' : '13px') + ';line-height:1.45;';
     box.innerHTML =
-        '<div style="font-weight:700;font-size:14px;margin-bottom:4px;">Add this app to your ' + dev + '’s Home Screen</div>'
-      + '<div style="color:' + C.muted + ';">' + how + why + '</div>'
+        '<div style="font-weight:700;font-size:' + (portal ? '16px' : '14px') + ';margin-bottom:4px;">Add this app to your ' + dev + '’s Home Screen</div>'
+      + '<div style="color:' + (portal ? C.text : C.muted) + ';">' + how + why + '</div>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">'
       +   (deferred && !isApple() ? btn('install', 'Install', true) + btn('later', 'Not now', false)
                                   : btn('later', 'Not now', true))

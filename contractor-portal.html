@@ -203,6 +203,17 @@
     .cp-upbtn, .cp-refresh, .cp-back { background:transparent; color:var(--ink); border:1px solid var(--line); }
     .cp-upbtn:hover, .cp-refresh:hover, .cp-back:hover { background:var(--bg); border-color:var(--muted); }
     .cp-primary { background:var(--cp-accent); color:var(--cp-accent-ink); border:0; }
+
+    /* ---- Readability on phones ----
+       Instructions were 12-13px in the muted colour, which contractors reported
+       as hard to read. Anything they need to READ is now 15px+ in full ink;
+       muted is kept for labels and dates only. */
+    p.cp-sub, .cp-note, .cp-msg, .cp-dz-txt, .cp-empty, .notes-thread-empty,
+    .cp-compliance .cp-comp-lead { font-size:15px; line-height:1.5; color:var(--ink); }
+    .cp-msg.cp-err { color:var(--err); }
+    .cp-note { margin-bottom:10px; }
+    .note-bubble, .cp-your-note, .cp-office-note { font-size:16px; }
+    .note-head, .cp-your-note-at, .cp-sub-when, .cp-wo-meta { font-size:13px; }
   </style>
 </head>
 <body>
@@ -233,7 +244,7 @@
       <div id="cp_step_code" class="hidden">
         <h1>Enter your code</h1>
         <p class="cp-sub">We <span id="cp_sent_verb">texted</span> a 6-digit code to <strong id="cp_phone_sent"></strong>.</p>
-        <p class="cp-sub" style="font-size:12px;">This is the sign-in code for your Contractor Portal account. It is sent by our automated verification service, so it may arrive from a short code or an unfamiliar number &mdash; that is expected.</p>
+        <p class="cp-sub">This is the sign-in code for your Contractor Portal account. It is sent by our automated verification service, so it may arrive from a short code or an unfamiliar number &mdash; that is expected.</p>
         <label for="cp_code">6-digit code</label>
         <input id="cp_code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"/>
         <button id="cp_verify" type="button">Verify &amp; sign in</button>
