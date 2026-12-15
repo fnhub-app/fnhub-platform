@@ -7782,7 +7782,7 @@ function _ctPaintPortalAccess(){
 async function _ctLoadPortalAccess(ctId, force){
   var id = String(ctId), a = window._ctPortalAccess;
   if(!force && a && a.ctId === id && (a.loading || Date.now() - a.at < 15000)){ _ctPaintPortalAccess(); return; }
-  var mine = window._ctPortalAccess = { ctId: id, at: Date.now(), loading: true, invites: [], users: [] };
+  var mine = window._ctPortalAccess = { ctId: id, at: Date.now(), loading: true, error: false, noLogins: false, invites: [], users: [] };
   _ctPaintPortalAccess();
   try {
     var get = async function(path){
