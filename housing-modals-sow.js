@@ -4424,11 +4424,44 @@ function _sowConSubOptions(selId){
 function _sowConSubChange(i, sel){
   var a=_sowConRows('subcontractor_rows'); if(!a[i]) return;
   a[i].contractorId = sel.value;
+  if(!sel.value) a[i].name = '';
   var cts = window._contractors || [];
   var ct = cts.filter(function(c){ return String(c.id||c.contractor_id)===String(sel.value); })[0];
   if(ct){ a[i].name = ct.name || ct.business_name || ''; a[i].trade = a[i].trade || ct.trade || ct.specialty || ''; }
-  _sowRenderContracting();
+  _sowConRenderSubs();
   if(typeof _sowContractScheduleSave==='function') _sowContractScheduleSave();
+}
+
+// Requirements still outstanding for the subcontractors (shared-contract.js).
+function _sowConSubArgs(){
+  var st = window._sowContractState || {};
+  return [_sowConNum(st.price_subcontractors), _sowConRows('subcontractor_rows'), (document.getElementById('sow_contractor_id')||{}).value || ''];
+}
+// Status box + rows. Redrawn on its own so a change here doesn't wipe the
+// signature pads or the field being typed in.
+function _sowConSubsHtml(){
+  var editable = _sowContractEditable(), dis = editable ? '' : ' disabled';
+  var rows = _sowConRows('subcontractor_rows').map(function(r, i){
+    return '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">'
+      + '<select'+dis+' onchange="_sowConSubChange('+i+',this)" style="flex:1;min-width:140px;">'+_sowConSubOptions(r.contractorId)+'</select>'
+      + '<input type="text" placeholder="Trade" value="'+_sowConEsc(r.trade||'')+'"'+dis+' oninput="_sowConRowField(\'subcontractor_rows\','+i+',\'trade\',this.value)" style="flex:1;min-width:100px;"/>'
+      + '<input type="text" placeholder="Scope" value="'+_sowConEsc(r.scope||'')+'"'+dis+' oninput="_sowConRowField(\'subcontractor_rows\','+i+',\'scope\',this.value)" style="flex:1.4;min-width:120px;"/>'
+      + (editable?'<button type="button" title="Remove" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:0 4px;" onclick="_sowConRemoveRow(\'subcontractor_rows\','+i+')">✕</button>':'')
+      + '</div>';
+  }).join('');
+  var status = (typeof window.subcontractorStatusHtml === 'function') ? window.subcontractorStatusHtml.apply(null, _sowConSubArgs()) : '';
+  return status + '<div style="display:flex;flex-direction:column;gap:6px;">'+(rows || '<div class="txt-muted-xs">None.</div>')+'</div>';
+}
+function _sowConRenderSubs(){
+  var el = document.getElementById('sow_con_subs');
+  if(el) el.innerHTML = _sowConSubsHtml();
+}
+// A subcontractor amount requires a linked contractor -- open a row to pick one.
+function _sowConSubPriceChanged(){
+  if(_sowConSubArgs()[0] > 0 && !_sowConRows('subcontractor_rows').length){
+    _sowConRows('subcontractor_rows').push({contractorId:'',name:'',trade:'',scope:''});
+  }
+  _sowConRenderSubs();
 }
 
 // ── Main render ──────────────────────────────────────────────────────────────
@@ -4533,18 +4566,10 @@ function _sowRenderContracting(){
   h += section('Exclusions &amp; Assumptions', 'exclusions_rows', [{f:'text',ph:'Exclusion / assumption',flex:1}], {text:''});
   h += section('Items Supplied by Nation', 'clfn_supplied_rows', [{f:'item',ph:'Item supplied by the Nation',flex:1}], {item:''});
 
-  // Subcontractors (contractor picker + trade + scope)
-  var subRows = _sowConRows('subcontractor_rows').map(function(r, i){
-    return '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">'
-      + '<select'+dis+' onchange="_sowConSubChange('+i+',this)" style="flex:1;min-width:140px;">'+_sowConSubOptions(r.contractorId)+'</select>'
-      + '<input type="text" placeholder="Trade" value="'+_sowConEsc(r.trade||'')+'"'+dis+' oninput="_sowConRowField(\'subcontractor_rows\','+i+',\'trade\',this.value)" style="flex:1;min-width:100px;"/>'
-      + '<input type="text" placeholder="Scope" value="'+_sowConEsc(r.scope||'')+'"'+dis+' oninput="_sowConRowField(\'subcontractor_rows\','+i+',\'scope\',this.value)" style="flex:1.4;min-width:120px;"/>'
-      + (editable?'<button type="button" title="Remove" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:0 4px;" onclick="_sowConRemoveRow(\'subcontractor_rows\','+i+')">✕</button>':'')
-      + '</div>';
-  }).join('');
+  // Subcontractors (rows + WSIB / insurance status: _sowConSubsHtml)
   h += sec('Subcontractors',
        '<div class="txt-muted-xs" style="margin-bottom:6px;">Every subcontractor must provide a valid WSIB clearance and proof of $2,000,000 CGL insurance — the requirement prints in the contract automatically.</div>'
-     + '<div style="display:flex;flex-direction:column;gap:6px;">'+(subRows || '<div class="txt-muted-xs">None.</div>')+'</div>'
+     + '<div id="sow_con_subs">' + _sowConSubsHtml() + '</div>'
      + (editable ? '<button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px;" onclick="_sowConAddRow(\'subcontractor_rows\',{contractorId:\'\',name:\'\',trade:\'\',scope:\'\'})">+ Add subcontractor</button>' : ''));
 
   // Signatures
@@ -4592,7 +4617,9 @@ function _sowRenderContracting(){
   bind('sow_con_subcompl','substantial_completion_date'); bind('sow_con_totcompl','total_completion_date');
   bind('sow_con_hbdays','holdback_days');
   bindPrice('sow_con_pmat','price_materials'); bindPrice('sow_con_plab','price_labour'); bindPrice('sow_con_peqp','price_equipment');
-  bindPrice('sow_con_psub','price_subcontractors'); bindPrice('sow_con_poth','price_other'); bind('sow_con_lhours','labour_hours');
+  bindPrice('sow_con_psub','price_subcontractors');
+  var _psub = document.getElementById('sow_con_psub'); if(_psub) _psub.addEventListener('input', _sowConSubPriceChanged);
+  bindPrice('sow_con_poth','price_other'); bind('sow_con_lhours','labour_hours');
   bind('sow_con_signame','sig_name'); bind('sow_con_sigtitle','sig_title');
   bind('sow_con_ctname','ct_signatory_name'); bind('sow_con_cttitle','ct_signatory_title');
 
@@ -4630,6 +4657,8 @@ function _sowContractMissing(){
   var msSum = _sowConRows('milestones').reduce(function(s,m){ return s + _sowConNum(m.gross); }, 0);
   var priceTot = ['price_materials','price_labour','price_equipment','price_subcontractors','price_other'].reduce(function(s,k){ return s + _sowConNum(st[k]); }, 0);
   if(msSum > priceTot + 0.01 && priceTot > 0) out.push('Milestone gross total ('+_sowConMoney(msSum)+') exceeds the contract price ('+_sowConMoney(priceTot)+')');
+  // Subcontractor amount -> linked contractor(s) with current WSIB + insurance.
+  if(typeof window.subcontractorRequirements === 'function') out = out.concat(window.subcontractorRequirements.apply(null, _sowConSubArgs()));
   return out;
 }
 function _sowContractMissingSigs(){
@@ -4645,6 +4674,7 @@ function _sowContractMissingSigs(){
 async function _sowGenerateContract(){
   if(!_sowContractEditable()){ if(typeof showToast==='function') showToast('Contracting is management-only.', {type:'error'}); return; }
   var st = window._sowContractState || {};
+  if(typeof window.refreshSubcontractors === 'function' && await window.refreshSubcontractors(st.subcontractor_rows)) _sowConRenderSubs();
   var hard = _sowContractMissing();
   if(hard.length){
     if(typeof showAlert==='function') showAlert({ title:'Contract not ready yet', message:'Fill in the following, then press Generate Contract again:<br><br>&bull; ' + hard.map(_sowConEsc).join('<br>&bull; ') });

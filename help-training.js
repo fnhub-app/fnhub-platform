@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-15', change: 'Contracting (Maintenance Requests and RFQs): entering a <strong>Subcontractors</strong> amount now requires linking a subcontractor from the contractor registry. Every linked subcontractor needs a current WSIB clearance and at least $2,000,000 of current liability insurance on their contractor file before the contract can be generated.' },
     { date: '2026-12-15', change: 'Contractors are now <strong>texted automatically</strong> when an approved Maintenance Request is added to their Contractor Portal (final approval, RFQ award, or a switch to a different contractor). Drafts and requests awaiting approval do not text. Turn it off or edit the wording in Settings &rarr; Notifications.' },
     { date: '2026-12-13', change: 'Help &amp; Training &rarr; Using the app on a phone or tablet: how to read <strong>tooltips on a touch screen</strong> &mdash; tap into a field to see its hint, or press and hold a button to read what it does (letting go does not press it).' },
     { date: '2026-12-12', change: 'Help &amp; Training: new <strong>Using the app on a phone or tablet</strong> section &mdash; add the app to your Home Screen (iPad/iPhone Safari deletes unsent offline work after 7 days without a visit; Home Screen apps are exempt), with steps for iPad/iPhone and Android and how the new reminder box works. Contractor Portal SOP and the Contractor guide note that the portal suggests the same.' },
@@ -661,14 +662,14 @@
     <li>Open <strong>Contracting</strong>.</li>
     <li>Fill contract details, pricing, milestones, and the dynamic rows (materials, exclusions, nation-supplied items, subcontractors).</li>
     <li>Capture signatures (nation rep + contractor).</li>
-    <li>Click <strong>Generate Contract</strong>. A missing awarded contractor, price, contract date, or completion date hard-blocks; missing signatures are a soft confirm.</li>
+    <li>Click <strong>Generate Contract</strong>. A missing awarded contractor, price, contract date, or completion date hard-blocks, and so does an unmet subcontractor requirement (see Notes); missing signatures are a soft confirm.</li>
     <li>The contract PDF files into both the RFQ's and the unit's documents.</li>
     </ol>
     <h2>Notes and cautions</h2>
     <ul>
     <li><strong>Editing an issued RFQ does not re-notify</strong> contractors who already got the package. To materially change it, use Unlock RFQ (back to draft) and re-issue. Who can edit RFQs and who can unlock them are set in Settings &rarr; Approval Authority &rarr; RFQs &amp; Tendering.</li>
     <li>The winning bid amount flows automatically into the Award and the generated contract.</li>
-    <li>Subcontractors must provide WSIB clearance and liability insurance of at least $2,000,000; the contract prints this clause even when no subs are listed.</li>
+    <li>Entering a <strong>Subcontractors</strong> amount opens a subcontractor row, and you must link a contractor from the registry. Each linked subcontractor needs a current <strong>WSIB expiry date</strong>, a current <strong>insurance expiry date</strong> and a <strong>coverage amount</strong> of at least $2,000,000 on their contractor file. A red box lists what is missing and links to the file; you can still save the draft, but not generate the contract. The same rule applies on a Maintenance Request&rsquo;s Contracting tab. The contract prints the WSIB and insurance clause even when no subs are listed.</li>
     <li>The RFQ module must be enabled. All actions are recorded in the Audit Log.</li>
     </ul>`;
 

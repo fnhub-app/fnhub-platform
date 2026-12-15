@@ -278,6 +278,7 @@
           </div>
           <div style="margin-top:16px;">
             <label style="font-size:12px;font-weight:600;color:var(--text);display:block;margin-bottom:6px;">Subcontractors <span style="font-size:10px;color:var(--muted);font-weight:400;">Sub-trades from the contractor registry the awarded contractor will engage</span></label>
+            <div id="rfq_sub_status"></div>
             <div id="rfq_subcontractor_rows"></div>
             <button type="button" class="btn btn-ghost" style="margin-top:8px;font-size:12px;" onclick="addSubcontractorRow()">+ Add Subcontractor</button>
             <div style="font-size:11px;color:var(--muted);margin-top:6px;">All sub-trades must provide a valid WSIB clearance certificate and proof of Commercial General Liability insurance of at least $2,000,000 before starting work. This requirement is printed as a clause on the generated contract.</div>
@@ -293,7 +294,7 @@
             <div class="f"><label>Materials ($)</label><input type="text" inputmode="decimal" id="rfq_price_materials" class="stg-lookup-input" placeholder="$0.00" onfocus="_rfqCurrencyFocus(this)" oninput="_rfqRecalcPrices()" onblur="_rfqCurrencyBlur(this)"/></div>
             <div class="f"><label>Labour ($)</label><input type="text" inputmode="decimal" id="rfq_price_labour" class="stg-lookup-input" placeholder="$0.00" onfocus="_rfqCurrencyFocus(this)" oninput="_rfqRecalcPrices()" onblur="_rfqCurrencyBlur(this)"/></div>
             <div class="f"><label>Equipment ($)</label><input type="text" inputmode="decimal" id="rfq_price_equipment" class="stg-lookup-input" placeholder="$0.00" onfocus="_rfqCurrencyFocus(this)" oninput="_rfqRecalcPrices()" onblur="_rfqCurrencyBlur(this)"/></div>
-            <div class="f"><label>Subcontractors ($)</label><input type="text" inputmode="decimal" id="rfq_price_subcontractors" class="stg-lookup-input" placeholder="$0.00" onfocus="_rfqCurrencyFocus(this)" oninput="_rfqRecalcPrices()" onblur="_rfqCurrencyBlur(this)"/></div>
+            <div class="f"><label>Subcontractors ($)</label><input type="text" inputmode="decimal" id="rfq_price_subcontractors" class="stg-lookup-input" placeholder="$0.00" onfocus="_rfqCurrencyFocus(this)" oninput="_rfqRecalcPrices();_rfqSubPriceChanged()" onblur="_rfqCurrencyBlur(this)"/></div>
             <div class="f"><label>Other ($)</label><input type="text" inputmode="decimal" id="rfq_price_other" class="stg-lookup-input" placeholder="$0.00" onfocus="_rfqCurrencyFocus(this)" oninput="_rfqRecalcPrices()" onblur="_rfqCurrencyBlur(this)"/></div>
             <div class="f"><label>Subtotal</label><input type="text" id="rfq_price_subtotal" class="stg-lookup-input" readonly style="background:var(--bg);color:var(--muted);"/></div>
             <div class="f"><label>Tax</label><input type="text" id="rfq_price_tax" class="stg-lookup-input" readonly value="$0.00 &mdash; First Nations exempt" style="background:var(--bg);color:var(--muted);font-style:italic;"/></div>

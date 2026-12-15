@@ -1819,9 +1819,29 @@ function _rfqSubOptions(selectedId) {
     });
   return opts;
 }
+// Amount / rows / main contractor for the shared rule in shared-contract.js.
+function _rfqSubArgs() {
+  var rfq = (window._rfqCache || {})[_rfqCurrentId] || {};
+  return [
+    _rfqParseNum((document.getElementById('rfq_price_subcontractors') || {}).value),
+    _rfqSubcontractorRows,
+    (document.getElementById('rfq_awarded_to') || {}).value || rfq.awarded_contractor_id || ''
+  ];
+}
+function _rfqRenderSubStatus() {
+  var el = document.getElementById('rfq_sub_status');
+  if (el && typeof window.subcontractorStatusHtml === 'function') el.innerHTML = window.subcontractorStatusHtml.apply(null, _rfqSubArgs());
+}
+// A subcontractor amount requires a linked contractor -- open a row to pick one.
+function _rfqSubPriceChanged() {
+  _readSubcontractorRows();
+  if (!window._rfqReadOnly && _rfqSubArgs()[0] > 0 && !_rfqSubcontractorRows.length) addSubcontractorRow();
+  else _rfqRenderSubStatus();
+}
 function renderSubcontractorRows() {
   var el = document.getElementById('rfq_subcontractor_rows');
   if (!el) return;
+  _rfqRenderSubStatus();
   if (!_rfqSubcontractorRows.length) {
     el.innerHTML = '<div style="font-size:11px;color:var(--muted);padding:8px 0;font-style:italic;">No subcontractors — click "+ Add Subcontractor" or leave empty if the contractor is self-performing.</div>';
     return;
@@ -1833,7 +1853,8 @@ function renderSubcontractorRows() {
         var ct = (window._contractors || []).find(function(c){ return c && c.id === r.contractorId; });
         var flag = '<span style="font-size:10px;color:var(--muted);">—</span>';
         if (ct) {
-          var issues = (typeof _rfqContractorEligibility === 'function') ? _rfqContractorEligibility(ct) : [];
+          var issues = window.subComplianceIssues(ct);
+          if ((ct.status || '') !== 'approved') issues.push('contractor is not approved');
           flag = issues.length
             ? '<span title="' + escapeHtml(issues.join('; ')) + '" style="font-size:10px;font-weight:700;color:var(--danger);">&#9888; Check</span>'
             : '<span style="font-size:10px;font-weight:700;color:var(--success);">&#10003; OK</span>';
@@ -2264,6 +2285,7 @@ function _rfqRecalcPrices() {
   // Contract price changed -> refresh each milestone's gross/holdback/net from its %.
   _rfqRefreshMilestonesFromTotal();
   _rfqCheckMilestoneTotal();
+  _rfqRenderSubStatus();
 }
 
 // ── Documents tab ─────────────────────────────────────────────────────────
@@ -2414,6 +2436,9 @@ function _rfqContractMissing() {
   if (_mi > 0 && _sumG > _total + 0.005) {
     missing.push('Milestone payments (' + _rfqFmtMoney(_sumG) + ') exceed the contract price (' + _rfqFmtMoney(_total) + ')');
   }
+  // Subcontractor amount -> linked contractor(s) with current WSIB + insurance.
+  _readSubcontractorRows();
+  if (typeof window.subcontractorRequirements === 'function') missing = missing.concat(window.subcontractorRequirements.apply(null, _rfqSubArgs()));
   return missing;
 }
 // Signatures are a SOFT check — contracts are often generated first, then
@@ -2488,6 +2513,8 @@ async function _rfqFileContractPdf(blob, filename) {
 async function generateContractorContract() {
   if (!_rfqCanEdit()) { showToast('View only — only the Housing Manager or ED can generate a contract', {type:'error'}); return; }
   // Readiness gate — hard-block on missing contract essentials.
+  _readSubcontractorRows();
+  if (typeof window.refreshSubcontractors === 'function' && await window.refreshSubcontractors(_rfqSubcontractorRows)) renderSubcontractorRows();
   var _missing = _rfqContractMissing();
   if (_missing.length) { _rfqShowChecklist('Not ready to generate', _missing); return; }
   // Resolve the awarded contractor + current award state early, for the

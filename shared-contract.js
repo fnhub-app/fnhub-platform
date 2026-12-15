@@ -23,6 +23,88 @@ function _contractAddDays(dateStr, days) {
   return d.toISOString().slice(0, 10);
 }
 
+// ── Subcontractor requirements (both Contracting tabs) ───────────────────────
+// A subcontractor dollar amount means a registered contractor must be linked,
+// and every linked subcontractor needs current WSIB + $2M liability insurance on
+// their contractor file before the contract can be generated. Single rule for
+// rfq.js and housing-modals-sow.js. Keep the minimum in step with the contract
+// clause in buildContractPdf below.
+var SUB_MIN_COVERAGE = 2000000;
+
+function _subRegistryFind(id) {
+  return (window._contractors || []).find(function(c){ return c && id && String(c.id) === String(id); }) || null;
+}
+
+// "2,000,000" / "$2M" / "2 million" -> 2000000. 0 when blank or unreadable.
+function _subCoverageNum(v) {
+  var m = String(v == null ? '' : v).toLowerCase().replace(/[$,\s]/g, '').match(/(\d+(?:\.\d+)?)(m|k)?/);
+  return m ? parseFloat(m[1]) * (m[2] === 'm' ? 1e6 : m[2] === 'k' ? 1e3 : 1) : 0;
+}
+
+// WSIB / insurance problems on one contractor record ([] = compliant today).
+window.subComplianceIssues = function(ct) {
+  if (!ct) return ['not found in the contractor registry'];
+  var d = new Date(), out = [];
+  var today = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  if (!ct.wsibExpiry) out.push('no WSIB clearance expiry date on file');
+  else if (ct.wsibExpiry < today) out.push('WSIB expired ' + ct.wsibExpiry);
+  if (!ct.insExpiry) out.push('no liability insurance expiry date on file');
+  else if (ct.insExpiry < today) out.push('liability insurance expired ' + ct.insExpiry);
+  var cov = _subCoverageNum(ct.insAmount);
+  if (!cov) out.push('no liability coverage amount on file');
+  else if (cov < SUB_MIN_COVERAGE) out.push('liability coverage is $' + cov.toLocaleString('en-CA') + ' (minimum $' + SUB_MIN_COVERAGE.toLocaleString('en-CA') + ')');
+  return out;
+};
+
+// Everything still outstanding, as plain-text lines ([] = ready). price = the
+// Subcontractors dollar amount; primeId = the main contractor on the contract.
+window.subcontractorRequirements = function(price, rows, primeId) {
+  rows = (rows || []).filter(function(r){ return r && (r.contractorId || r.name || r.trade || r.scope); });
+  var linked = rows.filter(function(r){ return r.contractorId; });
+  var out = [];
+  if (price > 0 && !linked.length) out.push('Link at least one subcontractor from the contractor registry (a Subcontractors amount is entered)');
+  else if (linked.length < rows.length) out.push('Link a registered contractor on every subcontractor row, or remove the row');
+  var seen = {};
+  linked.forEach(function(r){
+    if (seen[r.contractorId]) return; seen[r.contractorId] = true;
+    var ct = _subRegistryFind(r.contractorId), name = (ct && ct.name) || r.name || 'Subcontractor';
+    if (primeId && String(primeId) === String(r.contractorId)) out.push(name + ' is the main contractor on this contract, so they cannot also be its subcontractor');
+    window.subComplianceIssues(ct).forEach(function(i){ out.push(name + ': ' + i); });
+  });
+  return out;
+};
+
+// Status box shown above the subcontractor rows. '' when nothing applies.
+window.subcontractorStatusHtml = function(price, rows, primeId) {
+  var esc = function(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
+  var need = window.subcontractorRequirements(price, rows, primeId);
+  var ids = (rows || []).map(function(r){ return r && r.contractorId; }).filter(function(id, i, a){ return id && a.indexOf(id) === i; });
+  if (!need.length) return ids.length ? '<div style="font-size:12px;font-weight:700;color:var(--success);margin-bottom:8px;">&#10003; Subcontractor WSIB and liability insurance are current</div>' : '';
+  // rel="opener" lets the new tab share this sign-in (sessionStorage).
+  var links = ids.filter(function(id){ var ct = _subRegistryFind(id); return ct && window.subComplianceIssues(ct).length; }).map(function(id){
+    return '<a href="contractors.html?openContractor=' + encodeURIComponent(id) + '" target="_blank" rel="opener" style="color:var(--text);font-weight:700;text-decoration:underline;">Open ' + esc(_subRegistryFind(id).name || 'contractor') + '&rsquo;s file</a>';
+  }).join(' &middot; ');
+  return '<div style="padding:10px 12px;border:1px solid var(--danger);border-radius:8px;font-size:12px;line-height:1.6;color:var(--text);margin-bottom:8px;">'
+    + '<strong>Required before the contract can be generated:</strong><br>&bull; ' + need.map(esc).join('<br>&bull; ')
+    + (links ? '<br>' + links : '') + '</div>';
+};
+
+// Re-read the linked contractors so a certificate updated in another tab (or by
+// the contractor) counts straight away. Best-effort: offline keeps the cache.
+window.refreshSubcontractors = async function(rows) {
+  var ids = (rows || []).map(function(r){ return r && r.contractorId; }).filter(Boolean);
+  if (!ids.length || typeof sbLoadContractors !== 'function') return false;
+  var fresh = await sbLoadContractors();
+  if (!fresh) return false;
+  var cache = window._contractors = window._contractors || [];
+  fresh.forEach(function(c){
+    if (ids.map(String).indexOf(String(c.id)) === -1) return;
+    var i = cache.findIndex(function(x){ return x && String(x.id) === String(c.id); });
+    if (i === -1) cache.push(c); else Object.assign(cache[i], c);
+  });
+  return true;
+};
+
 // Build the Contractor Agreement PDF -> Blob. tokens = formatted display values
 // fed to the template; d = the raw contract-data object (price_*, milestones[],
 // *_rows, dates); savedBody = the CONTRACTS_DOCS_REGISTRY body html; numFmt = a
