@@ -2462,6 +2462,15 @@ function _wlApproveSow(uid, pn){
     _sowNotifyTenantApproved(sow, uid, prevStatus);
     // Tenant "scheduled" text/email if approving an already-assigned+dated request.
     _sowNotifyTenantScheduled(sow, uid, { approval_status: prevStatus, contractorId: sow.contractorId, assignedTo: sow.assignedTo, endDate: sow.endDate, startDate: sow.startDate, amount: sow.amount, totalCost: sow.totalCost });
+    // Contractor Portal: sync the job, then text the contractor on first approval.
+    if(typeof window.sbSyncContractorWorkOrder === 'function'){
+      var _cwoSow  = sow.unitId ? sow : Object.assign({}, sow, { unitId: uid });
+      var _cwoUnit = (typeof housingUnits !== 'undefined' ? housingUnits : []).find(function(x){ return x && x.id === uid; }) || null;
+      var _cwoSync = window.sbSyncContractorWorkOrder(_cwoSow, _cwoUnit);
+      if(typeof window.notifyContractorJobInPortal === 'function'){
+        window.notifyContractorJobInPortal(_cwoSow, _cwoUnit, Object.assign({}, _cwoSow, { approval_status: prevStatus }), _cwoSync);
+      }
+    }
     if(typeof auditEntry === 'function'){
       auditEntry('SOW:'+uid, approver === 'ed' ? 'sow_ed_approval' : 'sow_hm_approval',
         (approver === 'ed' ? 'ED' : 'HM') + ' approval recorded (worklist) — ' + name + ' on ' + today + ' · ' + pn, role);
@@ -3500,7 +3509,9 @@ function saveSOW(opts){
   // reassigned off them / cancelled / completed). Module-gated + fire-and-forget.
   if(typeof window.sbSyncContractorWorkOrder === 'function'){
     var _cwoUnit = (typeof housingUnits !== 'undefined' && housingUnits) ? housingUnits.find(function(u){ return u && u.id === _sowUnitId; }) : null;
-    window.sbSyncContractorWorkOrder(data, _cwoUnit);
+    var _cwoSync = window.sbSyncContractorWorkOrder(data, _cwoUnit);
+    // Text the contractor once, when the approved job first lands in their portal.
+    if(typeof window.notifyContractorJobInPortal === 'function') window.notifyContractorJobInPortal(data, _cwoUnit, existingForStatus, _cwoSync);
   }
 
   // ── Unit status auto-flip ────────────────────────────────────────────────
@@ -4636,7 +4647,7 @@ async function _sowGenerateContract(){
   var st = window._sowContractState || {};
   var hard = _sowContractMissing();
   if(hard.length){
-    if(typeof showAlert==='function') showAlert('Not ready to generate the contract:\n\n• ' + hard.join('\n• '));
+    if(typeof showAlert==='function') showAlert({ title:'Contract not ready yet', message:'Fill in the following, then press Generate Contract again:<br><br>&bull; ' + hard.map(_sowConEsc).join('<br>&bull; ') });
     else if(typeof showToast==='function') showToast('Missing: ' + hard.join(', '), {type:'error'});
     return;
   }
@@ -4654,7 +4665,9 @@ async function _sowGenerateContract(){
   var pMat=_sowConNum(st.price_materials), pLab=_sowConNum(st.price_labour), pEqp=_sowConNum(st.price_equipment),
       pSubc=_sowConNum(st.price_subcontractors), pOth=_sowConNum(st.price_other);
   var pSub = pMat+pLab+pEqp+pSubc+pOth;
-  st.holdback_release = (typeof _contractAddDays==='function') ? _contractAddDays(st.substantial_completion_date||st.total_completion_date||'', st.holdback_days) : '';
+  // Holdback AMOUNT (10% of the price, same as the RFQ contract). The release
+  // DATE is worked out by the PDF builder from holdback_days.
+  st.holdback_release = Math.round(pSub * 10) / 100;
 
   var tokens = {
     rfqNumber:'', contractNumber: st.contract_number||'', contractDate: st.contract_date||'',

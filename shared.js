@@ -93,6 +93,10 @@ window._loadGoogleFont = function(name) {
 // The promise resolves when the user dismisses (OK / × / overlay click).
 // ═══════════════════════════════════════════════════════════════════════
 window.showAlert = function(opts) {
+  // A plain string is shown as the message (escaped) instead of a blank dialog.
+  if (typeof opts === 'string') {
+    opts = { message: opts.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>') };
+  }
   opts = opts || {};
   return new Promise(function(resolve){
     var ov = document.createElement('div');

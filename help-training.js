@@ -32,12 +32,13 @@
   // BUMP THIS whenever the procedures are updated to match app changes so staff
   // can see how current the guidance is. A single doc may override it with its
   // own `rev` field once its content diverges from the rest of the set.
-  var SOP_REVISION = '2026-12-13';
+  var SOP_REVISION = '2026-12-15';
 
   // Revision history shown at the foot of every document. Add a new entry
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-15', change: 'Contractors are now <strong>texted automatically</strong> when an approved Maintenance Request is added to their Contractor Portal (final approval, RFQ award, or a switch to a different contractor). Drafts and requests awaiting approval do not text. Turn it off or edit the wording in Settings &rarr; Notifications.' },
     { date: '2026-12-13', change: 'Help &amp; Training &rarr; Using the app on a phone or tablet: how to read <strong>tooltips on a touch screen</strong> &mdash; tap into a field to see its hint, or press and hold a button to read what it does (letting go does not press it).' },
     { date: '2026-12-12', change: 'Help &amp; Training: new <strong>Using the app on a phone or tablet</strong> section &mdash; add the app to your Home Screen (iPad/iPhone Safari deletes unsent offline work after 7 days without a visit; Home Screen apps are exempt), with steps for iPad/iPhone and Android and how the new reminder box works. Contractor Portal SOP and the Contractor guide note that the portal suggests the same.' },
     { date: '2026-12-10', change: 'Worklist: <strong>Renovations Waiting Approval</strong> now has an <strong>Approve all</strong> button to approve every Maintenance Request waiting for your sign-off at once (over-budget ones still route to the Executive Director). Per-request tenant/contractor notification emails are not sent for a batch &mdash; use a request&rsquo;s <strong>Work Order</strong> button to notify.' },
@@ -226,6 +227,7 @@
     + '<ol>'
     + '<li>Open the unit &rarr; <strong>Maintenance Requests</strong> &rarr; open or create the request.</li>'
     + '<li>In <strong>Assigned To</strong>, pick the contractor. Save &mdash; the job syncs to their portal.</li>'
+    + '<li>Once the request is <strong>approved</strong>, the contractor is texted automatically that a new work order is in their portal (needs the SMS module and a key contact with a mobile; goes to the Account Owner if one has a mobile). <strong>Approve all</strong> does not text.</li>'
     + '<li>Use the footer <strong>Work Order</strong> button to send it: tick the email recipients and, if the SMS module is on, the <strong>Text</strong> option (shows the contractor\'s mobile).</li>'
     + '</ol>'
     + '<p>The contractor sees only contractor-appropriate detail &mdash; tenant name/phone, scope, condition, health &amp; safety flags, target dates, and documents. Internal cost estimates, fund source, the approval chain, and the accountability section are never shown.</p>'
@@ -749,7 +751,7 @@
     <li>Click <strong>Invite to portal</strong> in the footer.</li>
     <li>Pick which key contacts should get the sign-in link (only people already on the contractor file).</li>
     <li>Send. The link is <strong>texted and emailed</strong> to each chosen contact, authorizing their mobile and/or email.</li>
-    <li>Assign a Maintenance Request to that contractor so a work order appears in their portal.</li>
+    <li>Assign a Maintenance Request to that contractor so a work order appears in their portal. When the request is approved, they are texted automatically (SMS module on, key contact mobile on file).</li>
     </ol>
     <h2>The contractor signs in and submits</h2>
     <ol>

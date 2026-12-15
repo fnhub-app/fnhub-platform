@@ -3485,6 +3485,33 @@ function sbSyncContractorWorkOrder(sow, unit){
 }
 window.sbSyncContractorWorkOrder = sbSyncContractorWorkOrder;
 
+// Final-approved, contractor-assigned and still open: the point at which the
+// contractor should act on the job in their portal.
+function _cwoJobReady(s){
+  if(!s || s.assignedTeam !== 'contractor' || !s.contractorId || s.cancelled || s.archived) return false;
+  var st = s.approval_status || '';
+  return st === 'ed_approved' || (st === 'hm_approved' && !sowRequiresEdApproval(s));
+}
+
+// Text the assigned contractor ONCE, when an approved work order lands in their
+// portal. Fires on the transition into "ready" (approval, or a switch to another
+// contractor on an approved job) -- never for a draft / pending request, and not
+// from the boot backfill, "Sync to portal" or "Approve all". `prevSow` is the
+// request before this change; `syncPromise` is the sbSyncContractorWorkOrder
+// result, so no text goes out unless the job really reached the portal.
+// Recipients, wording and the on/off switch: notifyContractorWorkOrderAdded
+// (notifications.js), event contractor_work_order_added. Never throws.
+window.notifyContractorJobInPortal = function(sow, unit, prevSow, syncPromise){
+  try {
+    if(!_cwoJobReady(sow)) return Promise.resolve(0);
+    if(_cwoJobReady(prevSow) && String(prevSow.contractorId) === String(sow.contractorId)) return Promise.resolve(0);
+    if(typeof window.notifyContractorWorkOrderAdded !== 'function') return Promise.resolve(0);
+    return Promise.resolve(syncPromise).then(function(synced){
+      return synced ? window.notifyContractorWorkOrderAdded(sow, unit) : 0;
+    }).catch(function(e){ console.warn('[portal] new-job text failed:', e); return 0; });
+  } catch(e){ console.warn('[portal] new-job text threw:', e); return Promise.resolve(0); }
+};
+
 // Backfill: scan the loaded SOW cache and project every contractor-assigned
 // work order. Safe to re-run (idempotent upserts). Runs automatically once per
 // session at boot (silent) so pre-existing contractor jobs — assigned before
@@ -7031,6 +7058,7 @@ function _msgEventLabel(action){
   var a = String(action || '').replace(/_sms$/, '');
   var map = {
     sow_work_order_to_contractor: 'Work order to contractor',
+    contractor_work_order_added: 'New work order in portal',
     sow_created: 'Maintenance request filed',
     sow_tenant_copy: 'Copy to tenant',
     sow_assigned_to_field_employee: 'Work order to crew',
@@ -14710,7 +14738,7 @@ async function sendRfqToRecipients(rfq, contractorList) {
 // Marks the SOW linked to an RFQ as approved — awarding/contracting an RFQ
 // greenlights the underlying scope of work, so it should no longer sit in the
 // reno-approval queue. Idempotent; safe to call more than once.
-function _rfqApproveLinkedSow(unitId, projectNumber, role, contractor) {
+function _rfqApproveLinkedSow(unitId, projectNumber, role, contractor, opts) {
   if (!unitId || typeof getUnitSowList !== 'function' || typeof saveSowData !== 'function') return;
   var list = getUnitSowList(unitId);
   if (!list.length) return;
@@ -14730,6 +14758,7 @@ function _rfqApproveLinkedSow(unitId, projectNumber, role, contractor) {
   // order + its emails/PDF go to the winning contractor. Previously the RFQ award
   // approved the MR but left its "Assigned To" untouched. Done even if the MR is
   // already approved — the award is the authoritative contractor choice.
+  var _prevSow = Object.assign({}, sow);   // before-state for the new-job text below
   var didAssign = false;
   if (contractor && contractor.id && sow.contractorId !== contractor.id) {
     sow.assignedTeam   = 'contractor';
@@ -14773,7 +14802,9 @@ function _rfqApproveLinkedSow(unitId, projectNumber, role, contractor) {
   // Keep the Contractor Portal projection in step with the award's assignment.
   if (typeof sbSyncContractorWorkOrder === 'function') {
     var _cwoUnit = (typeof housingUnits !== 'undefined' && housingUnits) ? housingUnits.find(function(u){ return u && u.id === unitId; }) : null;
-    sbSyncContractorWorkOrder(sow.unitId ? sow : Object.assign({}, sow, { unitId: unitId }), _cwoUnit);
+    var _cwoSow  = sow.unitId ? sow : Object.assign({}, sow, { unitId: unitId });
+    var _cwoSync = sbSyncContractorWorkOrder(_cwoSow, _cwoUnit);
+    if (!(opts && opts.skipNotify)) window.notifyContractorJobInPortal(_cwoSow, _cwoUnit, _prevSow, _cwoSync);
   }
 }
 
@@ -14800,7 +14831,7 @@ async function awardRfq(rfqId, contractorId, amount, notes, opts) {
     // Awarding an RFQ approves the linked SOW AND assigns the winning contractor
     // as its work-order assignee (ct is the awarded contractor from the cache;
     // fall back to just the id if it isn't loaded).
-    _rfqApproveLinkedSow(rfq.sow_unit_id, rfq.sow_project_number, role, ct || (contractorId ? { id: contractorId } : null));
+    _rfqApproveLinkedSow(rfq.sow_unit_id, rfq.sow_project_number, role, ct || (contractorId ? { id: contractorId } : null), { skipNotify: !!opts.skipNotify });
     // Resolve the unit address BEFORE the winner-email branch: the regret
     // notices below also use it, and when the winner has no email this branch
     // is skipped — addr used to stay undefined and losers' emails lost the

@@ -176,6 +176,20 @@ var EMAIL_EVENT_REGISTRY = [
     }
   },
   {
+    key:                   'contractor_work_order_added',
+    label:                 'New Work Order in Contractor Portal (Text Alert)',
+    emailChannel:          false,   // SMS-only -- the PDF email is sow_work_order_to_contractor
+    description:           'Texts the contractor automatically, once, when an approved maintenance request assigned to them is added to their Contractor Portal (on final approval, on an RFQ award, or when an approved request is switched to a different contractor). Drafts and requests still waiting for approval never text. Goes to the account owner(s) with a mobile, otherwise every key contact with one; the company line is not texted. Requires the Contractor Portal and SMS / Text Notifications modules.',
+    recipientType:         'contractor',
+    defaultRecipientRoles: [],
+    defaultCcRoles:        [],
+    wired:                 true,
+    smsCapable:            true,
+    smsDefault:            true,
+    sms:                   '{nationShort} Housing: new work order {projectNumber} at {unitAddress} is in your Contractor Portal. Sign in to view: {portalLink} Reply STOP to opt out.',
+    placeholders:          ['contractorName','unitAddress','projectNumber','startDate','endDate','scopeShort','portalLink','nationShort']
+  },
+  {
     key:                   'contractor_message',
     label:                 'Message to Contractor (Text Alert)',
     emailChannel:          false,   // SMS-only -- the message text + full history live on the request and the portal
@@ -3416,6 +3430,39 @@ window._contractorWorkOrderSmsNumber = function(contractor) {
   if (!_eventSmsOn('sow_work_order_to_contractor')) return '';
   return _contractorSmsNumber(contractor);
 };
+
+// Automatic "new work order in your portal" text. Called by
+// notifyContractorJobInPortal (shared-data.js), which owns WHEN it fires; this
+// owns who it goes to. Same rule as the Send Work Order dialog: only people are
+// texted, never the company line (usually a landline). Returns the number texted.
+async function notifyContractorWorkOrderAdded(sow, unit) {
+  var eventKey = 'contractor_work_order_added';
+  if (!sow || !_eventSmsOn(eventKey)) return 0;
+  var ct = await _resolveContractorForEmail(sow.contractorId);
+  if (!ct) return 0;
+  function mobiles(list) {
+    var seen = {}, out = [];
+    list.forEach(function(p){
+      var n = (p && p.phone && typeof window._toE164 === 'function') ? window._toE164(p.phone) : '';
+      if (_SMS_E164_RE.test(n) && !seen[n]) { seen[n] = true; out.push(n); }
+    });
+    return out;
+  }
+  var nums = mobiles(ct.people.filter(function(p){ return p && p.isOwner; }));
+  if (!nums.length) nums = mobiles(ct.people);
+  if (!nums.length) {
+    if (typeof showToast === 'function') showToast((ct.name || 'The contractor') + ' was not texted about ' + (sow.project_number || 'this work order') + ': no key contact has a mobile on file. Add one on the contractor card.', { type: 'info' });
+    return 0;
+  }
+  var tokens = _emailTokensForWorkOrder(sow, unit, ct);
+  tokens.scopeShort = _smsScopeShort(sow);
+  tokens.portalLink = _contractorPortalLink();
+  for (var i = 0; i < nums.length; i++) {
+    await _sendEventSms(eventKey, nums[i], tokens, { type: 'sow', id: sow.project_number || '-' });
+  }
+  return nums.length;
+}
+window.notifyContractorWorkOrderAdded = notifyContractorWorkOrderAdded;
 
 async function notifyWorkOrderToContractor(sow, unit, contractor, recipientEmails, opts) {
   if (!sow) return;
