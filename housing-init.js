@@ -2331,6 +2331,7 @@ window.HEADER_NAV = [
     svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>',
     children: [
       { key:'projects',    label:'Projects',    module:'projects',     svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>', run:function(){ window.location.href='projects.html'; } },
+      { key:'funding',     label:'Funding',     module:'funding', roles:'ed,super_user,housing_manager,housing_employee_l2,cfo,finance_l1', svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M15 9a3 2 0 0 0-3-1.5c-1.7 0-3 .8-3 2.2 0 3 6 1.6 6 4.4 0 1.4-1.3 2.4-3 2.4A3.2 2.2 0 0 1 9 15M12 5.5v13"/></svg>', run:function(){ window.location.href='funding.html'; } },
       { key:'mail',        label:'Email Intake', module:'email_intake', svg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>', run:function(){ window.location.href='mail.html'; } },
       // STARTER CUSTOM MODULE (template) — hidden unless the nation is licensed +
       // enables `custom_module`. Rename/move this entry when you build a real one.
@@ -2383,7 +2384,7 @@ window.HUB_SECTIONS = [
     inventory:'housing', match:'housing', tenants:'housing',
     renovations:'renovations_construction', rfq:'renovations_construction',
     contractors:'renovations_construction', inspections:'renovations_construction',
-    projects:'projects_admin', mail:'projects_admin', custom:'projects_admin',
+    projects:'projects_admin', funding:'projects_admin', mail:'projects_admin', custom:'projects_admin',
     dh_mergedupes:'projects_admin', dh_likely:'projects_admin', dh_reconcile:'projects_admin',
     dh_arimport:'projects_admin', dh_archived:'projects_admin',
     leadership:'insights_help', res_help:'insights_help', res_sheets:'insights_help'
@@ -2517,6 +2518,7 @@ function _currentNavKey(){
   if(window.location.pathname.indexOf('rfq.html')          !== -1) return 'operations';
   if(window.location.pathname.indexOf('inspections.html')  !== -1) return 'operations';
   if(window.location.pathname.indexOf('projects.html')     !== -1) return 'admin';
+  if(window.location.pathname.indexOf('funding.html')      !== -1) return 'admin';
   if(window.location.pathname.indexOf('mail.html')         !== -1) return 'admin';
   if(window.location.pathname.indexOf('custom.html')       !== -1) return 'admin';
   if(window.location.pathname.indexOf('finance.html')      !== -1) return 'finance';

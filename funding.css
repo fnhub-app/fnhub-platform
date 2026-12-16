@@ -1,0 +1,40 @@
+/* Funding page (funding.html). Theme tokens only. */
+.fund-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 18px; overflow-x: auto; }
+.fund-tab { background: none; border: none; border-bottom: 2px solid transparent; padding: 11px 16px; font-family: var(--sans); font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.fund-tab:hover { color: var(--text); }
+.fund-tab.is-on { color: var(--text); border-bottom-color: var(--accent-ink); }
+.fund-panel { display: none; }
+.fund-panel.is-on { display: block; }
+
+.fund-filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.fund-filters .tic-input { width: auto; flex: 1 1 170px; max-width: 260px; }
+.fund-note { font-size: 13px; color: var(--muted); line-height: 1.55; margin: 0 0 14px; }
+.fund-warn { background: var(--yellow-light); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.55; color: var(--text); margin-bottom: 16px; }
+
+.fund-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.fund-card { display: flex; flex-direction: column; gap: 8px; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 16px 18px; font-family: var(--sans); color: var(--text); cursor: pointer; }
+.fund-card:hover, .fund-card:focus-visible { border-color: var(--accent-ink); }
+.fund-card-funder { font-size: 11px; font-weight: 700; color: var(--muted); }
+.fund-card-name { font-family: var(--serif); font-size: 18px; line-height: 1.25; }
+.fund-card-sum { font-size: 13px; line-height: 1.5; color: var(--muted); flex: 1; }
+.fund-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.fund-pill { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 20px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+.fund-pill-key { color: var(--text); background: var(--yellow-light); }
+
+.fund-facts { display: grid; grid-template-columns: 130px 1fr; gap: 8px 16px; margin: 0; font-size: 13px; line-height: 1.55; }
+.fund-facts dt { font-weight: 700; color: var(--muted); }
+.fund-facts dd { margin: 0; color: var(--text); }
+.fund-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; color: var(--text); }
+.fund-need { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; line-height: 1.5; color: var(--text); }
+.fund-need:last-child { border-bottom: none; }
+.fund-need input { margin-top: 3px; flex-shrink: 0; accent-color: var(--yellow); }
+.fund-need small { display: block; font-size: 12px; color: var(--muted); }
+.fund-links a { color: var(--accent-ink); font-size: 13px; }
+.fund-links li { margin-bottom: 4px; }
+.fund-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+.fund-saved { font-size: 12px; color: var(--muted); }
+.fund-sec { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; }
+#fundModal .tic-shell { max-width: 820px; }
+@media (max-width: 600px) { .fund-filters .tic-input { flex-basis: 100%; max-width: none; } .fund-facts { grid-template-columns: 1fr; gap: 2px; } .fund-facts dd { margin-bottom: 10px; } }
+/* The shared phone rules drop the card's side padding and let it run past the screen. */
+@media (max-width: 680px) { #fundModal .tic-body { padding: 16px 18px; } #fundModal .tic-shell { max-height: calc(100dvh - 48px); } }

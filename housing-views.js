@@ -1589,7 +1589,7 @@ function _hubFindByKey(key){
 var _HUB_SUBS = {
   inventory:'Units & lots', match:'Rank & place applicants', tenants:'Tenancies & files',
   renovations:'SOWs & progress', rfq:'Tenders & contracts', contractors:'Registry & portal',
-  inspections:'Condition reports', projects:'Lots & builds', mail:'Forward-to-file',
+  inspections:'Condition reports', projects:'Lots & builds', funding:'Programs & applications', mail:'Forward-to-file',
   custom:'Bespoke feature', datahealth:'Cleanup tools', leadership:'Leadership KPIs',
   res_help:'SOP library', res_sheets:'Shareable docs', gethelp:'Report an issue'
 };

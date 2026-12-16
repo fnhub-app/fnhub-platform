@@ -2948,6 +2948,7 @@ function auditEntry(appId, action, detail, user) {
             : sid.startsWith('UNIT:') ? 'unit'
             : sid.startsWith('PRJ:')  ? 'project'
             : sid.startsWith('LOT:')  ? 'project_lot'
+            : sid.startsWith('FUND:') ? 'funding'
             : sid === 'SETTINGS'      ? 'settings'
             : 'application';
 

@@ -248,6 +248,12 @@ var APPROVAL_AUTHORITY = (function() {
     // across its linked units and rewrites each unit's Construction Cost.
     allocateProjectCosts:     ['ed'],
 
+    // ── Funding ───────────────────────────────────────────────────────────
+    // Who can start/edit funding applications and the reusable nation profile.
+    // Other roles with Funding access view read-only. The database also limits
+    // the module to ED, HM, HE-L2, CFO and Finance (can_access_funding()).
+    manageFunding:            ['housing_manager', 'ed'],
+
     // ── Documents & Files ─────────────────────────────────────────────────
     // Who can DELETE, ARCHIVE or permanently purge documents and photos in the
     // shared Document library (application docs, tenant/unit files, inspection
@@ -610,6 +616,7 @@ var APPROVAL_AUTHORITY = (function() {
       accessLeadershipDashboard:'Access the Chief &amp; Council dashboard',
       manageProjects:           'Create / edit capital projects',
       allocateProjectCosts:     'Allocate project costs to units',
+      manageFunding:            'Start / edit funding applications',
       deleteDocuments:          'Delete / archive documents &amp; photos',
     },
 
@@ -631,6 +638,7 @@ var APPROVAL_AUTHORITY = (function() {
       'Finance':              ['viewFinanceCard','recordPayment','createInvoice','createArrangement','manageLoan','reverseTransaction','approveJournalEntry','approveLoan','approveWriteOff'],
       'Leadership Dashboard': ['accessLeadershipDashboard'],
       'Capital Projects':     ['manageProjects','allocateProjectCosts'],
+      'Funding':              ['manageFunding'],
       'Documents & Files':    ['deleteDocuments'],
     },
 

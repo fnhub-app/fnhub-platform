@@ -39,7 +39,7 @@ const MGMT_BASE    = 'https://api.supabase.com'
 const OPTIONAL = new Set([
   'finance', 'match', 'contractors', 'renovations', 'rfq', 'mapping',
   'inspections', 'ai_assistant', 'projects', 'email_intake',
-  'sms_notifications', 'contractor_portal',
+  'sms_notifications', 'contractor_portal', 'funding',
 ])
 
 const CORS = {

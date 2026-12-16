@@ -733,6 +733,7 @@ window.FEATURE_REGISTRY = [
   { key:'tenants',              label:'Tenants' },
   { key:'applications',         label:'Applications' },
   { key:'finance',              label:'Finance' },
+  { key:'funding',              label:'Funding' },
   { key:'settings',             label:'Settings' }
 ];
 window.FEATURE_KEYS = window.FEATURE_REGISTRY.map(function(f){ return f.key; });
@@ -823,8 +824,9 @@ window.CLFN_MODULES = {
   // real module from the template.
   // key_inventory defaults OFF (licensed so a super user can turn it on): the
   // unit Keys tab / key tags / key-pickup are opt-in per nation, not mandatory.
-  _enabled:  { finance: true, match: true, contractors: true, renovations: true, rfq: true, mapping: true, ai_assistant: true, inspections: true, projects: true, email_intake: true, sms_notifications: true, contractor_portal: false, support: true, custom_module: false, key_inventory: false },
-  _licensed: { finance: true, match: true, contractors: true, renovations: true, rfq: true, mapping: true, ai_assistant: true, inspections: true, projects: true, email_intake: true, sms_notifications: true, contractor_portal: true, support: true, custom_module: false, key_inventory: true },
+  // funding defaults OFF (licensed): still being built, see PLAN.md Phase FN.
+  _enabled:  { finance: true, match: true, contractors: true, renovations: true, rfq: true, mapping: true, ai_assistant: true, inspections: true, projects: true, email_intake: true, sms_notifications: true, contractor_portal: false, support: true, custom_module: false, key_inventory: false, funding: false },
+  _licensed: { finance: true, match: true, contractors: true, renovations: true, rfq: true, mapping: true, ai_assistant: true, inspections: true, projects: true, email_intake: true, sms_notifications: true, contractor_portal: true, support: true, custom_module: false, key_inventory: true, funding: true },
 
   isEnabled: function(mod) {
     if(this.CORE.indexOf(mod) !== -1) return true;

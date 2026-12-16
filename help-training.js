@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-16', change: 'New <strong>Funding</strong> module (off until your administrator turns it on): find housing programs, start funding applications, and save the Nation details funders ask for.' },
     { date: '2026-12-16', change: 'Housing applications: the income <strong>amount and period</strong> (per month or per year) are now kept when an application is saved and reopened. An income amount needs a period before you can move to the next step.' },
     { date: '2026-12-15', change: 'Contractor card: shows <strong>when each key contact was invited to the Contractor Portal</strong>, who invited them, when the invite expires, and their first and <strong>last login</strong>, with a summary under the contractor&rsquo;s name. The <strong>Tenant card</strong> shows the same for the community portal.' },
     { date: '2026-12-15', change: 'Contracting (Maintenance Requests and RFQs): entering a <strong>Subcontractors</strong> amount now requires linking a subcontractor from the contractor registry. Every linked subcontractor needs a current WSIB clearance and at least $2,000,000 of current liability insurance on their contractor file before the contract can be generated.' },
@@ -836,6 +837,31 @@
     <li>The module and the Approve Inspection authority both need to be set for sign-off.</li>
     <li>All actions are recorded in the Audit Log.</li>
     </ul>`;
+
+  var MOD_FUNDING = `
+    <p>Funding helps you find housing programs, keep track of each application, and save the Nation details funders ask for. Reference numbers are FA-YYYY-NN. The module is off until your administrator turns it on.</p>
+    <p><strong>It doesn't fill in a funder's form or send anything to a funder.</strong> Staff complete and submit each application with the funder.</p>
+    <h2>Who can use it</h2>
+    <ul>
+    <li><strong>Start and edit applications, edit the Nation profile:</strong> Start / edit funding applications authority (HM/ED default).</li>
+    <li><strong>View only:</strong> Housing Employee L2, CFO and Finance.</li>
+    </ul>
+    <h2>Find a program</h2>
+    <ol>
+    <li>Open <strong>Funding</strong> from Projects &amp; Admin on the home page.</li>
+    <li>On <strong>Programs</strong>, search or filter by province, use or type of funder.</li>
+    <li>Open a program to see who can apply, what it covers, what you'll need and the official pages. Check the deadline on the funder's page before relying on it.</li>
+    </ol>
+    <h2>Start and track an application</h2>
+    <ol>
+    <li>Open the program and click <strong>Start application</strong>. A draft opens with its own number.</li>
+    <li>Enter the deadline, amount requested and person responsible, then tick each item as you gather it.</li>
+    <li>Click <strong>Save</strong>. The <strong>Applications</strong> tab shows every application and how many items are ready.</li>
+    <li>To remove a draft from the list, open it and choose <strong>Archive</strong>. Its record is kept.</li>
+    </ol>
+    <h2>Nation profile</h2>
+    <p>Save the legal name, business number, population, contacts and signing officers once. Don't enter bank account details: those go straight into the funder's own form.</p>
+  `;
 
   var MOD_PROJECTS = `
     <p>Capital Projects track funded initiatives &mdash; developing lots, building houses, infrastructure &mdash; with milestones, budget-vs-actual costs, grants, funder payment requests (claims), lots, and unit creation. Reference numbers are CP-YYYY-NN. (This is distinct from a Maintenance Request's internal SOW- "Project #".)</p>
@@ -1962,6 +1988,7 @@
     { id: 'mod-portal',       cat: 'Modules', title: 'Contractor Portal',             html: MOD_PORTAL },
     { id: 'mod-inspections',  cat: 'Modules', title: 'Inspections',                   html: MOD_INSPECTIONS },
     { id: 'mod-projects',     cat: 'Modules', title: 'Capital Projects',              html: MOD_PROJECTS },
+    { id: 'mod-funding',      cat: 'Modules', title: 'Funding',                       html: MOD_FUNDING },
     { id: 'mod-finance',      cat: 'Modules', title: 'Finance',                       html: MOD_FINANCE },
     { id: 'mod-email-intake', cat: 'Modules', title: 'Email Intake',                  html: MOD_EMAIL_INTAKE },
     { id: 'mod-ai',           cat: 'Modules', title: 'AI Assistant',                  html: MOD_AI },

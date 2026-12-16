@@ -1,0 +1,561 @@
+/* ============================================================
+ * funding-init.js - Funding module (Phase FN 1: foundation)
+ * Program picker, funding applications, and the nation profile of
+ * answers reused on every application.
+ *
+ * Program facts are maintained on the public website and arrive through the
+ * funding-programs Edge Function; never copy them into this file. The app does
+ * not fill a funder's form yet (Phase FN 2 starts with RRAP, see
+ * docs/funding/RRAP-ON-RESERVE-MATCH.md), so the UI must not claim it does.
+ * All buttons use data-fund="<action>" with one delegated handler.
+ * ============================================================ */
+
+'use strict';
+
+(function () {
+  var MODULE_KEY = 'funding';
+  var READ_ROLES = ['ed', 'super_user', 'housing_manager', 'housing_employee_l2', 'cfo', 'finance_l1'];
+  var CACHE_KEY  = 'funding_catalogue_v1';   // public program facts only
+
+  var GROUPS = {
+    federal: 'Federal', provincial: 'Provincial / territorial', 'private': 'Private and Indigenous-led',
+    infrastructure: 'Infrastructure', capacity: 'Capacity'
+  };
+  var USES = { build: 'Build homes', repair: 'Repair homes', borrow: 'Borrow', plan: 'Plan', infrastructure: 'Infrastructure', capacity: 'Capacity' };
+  var REGIONS = {
+    AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New Brunswick', NL: 'Newfoundland and Labrador',
+    NS: 'Nova Scotia', NT: 'Northwest Territories', NU: 'Nunavut', ON: 'Ontario', PE: 'Prince Edward Island',
+    QC: 'Quebec', SK: 'Saskatchewan', YT: 'Yukon'
+  };
+  var STATUS = {
+    draft: 'Draft', in_review: 'In review', approved: 'Approved to submit', submitted: 'Submitted',
+    awarded: 'Awarded', declined: 'Declined', withdrawn: 'Withdrawn'
+  };
+
+  var PROFILE_SECTIONS = [
+    { title: 'Your Nation', fields: [
+      { k: 'legalName', label: 'Legal name' },
+      { k: 'bandNumber', label: 'Band number' },
+      { k: 'businessNumber', label: 'Business number (CRA)' },
+      { k: 'province', label: 'Province or territory', type: 'region' },
+      { k: 'mailingAddress', label: 'Mailing address', wide: true },
+      { k: 'website', label: 'Website' },
+      { k: 'tribalCouncil', label: 'Tribal council' }
+    ] },
+    { title: 'Community', fields: [
+      { k: 'populationOnReserve', label: 'Members living on reserve', type: 'number' },
+      { k: 'populationTotal', label: 'Total registered members', type: 'number' },
+      { k: 'populationAsOf', label: 'Population as of', type: 'date' },
+      { k: 'remote', label: 'Northern or remote community', type: 'select', opts: ['Yes', 'No', 'Not sure'] },
+      { k: 'access', label: 'How materials reach the community', hint: 'For example: all-season road, winter road, air only' }
+    ] },
+    { title: 'People', fields: [
+      { k: 'contactName', label: 'Main funding contact' },
+      { k: 'contactTitle', label: 'Contact position' },
+      { k: 'contactEmail', label: 'Contact email', type: 'email' },
+      { k: 'contactPhone', label: 'Contact phone', type: 'tel' },
+      { k: 'signer1Name', label: 'Signing officer 1' },
+      { k: 'signer1Title', label: 'Signing officer 1 position' },
+      { k: 'signer2Name', label: 'Signing officer 2' },
+      { k: 'signer2Title', label: 'Signing officer 2 position' }
+    ] }
+  ];
+
+  var S = {
+    tab: 'programs', catalogue: null, catalogueNote: '', catalogueError: '',
+    apps: [], appsError: '', profile: {}, profileError: '', profileLoaded: false,
+    filters: { q: '', region: '', use: '', group: '' },
+    openApp: null, dirty: false, profileDirty: false, busy: false
+  };
+
+  // ---- helpers --------------------------------------------------------------
+  function el(id) { return document.getElementById(id); }
+  function esc(v) { return escapeHtml(v == null ? '' : String(v)); }
+  function headers(extra) {
+    return Object.assign({}, window.HOUSING_HEADERS || {}, { 'Content-Type': 'application/json' }, extra || {});
+  }
+  function me() { return (window.HOUSING_SESSION && HOUSING_SESSION.email) || ''; }
+  function toast(msg, type) { if (typeof showToast === 'function') showToast(msg, { type: type || 'info' }); }
+  function audit(id, action, detail) { if (typeof auditEntry === 'function') auditEntry(id, action, detail, window.currentRole); }
+  function canManage() { return APPROVAL_AUTHORITY.can('manageFunding', window.currentRole || ''); }
+  function role() { return CLFN_PERMS.normalizeRole(window.currentRole || ''); }
+  function canRead() {
+    return READ_ROLES.indexOf(role()) !== -1 && (typeof canUseFeature !== 'function' || canUseFeature('funding'));
+  }
+  function safeUrl(u) { return /^https:\/\//i.test(String(u || '')) ? String(u) : ''; }
+  function link(u, text) {
+    var safe = safeUrl(u);
+    return safe ? '<a href="' + esc(safe) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + '</a>' : esc(text);
+  }
+  function fmtDate(d) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || '');
+    return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+  }
+  function today() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function regionCode(v) {
+    v = String(v || '').trim();
+    if (REGIONS[v.toUpperCase()]) return v.toUpperCase();
+    return Object.keys(REGIONS).find(function (k) { return REGIONS[k].toLowerCase() === v.toLowerCase(); }) || '';
+  }
+  function options(map, selected, blank) {
+    return '<option value="">' + esc(blank) + '</option>' + Object.keys(map).map(function (k) {
+      return '<option value="' + esc(k) + '"' + (k === selected ? ' selected' : '') + '>' + esc(map[k]) + '</option>';
+    }).join('');
+  }
+  function program(id) {
+    return ((S.catalogue && S.catalogue.programs) || []).find(function (p) { return p.id === id; }) || null;
+  }
+  function guide(id) { return (S.catalogue && S.catalogue.guides && S.catalogue.guides[id]) || null; }
+
+  // ---- data -----------------------------------------------------------------
+  async function rest(path, opts) {
+    var r = await fetch(window.SUPABASE_URL + '/rest/v1/' + path, opts || { headers: headers() });
+    var txt = await r.text();
+    if (!r.ok) {
+      var err = /** @type {any} */ (new Error(txt || ('HTTP ' + r.status)));
+      err.status = r.status;
+      throw err;
+    }
+    return txt ? JSON.parse(txt) : null;
+  }
+  // Turn a database error into something a person can act on.
+  function explain(e) {
+    var msg = String((e && e.message) || '');
+    if (/PGRST205|42P01|does not exist|schema cache/i.test(msg)) return 'Funding isn’t fully set up yet. Ask your administrator to run the Funding database update.';
+    if ((e && e.status === 403) || /42501|row-level security/i.test(msg)) return 'Your account doesn’t have access to change funding records.';
+    return 'Check your connection and try again.';
+  }
+
+  async function loadCatalogue() {
+    S.catalogueError = ''; S.catalogueNote = '';
+    try {
+      var r = await fetch(window.SUPABASE_URL + '/functions/v1/funding-programs', { method: 'POST', headers: headers(), body: '{}' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      var body = await r.json();
+      if (!body || !Array.isArray(body.programs) || !body.programs.length) throw new Error('empty list');
+      S.catalogue = body;
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(body)); } catch (e) {}
+    } catch (e) {
+      console.warn('[funding] catalogue:', e);
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (_e) {}
+      if (saved && Array.isArray(saved.programs) && saved.programs.length) {
+        S.catalogue = saved;
+        S.catalogueNote = 'The latest list couldn’t be loaded, so this is the copy saved on this device. Check deadlines on the funder’s page.';
+      } else {
+        S.catalogueError = 'The program list couldn’t be loaded. Check your connection and try again.';
+      }
+    }
+  }
+  async function loadApps() {
+    try {
+      S.apps = await rest('housing_funding_applications?select=*&archived=eq.false&order=created_at.desc&limit=500') || [];
+      S.appsError = '';
+    } catch (e) { console.warn('[funding] applications:', e); S.appsError = explain(e); }
+  }
+  async function loadProfile() {
+    try {
+      var rows = await rest('housing_funding_profile?select=data,updated_by,updated_at&id=eq.1');
+      var row = rows && rows[0];
+      S.profile = (row && row.data) || {};
+      S.profileMeta = row || null;
+      S.profileLoaded = true; S.profileError = '';
+    } catch (e) { console.warn('[funding] profile:', e); S.profileError = explain(e); }
+  }
+  // What the app already knows, offered only while a field is empty.
+  function profileDefaults() {
+    var n = /** @type {any} */ (window.NATION_CONFIG || {});
+    return {
+      legalName: n.display_name || '', province: regionCode(n.province),
+      mailingAddress: [n.mailing_po_box, n.province, n.mailing_postal].filter(Boolean).join(', '),
+      contactEmail: n.housing_email || ''
+    };
+  }
+
+  // ---- numbering: FA-YYYY-NN ------------------------------------------------
+  // Asks the database for the highest number, because archived applications keep
+  // theirs and are not in S.apps.
+  async function nextNumber() {
+    var prefix = 'FA-' + new Date().getFullYear() + '-';
+    var rows = await rest('housing_funding_applications?select=application_number&application_number=like.' + encodeURIComponent(prefix + '*') + '&limit=2000') || [];
+    var max = rows.reduce(function (m, r) { return Math.max(m, parseInt(String(r.application_number).slice(prefix.length), 10) || 0); }, 0);
+    return prefix + ('0' + (max + 1)).slice(max + 1 > 99 ? -String(max + 1).length : -2);
+  }
+  async function insertApp(row) {
+    for (var attempt = 0; ; attempt++) {
+      row.application_number = await nextNumber();
+      try {
+        return (await rest('housing_funding_applications', { method: 'POST', headers: headers({ Prefer: 'return=representation' }), body: JSON.stringify(row) }))[0];
+      } catch (e) {
+        if (attempt < 5 && /23505|duplicate/i.test(String(e.message))) continue;   // another device took the number
+        throw e;
+      }
+    }
+  }
+
+  // ---- Programs tab ---------------------------------------------------------
+  function filteredPrograms() {
+    var f = S.filters, q = f.q.trim().toLowerCase();
+    return S.catalogue.programs.filter(function (p) {
+      var regions = p.regions || [];
+      if (f.region && regions.indexOf('all') === -1 && regions.indexOf(f.region) === -1) return false;
+      if (f.use && (p.uses || []).indexOf(f.use) === -1) return false;
+      if (f.group && p.group !== f.group) return false;
+      return !q || [p.name, p.funder, p.summary].join(' ').toLowerCase().indexOf(q) !== -1;
+    });
+  }
+  function deadlineText(p) {
+    if (!p.deadline) return '';
+    return (p.deadline < today() ? 'Deadline passed ' : 'Due ') + fmtDate(p.deadline);
+  }
+  function programCard(p) {
+    var due = deadlineText(p);
+    return '<button type="button" class="fund-card" data-fund="program" data-id="' + esc(p.id) + '">'
+      + '<span class="fund-card-funder">' + esc(p.funder) + '</span>'
+      + '<span class="fund-card-name">' + esc(p.name) + '</span>'
+      + '<span class="fund-card-sum">' + esc(p.summary) + '</span>'
+      + '<span class="fund-pills">'
+      +   (p.status ? '<span class="fund-pill">' + esc(p.status) + '</span>' : '')
+      +   (due ? '<span class="fund-pill fund-pill-key">' + esc(due) + '</span>' : '')
+      + '</span></button>';
+  }
+  function renderProgramGrid() {
+    var grid = el('fund_grid'); if (!grid) return;
+    var list = filteredPrograms();
+    el('fund_count').textContent = list.length + (list.length === 1 ? ' program' : ' programs')
+      + (S.catalogue.updated ? '. List updated ' + fmtDate(S.catalogue.updated) + '.' : '.');
+    grid.innerHTML = list.length ? list.map(programCard).join('') : '<p class="fund-note">No programs match these filters.</p>';
+  }
+  function renderPrograms() {
+    var host = el('fund_programs');
+    if (!S.catalogue) {
+      host.innerHTML = '<div class="fund-warn">' + esc(S.catalogueError || 'Loading programs…') + '</div>'
+        + '<button type="button" class="btn btn-primary" data-fund="reload">Try again</button>';
+      return;
+    }
+    var f = S.filters;
+    host.innerHTML = (S.catalogueNote ? '<div class="fund-warn">' + esc(S.catalogueNote) + '</div>' : '')
+      + '<div class="fund-filters">'
+      + '<input class="tic-input" type="search" data-fund-filter="q" aria-label="Search programs" placeholder="Search programs" value="' + esc(f.q) + '"/>'
+      + '<select class="tic-input" data-fund-filter="region" aria-label="Province or territory">' + options(REGIONS, f.region, 'All provinces') + '</select>'
+      + '<select class="tic-input" data-fund-filter="use" aria-label="What it pays for">' + options(USES, f.use, 'Any use') + '</select>'
+      + '<select class="tic-input" data-fund-filter="group" aria-label="Type of funder">' + options(GROUPS, f.group, 'All funders') + '</select>'
+      + '</div><p class="fund-note" id="fund_count" aria-live="polite"></p><div class="fund-grid" id="fund_grid"></div>';
+    renderProgramGrid();
+  }
+
+  // ---- card shell -----------------------------------------------------------
+  function openShell(eyebrow, title, sub, body, footer) {
+    var m = el('fundModal');
+    m.innerHTML = '<div class="tic-shell" role="dialog" aria-modal="true" aria-labelledby="fund_card_title">'
+      + '<div class="tic-hero"><div class="tic-hero-main"><div class="lbl-uppercase-sm">' + esc(eyebrow) + '</div>'
+      + '<h2 class="tic-name" id="fund_card_title">' + esc(title) + '</h2><div class="tic-hero-sub">' + esc(sub) + '</div></div>'
+      + '<button type="button" class="tic-close-btn" data-fund="close" aria-label="Close">✕</button></div>'
+      + '<div class="tic-body">' + body + '</div><div class="tic-footer">' + footer + '</div></div>';
+    m.classList.add('is-open');
+    cardFooter(m.querySelector('.tic-footer'));
+    m.querySelector('.tic-close-btn').focus();
+  }
+  async function closeCard() {
+    if (S.openApp && S.dirty && !await showConfirm({ title: 'Close without saving?', message: 'Your changes to this application haven’t been saved.', confirmText: 'Close without saving', danger: true })) return;
+    el('fundModal').classList.remove('is-open');
+    el('fundModal').innerHTML = '';
+    S.openApp = null; S.dirty = false;
+  }
+  function section(title, html) { return html ? '<div class="tic-section"><div class="tic-section-h">' + esc(title) + '</div>' + html + '</div>' : ''; }
+  function list(items) { return (items && items.length) ? '<ul class="fund-list">' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''; }
+  function facts(rows) {
+    return '<dl class="fund-facts">' + rows.filter(function (r) { return r[1]; }).map(function (r) {
+      return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>';
+    }).join('') + '</dl>';
+  }
+  function needHint(n) {
+    return n.app ? 'In the app: ' + n.app : (n.other ? 'You’ll need this from: ' + n.other : '');
+  }
+  function sourceLinks(p, g) {
+    var items = [];
+    if (safeUrl(p.url)) items.push([p.funder ? p.funder + ': program page' : 'Program page', p.url]);
+    ((g && g.sources) || []).forEach(function (s) { if (s && safeUrl(s[1]) && s[1] !== p.url) items.push([s[0], s[1]]); });
+    return items.length ? '<ul class="fund-list fund-links">' + items.map(function (s) { return '<li>' + link(s[1], s[0]) + '</li>'; }).join('') + '</ul>' : '';
+  }
+
+  function openProgram(id) {
+    var p = program(id); if (!p) return;
+    var g = guide(id) || {};
+    var need = (g.need || []).map(function (n) {
+      var hint = needHint(n);
+      return '<div class="fund-need"><div>' + esc(n.item) + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</div></div>';
+    }).join('');
+    openShell(p.funder || 'Funding program', p.name, p.summary || '',
+      section('At a glance', facts([['Who can apply', g.who || p.who], ['Amount', g.amount || p.amount], ['Where', p.where],
+        ['Type', p.kind], ['Status', p.status],
+        ['Deadline', deadlineText(p) + (p.deadline && p.deadline_for ? ' (' + p.deadline_for + ')' : '')],
+        ['When to apply', g.when], ['How to apply', g.how], ['Last checked', fmtDate(g.checked || p.checked)]]))
+      + section('What it covers', list(g.can)) + section('What it doesn’t cover', list(g.cannot))
+      + section('What you’ll need', need) + section('Official pages', sourceLinks(p, g)),
+      '<button type="button" class="btn btn-ghost" data-fund="close">Close</button><span class="tic-footer-spacer"></span>'
+      + (canManage() ? '<button type="button" class="btn btn-primary" data-fund="start" data-id="' + esc(id) + '">Start application</button>' : ''));
+  }
+
+  async function startApplication(id) {
+    var p = program(id); if (!p || !canManage() || S.busy) return;
+    var open = S.apps.filter(function (a) { return a.program_id === id && a.status === 'draft'; })[0];
+    if (open && !await showConfirm({
+      title: 'Start another application?',
+      message: esc(open.application_number) + ' is already a draft for this program.',
+      confirmText: 'Start another', cancelText: 'Cancel'
+    })) return;
+    S.busy = true;
+    try {
+      var g = guide(id) || {};
+      var row = await insertApp({
+        program_id: p.id, program_name: p.name, funder: p.funder || null,
+        title: p.name + ' ' + new Date().getFullYear(), status: 'draft',
+        deadline: (p.deadline && p.deadline >= today()) ? p.deadline : null,
+        data: { program: { url: p.url || '', amount: g.amount || p.amount || '', when: g.when || '', checked: g.checked || p.checked || '', need: g.need || [] },
+          checklist: {}, contact: S.profile.contactName || '', notes: '' },
+        created_by: me(), updated_by: me()
+      });
+      S.apps.unshift(row);
+      audit('FUND:' + row.application_number, 'funding_application_created', row.application_number + ': ' + p.name);
+      renderApps(); setTab('applications'); openApplication(row.id);
+    } catch (e) {
+      console.error('[funding] create:', e);
+      toast('The application couldn’t be started. ' + explain(e), 'error');
+    } finally { S.busy = false; }
+  }
+
+  // ---- Applications tab -----------------------------------------------------
+  function checklistCount(a) {
+    var d = a.data || {}, need = (d.program && d.program.need) || [], c = d.checklist || {};
+    return { total: need.length, done: need.filter(function (n) { return c[n.item]; }).length };
+  }
+  function renderApps() {
+    var host = el('fund_applications');
+    if (S.appsError) {
+      host.innerHTML = '<div class="fund-warn">Applications couldn’t be loaded. ' + esc(S.appsError) + '</div><button type="button" class="btn btn-primary" data-fund="reload">Try again</button>';
+      return;
+    }
+    if (!S.apps.length) {
+      host.innerHTML = '<p class="fund-note">No applications yet.' + (canManage() ? ' Pick a program to start one.' : '') + '</p>'
+        + '<button type="button" class="btn btn-primary" data-fund="tab" data-tab="programs">Browse programs</button>';
+      return;
+    }
+    host.innerHTML = '<div class="std-table-card"><table class="std-table"><thead><tr><th>Number</th><th>Application</th><th>Status</th><th>Deadline</th><th>Requested</th><th>Items ready</th></tr></thead><tbody>'
+      + S.apps.map(function (a) {
+        var c = checklistCount(a);
+        return '<tr class="clickable" data-fund="application" data-id="' + esc(a.id) + '">'
+          + '<td><button type="button" class="btn btn-ghost btn-sm" data-fund="application" data-id="' + esc(a.id) + '">' + esc(a.application_number) + '</button></td>'
+          + '<td><strong>' + esc(a.title) + '</strong><br><span class="fund-saved">' + esc(a.funder || a.program_name) + '</span></td>'
+          + '<td><span class="fund-pill">' + esc(STATUS[a.status] || a.status) + '</span></td>'
+          + '<td>' + (a.deadline ? esc(fmtDate(a.deadline)) : 'Not set') + '</td>'
+          + '<td>' + (a.amount_requested != null ? esc(formatCurrency(a.amount_requested)) : 'Not set') + '</td>'
+          + '<td>' + (c.total ? c.done + ' of ' + c.total : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function field(label, html, wide) { return '<label class="tic-field"' + (wide ? ' style="grid-column:1/-1;"' : '') + '><span class="tic-field-lbl">' + esc(label) + '</span>' + html + '</label>'; }
+
+  function openApplication(id) {
+    var a = S.apps.find(function (x) { return x.id === id; }); if (!a) return;
+    S.openApp = a; S.dirty = false;
+    var d = a.data || {}, snap = d.program || {}, edit = canManage() && a.status === 'draft', dis = edit ? '' : ' disabled';
+    var need = (snap.need || []).map(function (n, i) {
+      var hint = needHint(n);
+      return '<label class="fund-need"><input type="checkbox" data-need="' + i + '"' + ((d.checklist || {})[n.item] ? ' checked' : '') + dis + '/><span>' + esc(n.item) + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</span></label>';
+    }).join('');
+    openShell(a.application_number, a.title, a.program_name,
+      '<div class="fund-warn">Use this card to track what you’ve gathered. It doesn’t fill in the funder’s form or send anything to them.</div>'
+      + section('Application', '<div class="tic-grid-2">'
+        + field('Title', '<input class="tic-input" id="fa_title" maxlength="200" value="' + esc(a.title) + '"' + dis + '/>', true)
+        + field('Deadline', '<input class="tic-input" id="fa_deadline" type="date" value="' + esc(a.deadline || '') + '"' + dis + '/>')
+        + field('Amount requested', '<input class="tic-input" id="fa_amount" inputmode="decimal" placeholder="$0" data-fund-money value="' + esc(a.amount_requested == null ? '' : Number(a.amount_requested).toLocaleString('en-CA')) + '"' + dis + '/>')
+        + field('Person responsible', '<input class="tic-input" id="fa_contact" maxlength="200" value="' + esc(d.contact || '') + '"' + dis + '/>')
+        + field('Status', '<input class="tic-input" value="' + esc(STATUS[a.status] || a.status) + '" disabled/>')
+        + field('Notes', '<textarea class="tic-textarea" id="fa_notes" maxlength="5000"' + dis + '>' + esc(d.notes || '') + '</textarea>', true)
+        + '</div>')
+      + section('What you’ll need', need)
+      + section('About the program', facts([['Amount', snap.amount], ['When to apply', snap.when], ['Details from', fmtDate(snap.checked)]]) + sourceLinks({ url: snap.url, funder: a.funder }, null)),
+      (edit ? '<button type="button" class="btn btn-ghost" data-fund="archive">Archive</button>' : '')
+      + '<span class="fund-saved" id="fa_saved" aria-live="polite"></span><span class="tic-footer-spacer"></span>'
+      + '<button type="button" class="btn btn-ghost" data-fund="close">Close</button>'
+      + (edit ? '<button type="button" class="btn btn-primary" data-fund="save">Save</button>' : ''));
+  }
+
+  // Only writes when the row is unchanged since it was opened, so two people
+  // can't silently overwrite each other.
+  async function patchApp(a, patch) {
+    patch.updated_at = new Date().toISOString(); patch.updated_by = me();
+    var rows = await rest('housing_funding_applications?id=eq.' + encodeURIComponent(a.id) + '&updated_at=eq.' + encodeURIComponent(a.updated_at),
+      { method: 'PATCH', headers: headers({ Prefer: 'return=representation' }), body: JSON.stringify(patch) });
+    if (!rows || !rows.length) { var e = /** @type {any} */ (new Error('changed')); e.conflict = true; throw e; }
+    return rows[0];
+  }
+  function saveFailed(what, e) {
+    console.error('[funding] ' + what + ':', e);
+    toast(e && e.conflict ? 'Someone else changed this, or your access changed. Reload the page before saving again.'
+      : 'Not saved. ' + explain(e), 'error');
+  }
+  async function saveApplication() {
+    var a = S.openApp; if (!a || !canManage() || S.busy) return;
+    var title = el('fa_title').value.trim();
+    if (!title) { toast('Enter a title.', 'error'); el('fa_title').focus(); return; }
+    var snap = (a.data && a.data.program) || {}, checklist = {};
+    el('fundModal').querySelectorAll('[data-need]').forEach(function (cb) {
+      if (cb.checked) checklist[snap.need[+cb.getAttribute('data-need')].item] = true;
+    });
+    var raw = el('fa_amount').value.trim();
+    S.busy = true;
+    try {
+      var row = await patchApp(a, {
+        title: title, deadline: el('fa_deadline').value || null, amount_requested: raw ? parseCurrency(raw) : null,
+        data: Object.assign({}, a.data, { checklist: checklist, contact: el('fa_contact').value.trim(), notes: el('fa_notes').value.trim() })
+      });
+      S.apps = S.apps.map(function (x) { return x.id === row.id ? row : x; });
+      S.openApp = row; S.dirty = false;
+      el('fund_card_title').textContent = row.title;
+      el('fa_saved').textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      audit('FUND:' + row.application_number, 'funding_application_updated', row.application_number + ': ' + row.title);
+      renderApps();
+    } catch (e) { saveFailed('save', e); } finally { S.busy = false; }
+  }
+  async function archiveApplication() {
+    var a = S.openApp; if (!a || !canManage() || S.busy) return;
+    if (!await showConfirm({ title: 'Archive ' + esc(a.application_number) + '?', message: 'It will no longer appear in the list. Its record is kept.', confirmText: 'Archive' })) return;
+    S.busy = true;
+    try {
+      await patchApp(a, { archived: true });
+      S.apps = S.apps.filter(function (x) { return x.id !== a.id; });
+      audit('FUND:' + a.application_number, 'funding_application_archived', a.application_number + ': ' + a.title);
+      S.dirty = false; renderApps(); closeCard();
+      toast(a.application_number + ' archived.');
+    } catch (e) { saveFailed('archive', e); } finally { S.busy = false; }
+  }
+
+  // ---- Nation profile tab ---------------------------------------------------
+  function renderProfile() {
+    var host = el('fund_profile');
+    if (!S.profileLoaded) {
+      host.innerHTML = '<div class="fund-warn">The nation profile couldn’t be loaded. ' + esc(S.profileError) + '</div><button type="button" class="btn btn-primary" data-fund="reload">Try again</button>';
+      return;
+    }
+    var dis = canManage() ? '' : ' disabled', def = profileDefaults(), m = S.profileMeta;
+    host.innerHTML = '<p class="fund-note">Answers funders ask for again and again. Save them once here to have them ready for each application. '
+      + 'Don’t enter bank account details: those go straight into the funder’s own form.</p>'
+      + PROFILE_SECTIONS.map(function (sec) {
+        return '<div class="fund-sec"><div class="tic-section-h">' + esc(sec.title) + '</div><div class="tic-grid-2">' + sec.fields.map(function (f) {
+          var v = S.profile[f.k] !== undefined ? S.profile[f.k] : (def[f.k] || ''), attr = ' data-profile="' + f.k + '"' + dis, h;
+          if (f.type === 'region') h = '<select class="tic-input"' + attr + '>' + options(REGIONS, v, 'Select') + '</select>';
+          else if (f.type === 'select') h = '<select class="tic-input"' + attr + '>' + options(f.opts.reduce(function (o, x) { o[x] = x; return o; }, {}), v, 'Select') + '</select>';
+          else h = '<input class="tic-input" maxlength="300" type="' + (f.type || 'text') + '"' + (f.type === 'number' ? ' min="0" step="1"' : '')
+            + (f.type === 'tel' ? ' oninput="fmtPhone(this)"' : '') + (f.hint ? ' placeholder="' + esc(f.hint) + '"' : '') + ' value="' + esc(v) + '"' + attr + '/>';
+          return field(f.label, h, f.wide);
+        }).join('') + '</div></div>';
+      }).join('')
+      + '<div class="fund-actions">' + (canManage() ? '<button type="button" class="btn btn-primary" data-fund="save-profile">Save profile</button>' : '')
+      + '<span class="fund-saved" id="fp_saved" aria-live="polite">' + (m ? 'Last saved ' + esc(fmtDate(m.updated_at)) + (m.updated_by ? ' by ' + esc(m.updated_by) : '') : 'Not saved yet') + '</span></div>';
+  }
+  async function saveProfile() {
+    if (!canManage() || S.busy) return;
+    var data = Object.assign({}, S.profile);
+    el('fund_profile').querySelectorAll('[data-profile]').forEach(function (i) { data[i.getAttribute('data-profile')] = i.value.trim(); });
+    var bad = [].slice.call(el('fund_profile').querySelectorAll('[data-profile]')).filter(function (i) { return !i.checkValidity(); })[0];
+    if (bad) { bad.reportValidity(); return; }
+    S.busy = true;
+    try {
+      var row = { id: 1, data: data, updated_by: me(), updated_at: new Date().toISOString() };
+      await rest('housing_funding_profile?on_conflict=id', { method: 'POST', headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(row) });
+      S.profile = data; S.profileMeta = row; S.profileDirty = false;
+      audit('FUND:PROFILE', 'funding_profile_updated', 'Funding nation profile updated');
+      renderProfile();
+      toast('Nation profile saved.');
+    } catch (e) { saveFailed('profile', e); } finally { S.busy = false; }
+  }
+
+  // ---- tabs + events --------------------------------------------------------
+  function setTab(name) {
+    S.tab = name;
+    document.querySelectorAll('.fund-tab').forEach(function (b) {
+      var on = b.getAttribute('data-tab') === name;
+      b.classList.toggle('is-on', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    ['programs', 'applications', 'profile'].forEach(function (t) { el('fund_' + t).classList.toggle('is-on', t === name); });
+  }
+  async function loadAll() {
+    await Promise.all([loadCatalogue(), loadApps(), loadProfile()]);
+    if (!S.filters.region) S.filters.region = regionCode(S.profile.province) || profileDefaults().province;
+    renderPrograms(); renderApps(); renderProfile();
+  }
+  var ACTIONS = {
+    tab: function (b) { setTab(b.getAttribute('data-tab')); },
+    program: function (b) { openProgram(b.getAttribute('data-id')); },
+    start: function (b) { startApplication(b.getAttribute('data-id')); },
+    application: function (b) { openApplication(b.getAttribute('data-id')); },
+    save: saveApplication, archive: archiveApplication, close: closeCard,
+    'save-profile': saveProfile, reload: loadAll
+  };
+  function bind() {
+    document.addEventListener('click', function (e) {
+      var b = /** @type {HTMLElement} */ (e.target).closest('[data-fund]');
+      if (b && ACTIONS[b.getAttribute('data-fund')]) ACTIONS[b.getAttribute('data-fund')](b);
+    });
+    function onEdit(e) {
+      var t = /** @type {HTMLInputElement} */ (e.target), key = t.getAttribute && t.getAttribute('data-fund-filter');
+      if (key) { S.filters[key] = t.value; renderProgramGrid(); return; }
+      if (t.hasAttribute && t.hasAttribute('data-fund-money')) fmtCurrency(t);
+      if (t.closest && t.closest('#fundModal') && S.openApp) { S.dirty = true; var s = el('fa_saved'); if (s) s.textContent = 'Unsaved changes'; }
+      if (t.hasAttribute && t.hasAttribute('data-profile')) { S.profileDirty = true; el('fp_saved').textContent = 'Unsaved changes'; }
+    }
+    document.addEventListener('input', onEdit);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && el('fundModal').classList.contains('is-open') && !document.querySelector('.modal-z-1100.is-open')) closeCard();
+    });
+    window.addEventListener('beforeunload', function (e) { if (S.dirty || S.profileDirty) { e.preventDefault(); e.returnValue = ''; } });
+  }
+
+  // ---- boot (mirrors projects-init.js) --------------------------------------
+  function blocked() {
+    if (window.CLFN_MODULES && !window.CLFN_MODULES.isEnabled(MODULE_KEY)) {
+      if (typeof showModuleDisabledNotice === 'function') showModuleDisabledNotice('Funding');
+      else window.location.href = 'housing.html';
+      return true;
+    }
+    return false;
+  }
+  (async function init() {
+    try {
+      var token = sessionStorage.getItem('clfn_housing_token');
+      if (!token) { window.location.href = 'index.html'; return; }
+      var savedRole = sessionStorage.getItem('clfn_housing_role') || 'housing_employee_l1';
+      HOUSING_HEADERS['Authorization'] = 'Bearer ' + token;
+      HOUSING_SESSION.accessToken = token; HOUSING_SESSION.role = savedRole;
+      HOUSING_SESSION.name  = sessionStorage.getItem('clfn_housing_name') || '';
+      HOUSING_SESSION.email = sessionStorage.getItem('clfn_housing_email_session') || '';
+      window.currentRole = savedRole; window._realRole = savedRole;
+      try { await resolveHousingRole(); } catch (e) { console.warn('[funding] role resolve:', e); }
+      var r = HOUSING_SESSION.role || savedRole;
+      window.currentRole = r; window._realRole = r;
+
+      updateHeaderUser(r); updateRoleSwitcherVisibility(); renderHeaderNav(); applyRoleVisibility(r); setHeaderNavActive('admin');
+      document.body.style.opacity = '1';
+      // Settings carry the module switch, approval authority and the nation theme.
+      // This module is OFF by default, so it is checked only once they are loaded.
+      try { await loadHousingData(); } catch (e) { console.warn('[funding] data load:', e); }
+      initModuleEnablement();
+      if (blocked()) return;
+      initApprovalAuthority();
+      if (!canRead()) {
+        toast('Your account doesn’t have access to Funding.', 'error');
+        window.location.href = 'housing.html';
+        return;
+      }
+      bind();
+      el('fundingView').style.display = 'flex';
+      await loadAll();
+    } catch (e) {
+      console.error('[funding] init error:', e);
+    } finally { document.body.style.opacity = '1'; }
+  }());
+}());

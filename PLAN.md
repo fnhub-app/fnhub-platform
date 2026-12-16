@@ -971,6 +971,21 @@ allocating the project total across delivered units to set each unit's cost.
 
 ---
 
+## Phase FN — Funding module  ⏳ (FN1 built 2026-12)
+
+Goal: staff pick a funding program and the app prepares the application from its
+own records, with AI help on the wording. Staff review and submit; the app never
+submits. Code fills facts; AI never supplies counts, dollars, addresses or incomes.
+
+- **FN0 Forms** ✅ RRAP on-reserve mapped (`docs/funding/RRAP-ON-RESERVE-MATCH.md`).
+- **FN1 Foundation** ✅ `funding` module (off by default), applications table,
+  program picker, nation profile. Migration `20261216_funding_applications.sql`.
+- **FN2 First program (RRAP)** ⬜ home selection, filled answers marked From your
+  records / AI draft / Needs you, review, ED approval, export.
+- **FN3 Tracking** ⬜ submitted / awarded / declined; award becomes a Capital
+  Project grant (`data.grants[]`).
+- **FN4 More programs** ⬜
+
 ## Phase DEMO — Demo nation for marketing  ⬜ (planned)
 
 A permanently-live, self-contained instance at **`demo.fnhub.app`** running a
