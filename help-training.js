@@ -860,7 +860,7 @@
     <li>To remove a draft from the list, open it and choose <strong>Archive</strong>. Its record is kept.</li>
     </ol>
     <h2>Nation profile</h2>
-    <p>Save the legal name, business number, population, contacts and signing officers once. Don't enter bank account details: those go straight into the funder's own form.</p>
+    <p>Save the legal name, business number, population, contacts and signing officers once. Answers marked <strong>From Settings</strong> come from Nation settings (name, address, province, website, phone and email) and Config (band number). They follow those settings until you type something different here. Don't enter bank account details: those go straight into the funder's own form.</p>
   `;
 
   var MOD_PROJECTS = `

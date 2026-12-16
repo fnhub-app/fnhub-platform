@@ -165,15 +165,28 @@
       S.profileLoaded = true; S.profileError = '';
     } catch (e) { console.warn('[funding] profile:', e); S.profileError = explain(e); }
   }
-  // What the app already knows, offered only while a field is empty.
-  function profileDefaults() {
-    var n = /** @type {any} */ (window.NATION_CONFIG || {});
+  // The province isn't a field in Nation settings, so read it from the end of
+  // the mailing address ("..., ON  A0A 0A0") when no config value exists.
+  function regionFromAddress(addr) {
+    var m = /\b([A-Z]{2})\b[\s,]*(?:[A-Z]\d[A-Z][\s-]*\d[A-Z]\d)?[\s,]*(?:Canada)?\s*$/.exec(addr);
+    if (m && REGIONS[m[1]]) return m[1];
+    return Object.keys(REGIONS).find(function (k) { return addr.toLowerCase().indexOf(REGIONS[k].toLowerCase()) !== -1; }) || '';
+  }
+  // Answers already kept in Settings. They are shown until someone types a
+  // different answer here, and are never copied into the profile, so a later
+  // change in Settings carries through.
+  function settingsValues() {
+    var n = /** @type {any} */ (window.NATION_CONFIG || {}), s = /** @type {any} */ (window._appSettings || {}), o = s.nation_config_override || {};
+    if (typeof o === 'string') { try { o = JSON.parse(o) || {}; } catch (e) { o = {}; } }
+    var addr = String(n.mailing_address || [n.mailing_po_box, n.province, n.mailing_postal].filter(Boolean).join(', ')).trim().replace(/\s*\n+\s*/g, ', ');
     return {
-      legalName: n.display_name || '', province: regionCode(n.province),
-      mailingAddress: [n.mailing_po_box, n.province, n.mailing_postal].filter(Boolean).join(', '),
-      contactEmail: n.housing_email || ''
+      legalName: n.display_name || '', bandNumber: String(s.nation_band_number || ''),
+      province: regionCode(o.province || n.province) || regionFromAddress(addr),
+      mailingAddress: addr, website: n.website || '',
+      contactEmail: n.email || n.housing_email || '', contactPhone: n.phone || ''
     };
   }
+  function profileValue(k) { return S.profile[k] || settingsValues()[k] || ''; }
 
   // ---- numbering: FA-YYYY-NN ------------------------------------------------
   // Asks the database for the highest number, because archived applications keep
@@ -316,7 +329,7 @@
         title: p.name + ' ' + new Date().getFullYear(), status: 'draft',
         deadline: (p.deadline && p.deadline >= today()) ? p.deadline : null,
         data: { program: { url: p.url || '', amount: g.amount || p.amount || '', when: g.when || '', checked: g.checked || p.checked || '', need: g.need || [] },
-          checklist: {}, contact: S.profile.contactName || '', notes: '' },
+          checklist: {}, contact: profileValue('contactName'), notes: '' },
         created_by: me(), updated_by: me()
       });
       S.apps.unshift(row);
@@ -441,16 +454,17 @@
       host.innerHTML = '<div class="fund-warn">The nation profile couldn’t be loaded. ' + esc(S.profileError) + '</div><button type="button" class="btn btn-primary" data-fund="reload">Try again</button>';
       return;
     }
-    var dis = canManage() ? '' : ' disabled', def = profileDefaults(), m = S.profileMeta;
-    host.innerHTML = '<p class="fund-note">Answers funders ask for again and again. Save them once here to have them ready for each application. '
+    var dis = canManage() ? '' : ' disabled', def = settingsValues(), m = S.profileMeta;
+    host.innerHTML = '<p class="fund-note">Answers funders ask for again and again. Save them once here to have them ready for each application. Answers marked \u201cFrom Settings\u201d follow your Nation settings until you change them here. '
       + 'Don’t enter bank account details: those go straight into the funder’s own form.</p>'
       + PROFILE_SECTIONS.map(function (sec) {
         return '<div class="fund-sec"><div class="tic-section-h">' + esc(sec.title) + '</div><div class="tic-grid-2">' + sec.fields.map(function (f) {
-          var v = S.profile[f.k] !== undefined ? S.profile[f.k] : (def[f.k] || ''), attr = ' data-profile="' + f.k + '"' + dis, h;
+          var v = profileValue(f.k), attr = ' data-profile="' + f.k + '"' + dis, h;
           if (f.type === 'region') h = '<select class="tic-input"' + attr + '>' + options(REGIONS, v, 'Select') + '</select>';
           else if (f.type === 'select') h = '<select class="tic-input"' + attr + '>' + options(f.opts.reduce(function (o, x) { o[x] = x; return o; }, {}), v, 'Select') + '</select>';
           else h = '<input class="tic-input" maxlength="300" type="' + (f.type || 'text') + '"' + (f.type === 'number' ? ' min="0" step="1"' : '')
             + (f.type === 'tel' ? ' oninput="fmtPhone(this)"' : '') + (f.hint ? ' placeholder="' + esc(f.hint) + '"' : '') + ' value="' + esc(v) + '"' + attr + '/>';
+          if (def[f.k] && v === def[f.k]) h += '<span class="fund-saved">From Settings</span>';
           return field(f.label, h, f.wide);
         }).join('') + '</div></div>';
       }).join('')
@@ -459,8 +473,11 @@
   }
   async function saveProfile() {
     if (!canManage() || S.busy) return;
-    var data = Object.assign({}, S.profile);
-    el('fund_profile').querySelectorAll('[data-profile]').forEach(function (i) { data[i.getAttribute('data-profile')] = i.value.trim(); });
+    var data = Object.assign({}, S.profile), def = settingsValues();
+    el('fund_profile').querySelectorAll('[data-profile]').forEach(function (i) {
+      var k = i.getAttribute('data-profile'), v = i.value.trim();
+      if (v && v !== def[k]) data[k] = v; else delete data[k];   // matches Settings: keep following it
+    });
     var bad = [].slice.call(el('fund_profile').querySelectorAll('[data-profile]')).filter(function (i) { return !i.checkValidity(); })[0];
     if (bad) { bad.reportValidity(); return; }
     S.busy = true;
@@ -485,7 +502,7 @@
   }
   async function loadAll() {
     await Promise.all([loadCatalogue(), loadApps(), loadProfile()]);
-    if (!S.filters.region) S.filters.region = regionCode(S.profile.province) || profileDefaults().province;
+    if (!S.filters.region) S.filters.region = profileValue('province');
     renderPrograms(); renderApps(); renderProfile();
   }
   var ACTIONS = {
