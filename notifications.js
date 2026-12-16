@@ -1919,11 +1919,13 @@ async function _generateApplicationPdfBase64(mode) {
   var incomeRows = 0;
   document.querySelectorAll('#incomeList .rrow').forEach(function(r, i){
     var sels = r.querySelectorAll('select');
-    var nums = r.querySelectorAll('input[type="number"]');
+    var amtEl = r.querySelector('[data-role="incAmt"]');
+    var perEl = r.querySelector('[data-role="incPeriod"]');
     var txts = r.querySelectorAll('input[type="text"]');
     var person = sels[0] ? sels[0].value : '';
     var type   = sels[1] ? sels[1].value : '';
-    var amt    = nums[0] && nums[0].value ? fmtCur(nums[0].value) : '';
+    var amt    = amtEl && amtEl.value ? fmtCur(amtEl.value) : '';
+    if (amt && perEl && perEl.value) amt += perEl.value === 'annual' ? ' / year' : ' / month';
     var emp    = txts[0] ? txts[0].value : '';
     row(person || ('Income ' + (i + 1)),
         type + (amt ? ' — ' + amt : '') + (emp ? ' · ' + emp : ''));

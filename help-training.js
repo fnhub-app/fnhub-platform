@@ -32,12 +32,13 @@
   // BUMP THIS whenever the procedures are updated to match app changes so staff
   // can see how current the guidance is. A single doc may override it with its
   // own `rev` field once its content diverges from the rest of the set.
-  var SOP_REVISION = '2026-12-15';
+  var SOP_REVISION = '2026-12-16';
 
   // Revision history shown at the foot of every document. Add a new entry
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-16', change: 'Housing applications: the income <strong>amount and period</strong> (per month or per year) are now kept when an application is saved and reopened. An income amount needs a period before you can move to the next step.' },
     { date: '2026-12-15', change: 'Contractor card: shows <strong>when each key contact was invited to the Contractor Portal</strong>, who invited them, when the invite expires, and their first and <strong>last login</strong>, with a summary under the contractor&rsquo;s name. The <strong>Tenant card</strong> shows the same for the community portal.' },
     { date: '2026-12-15', change: 'Contracting (Maintenance Requests and RFQs): entering a <strong>Subcontractors</strong> amount now requires linking a subcontractor from the contractor registry. Every linked subcontractor needs a current WSIB clearance and at least $2,000,000 of current liability insurance on their contractor file before the contract can be generated.' },
     { date: '2026-12-15', change: 'Contractors are now <strong>texted automatically</strong> when an approved Maintenance Request is added to their Contractor Portal (final approval, RFQ award, or a switch to a different contractor). Drafts and requests awaiting approval do not text. Turn it off or edit the wording in Settings &rarr; Notifications.' },
@@ -294,7 +295,7 @@
     <li><strong>Choose the type</strong> (New Housing, Transfer Request, or File Update). This decides which steps you see &mdash; File Updates and Transfers automatically skip the Income, References/Emergency Contacts, and Pets steps.</li>
     <li><strong>Applicant details.</strong> Enter the main applicant's name, date of birth, contact information, band/membership details, and current housing situation. Fields with a red <span class="r">*</span> are required and block submission while blank (the required set is configured in Settings &rarr; Required Fields).</li>
     <li><strong>Household members.</strong> Add everyone who will live in the unit (name, relationship, date of birth). Household size feeds the overcrowding and bedroom-need calculations.</li>
-    <li><strong>Income</strong> (New Housing only). Record each income source and type &mdash; the income type also decides the rent pathway later.</li>
+    <li><strong>Income</strong> (New Housing only). Record each income source, type and amount, and choose whether the amount is <strong>per month or per year</strong> &mdash; the income type also decides the rent pathway later.</li>
     <li><strong>References &amp; emergency contacts</strong> (New Housing only). Add the references and emergency contacts requested.</li>
     <li><strong>Pets</strong> (New Housing only), if your nation collects them.</li>
     <li><strong>Documents.</strong> Upload supporting files &mdash; ID, income proof, medical or overcrowding letters. Drag-and-drop or browse; each file is kept with the application.</li>

@@ -383,7 +383,19 @@ function _rowErrorLabel(field, rowIdx) {
             : 'Row ' + rowIdx;
   return prefix + ': ' + field.label.replace(/^Pet\s+|^Reference:\s*|^Household.*?:\s*|^Income.*?:\s*/i, '').toLowerCase() + ' is required.';
 }
-function validateStep1() { return _validateDynamicStep(1, 'sec_step1'); }
+function validateStep1() {
+  var errs = _validateDynamicStep(1, 'sec_step1');
+  // An amount with no period is ambiguous ($2,000 a month or a year?).
+  document.querySelectorAll('#incomeList .rrow').forEach(function(row, i){
+    var person = row.querySelector('[data-role="person"]');
+    var amt    = row.querySelector('[data-role="incAmt"]');
+    var period = row.querySelector('[data-role="incPeriod"]');
+    if (person && person.value && amt && amt.value.trim() && period && !period.value) {
+      errs.push('Income record ' + (i + 1) + ': choose per month or per year for the income amount.');
+    }
+  });
+  return errs;
+}
 function validateStep3() { return _validateDynamicStep(3, 'sec_step3'); }
 function validateStep4() { return _validateDynamicStep(4, 'sec_step4'); }
 function validateStep5() {
@@ -710,7 +722,7 @@ function addIncome(){
     +'<div class="fg c2">'
     +'<div class="f"><label>Primary Income &amp; Period <span class="r">*</span></label>'
     +'<div style="display:flex;gap:6px;align-items:center;">'
-    +'<input type="text" placeholder="$0" oninput="fmtCurrency(this)" inputmode="numeric" style="flex:1;"/>'
+    +'<input data-role="incAmt" type="text" placeholder="$0" oninput="fmtCurrency(this)" inputmode="numeric" style="flex:1;"/>'
     +'<select data-role="incPeriod" required style="width:110px;padding:8px 6px;border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:6px;"><option value="">— Period * —</option><option value="month">/ Month</option><option value="annual">/ Year</option></select>'
     +'</div></div>'
     +'<div class="f"><label>Other / Additional Income</label>'
@@ -1060,24 +1072,21 @@ function saveApplicationRecord(opts){
     var person=row.querySelector('[data-role="person"]');
     var type=row.querySelector('[data-role="incType"]');
     var empName=row.querySelector('[data-role="empName"]');
-    // grab primary income amount — first currency input inside amount_grp
-    var amtGrp=row.querySelector('[data-grp="amount_grp"]');
-    var amt=amtGrp?amtGrp.querySelector('input[type="text"]'):null;
+    var amt=row.querySelector('[data-role="incAmt"]');
+    var period=row.querySelector('[data-role="incPeriod"]');
     if(person&&person.value){
-      incomes.push({
+      var entry={
         person:person.value||'Applicant',
         incomeType:(type&&type.value)||'',
         employer:(empName&&empName.value)||'',
         primaryAmt:amt?parseFloat((amt.value||'').replace(/[^0-9.]/g,''))||null:null
-      });
+      };
+      // 'month' | 'annual' — without it the amount can't be interpreted. Left
+      // off when unknown (records saved before the period was stored).
+      if(period&&period.value) entry.incomePeriod=period.value;
+      incomes.push(entry);
     }
   });
-  // Fallback: read from any income inputs
-  if(!incomes.length){
-    var incType=document.querySelector('#incomeList select');
-    var incAmt=document.querySelector('#incomeList input[type="number"]');
-    if(incType&&incType.value) incomes.push({person:'Applicant',incomeType:incType.value,employer:'',primaryAmt:incAmt?parseFloat(incAmt.value)||null:null});
-  }
 
   // Collect habitants
   var habitants=[];
@@ -1519,10 +1528,11 @@ function popReview(){
   var incomeRows = [];
   document.querySelectorAll('#incomeList .rrow').forEach(function(r){
     var sels = r.querySelectorAll('select');
-    var inputs = r.querySelectorAll('input[type="text"],input[type="number"]');
+    var amtEl  = r.querySelector('[data-role="incAmt"]');
+    var perEl  = r.querySelector('[data-role="incPeriod"]');
     var person = sels[0]?sels[0].value:'';
     var type   = sels[1]?sels[1].value:'';
-    var amt    = inputs[0]?inputs[0].value:'';
+    var amt    = (amtEl && amtEl.value) ? '$' + amtEl.value + (perEl && perEl.value ? (perEl.value === 'annual' ? ' / year' : ' / month') : '') : '';
     if(person||type) incomeRows.push(row((person||'Income')+(type?' — '+type:''), amt||'On file'));
   });
   if(incomeRows.length) {

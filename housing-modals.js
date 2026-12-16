@@ -3381,16 +3381,36 @@ window.openEditModal = function(appId) {
         var row  = rows[rows.length - 1];
         var sels = row.querySelectorAll('select');
         var txts = row.querySelectorAll('input[type="text"]');
-        var nums = row.querySelectorAll('input[type="number"]');
-        if(sels[0]) sels[0].value = inc.person    || 'Applicant';
+        // Set a select, adding the stored value as an option when it isn't one
+        // (portal rows carry the member's name as the person). A blank person
+        // would make the whole row drop out on the next save.
+        var setSel = function(el, val){
+          if(!el) return;
+          el.value = val;
+          if(val && el.value !== val){
+            var o = document.createElement('option');
+            o.value = val; o.textContent = val;
+            el.appendChild(o); el.value = val;
+          }
+        };
+        var incType = (window.INCOME_TYPE_CANON && window.INCOME_TYPE_CANON[inc.incomeType]) || inc.incomeType || '';
+        setSel(sels[0], inc.person || 'Applicant');
         // Programmatic .value assignment doesn't fire change events, so the
         // dependent dropdowns (Income Type, Employment Status) stay disabled.
         // Trigger the same handler addIncome wires to the onchange so they
         // re-enable when the form is repopulated from a saved application.
         if(sels[0] && typeof onIncomePersonChange === 'function') onIncomePersonChange(sels[0]);
-        if(sels[1]) sels[1].value = inc.incomeType || '';
+        setSel(sels[1], incType);
+        // Reveals the employer / amount groups for this type.
+        if(sels[1] && typeof onIncomeTypeChange === 'function') onIncomeTypeChange(sels[1]);
         if(txts[0]) txts[0].value = inc.employer   || '';
-        if(nums[0]) nums[0].value = inc.primaryAmt  || '';
+        var amtEl = row.querySelector('[data-role="incAmt"]');
+        if(amtEl){
+          amtEl.value = inc.primaryAmt || '';
+          if(typeof fmtCurrency === 'function') fmtCurrency(amtEl);
+        }
+        var perEl = row.querySelector('[data-role="incPeriod"]');
+        if(perEl) perEl.value = inc.incomePeriod || '';
       });
     }
   }
