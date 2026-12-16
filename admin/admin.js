@@ -616,6 +616,7 @@
     { k:'addnation', grp:'Overview', label:'Add a nation',  icon:ICO.add,    eyebrow:'Control Plane', title:'Add a nation',     sub:'Register a nation in the platform directory' },
     { k:'migrations',grp:'Overview', label:'Migrations',    icon:ICO.db,     eyebrow:'Control Plane', title:'Fleet migrations', sub:'Run a SQL migration across every nation' },
     { k:'business',  grp:'Business', label:'Business profile', icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>', eyebrow:'Business', title:'Business profile', sub:'Logo, business name, address and contacts used on invoices and contracts' },
+    { k:'marketing', grp:'Business', label:'Marketing',     icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11v2a2 2 0 0 0 2 2h2l5 4V5L7 9H5a2 2 0 0 0-2 2z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>', eyebrow:'Business', title:'Marketing', sub:'Nations directory, contacts and relationships' },
     { k:'resellers', grp:'Business', label:'Resellers',     icon:ICO.users,  eyebrow:'Business',      title:'Resellers',        sub:'Agreements, commission statements, and sales' },
     { k:'bookkeeping', grp:'Business', label:'Bookkeeping', icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h12a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2z"/><path d="M18 20a2 2 0 0 0 2-2V8"/><path d="M8 8h6M8 12h6M8 16h4"/></svg>', eyebrow:'Business', title:'Bookkeeping', sub:'Double-entry ledger, HST, and Trial Balance / P&amp;L / Balance Sheet' },
     { k:'businessplan', grp:'Business', label:'Business plan', icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>', eyebrow:'Business', title:'Business plan', sub:'Projections, cash flow, budget vs actual, and a presentable PDF / deck' },
@@ -944,6 +945,7 @@
       +   panel('migrations', migrationsCard(nations), false)
       // Business profile + Resellers render lazily (reseller.js) on first open.
       +   panel('business', '<div id="biz-root"><p class="sub" style="margin-top:14px;">Loading&hellip;</p></div>', false)
+      +   panel('marketing', '<div id="mk-root"><p class="sub" style="margin-top:14px;">Loading&hellip;</p></div>', false)
       +   panel('resellers', '<div id="rs-root"><p class="sub" style="margin-top:14px;">Loading…</p></div>', false)
       +   panel('bookkeeping', '<div id="bk-root"><p class="sub" style="margin-top:14px;">Loading&hellip;</p></div>', false)
       +   panel('businessplan', '<div id="bp-root"><p class="sub" style="margin-top:14px;">Loading&hellip;</p></div>', false)
@@ -2198,6 +2200,7 @@
     if (name === 'support' && typeof window.renderPlatformSupport === 'function') window.renderPlatformSupport();
     if (name === 'requests' && typeof window.renderBuildTickets === 'function') window.renderBuildTickets();
     if (name === 'pricing'  && typeof window.renderPricing === 'function') window.renderPricing();
+    if (name === 'marketing' && typeof window.renderMarketing === 'function') window.renderMarketing();
     if (name === 'library'  && typeof window.renderLibrary === 'function') window.renderLibrary();
   };
 

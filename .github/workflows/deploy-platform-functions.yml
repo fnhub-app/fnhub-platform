@@ -17,6 +17,10 @@ name: Deploy platform (control-plane) Edge Functions
 #   - scrape-travel-rates   (admin calls it; keep JWT verification ON) - fetches the
 #                           current NJC Travel Directive rates for the Travel rate
 #                           schedule card. Read-only (no DB write); uses ANTHROPIC_API_KEY.
+#   - crm-directory-refresh (pg_cron + the Marketing tab call it; JWT verification OFF,
+#                           gates itself on x-cron-secret OR a super-admin JWT) -
+#                           monthly nations directory update. Uses CRON_SECRET and
+#                           ANTHROPIC_API_KEY. Schedule: supabase/platform/crm_schedule.sql.
 #
 # These are excluded from deploy-supabase-functions.yml (which targets the
 # NATION project). This workflow reuses the same account-scoped
@@ -53,6 +57,7 @@ on:
       - 'supabase/functions/platform-finance-ocr/**'
       - 'supabase/functions/platform-mileage-distance/**'
       - 'supabase/functions/scrape-travel-rates/**'
+      - 'supabase/functions/crm-directory-refresh/**'
       - 'supabase/functions/_shared/**'
       - '.github/workflows/deploy-platform-functions.yml'
   workflow_dispatch:
@@ -122,4 +127,6 @@ jobs:
           supabase functions deploy platform-mileage-distance --project-ref "$REF" --yes
           echo "──── Deploying scrape-travel-rates to $REF (JWT verify ON; super-admin-gated NJC rate fetch) ────"
           supabase functions deploy scrape-travel-rates --project-ref "$REF" --yes
+          echo "──── Deploying crm-directory-refresh to $REF (JWT verify OFF; x-cron-secret or super-admin gated) ────"
+          supabase functions deploy crm-directory-refresh --project-ref "$REF" --no-verify-jwt --yes
           echo "Platform functions deployed."
