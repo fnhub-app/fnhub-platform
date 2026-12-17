@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-16', change: 'Funding: every application now has a <strong>Tracking</strong> tab to record when it was submitted, the funder&rsquo;s decision, and report dates. An award can be <strong>added to a Capital Project as a grant</strong>. The Section 95 Costs tab has a <strong>?</strong> beside each line that explains it.' },
     { date: '2026-12-16', change: 'Funding: the app now also <strong>fills in CMHC&rsquo;s Section 95 form</strong> from a Capital Project, its lots and your units, and estimates the lifetime subsidy. CMHC&rsquo;s 2025&ndash;26 form is built in; when CMHC sends a newer one, add it once on the Project tab.' },
     { date: '2026-12-16', change: 'Funding: the app now <strong>fills in the CMHC RRAP On-Reserve application</strong> from your units, inspections and Maintenance Requests. Staff check it, the ED approves it, then the CMHC checklist and portal answers can be downloaded.' },
     { date: '2026-12-16', change: 'New <strong>Funding</strong> module (off until your administrator turns it on): find housing programs, start funding applications, and save the Nation details funders ask for.' },
@@ -859,7 +860,7 @@
     <ol>
     <li>Open the program and click <strong>Start application</strong>. A draft opens with its own number.</li>
     <li>Enter the deadline, amount requested and person responsible, then tick each item as you gather it.</li>
-    <li>Click <strong>Save</strong>. The <strong>Applications</strong> tab shows every application and how many items are ready.</li>
+    <li>Click <strong>Save</strong>. The <strong>Applications</strong> tab shows every application, its next date, its amount and how many items are ready.</li>
     <li>To remove a draft from the list, open it and choose <strong>Archive</strong>. Its record is kept.</li>
     </ol>
     <h2>Let the app fill in an RRAP application</h2>
@@ -883,12 +884,22 @@
     <li>Choose the <strong>Capital Project</strong>. Its name, dates, lots, homes, awarded bids and ISC funding fill in any blanks. You can also fill everything in by hand.</li>
     <li>Complete the applicant, contact, project and declaration details. Pick the applicant name exactly as CMHC lists it.</li>
     <li>On <strong>Homes</strong>, fill in the first home, then click <strong>Copy building details to the other homes</strong>. Check the bedrooms and bathrooms of each home, then tick <strong>I've checked this home</strong>.</li>
-    <li>On <strong>Costs</strong>, enter the allocation from CMHC's letter, construction costs for the whole project, the Nation's share, the loan, and yearly operating costs for one home. Rents left blank use CMHC's minimum. The totals at the top show the estimated subsidy and whether it fits the allocation.</li>
+    <li>On <strong>Costs</strong>, enter the allocation from CMHC's letter, construction costs for the whole project, the Nation's share, the loan, and yearly operating costs for one home. Rents left blank use CMHC's minimum. The totals at the top show the estimated subsidy and whether it fits the allocation. Click the <strong>?</strong> beside any line to see what belongs there.</li>
     <li>On <strong>Documents</strong>, answer Yes only when the document is ready.</li>
     <li>On <strong>Review</strong>, fix anything listed. <strong>Download a draft copy</strong> lets you look at the form in Excel first. Then click <strong>Send for approval</strong> and let the approver know.</li>
     <li>After approval, download the form, open it in Excel and save it once so CMHC's own totals are worked out. Add anything CMHC shows in red, have it signed, then submit it with your documents in CMHC's portal.</li>
     </ol>
     <p>The subsidy in the app is an estimate. CMHC's spreadsheet gives the final figure. Never enter bank account numbers.</p>
+    <h2>Track an application after you submit it</h2>
+    <ol>
+    <li>Submit the application to the funder yourself. Then open it here and go to <strong>Tracking</strong>. RRAP and Section 95 applications must be approved first.</li>
+    <li>Enter the date submitted, any confirmation number and when you expect a decision, then click <strong>Record as submitted</strong>. Its answers can't be changed after that, unless you use <strong>Undo: not submitted</strong>.</li>
+    <li>When the funder answers, choose <strong>Awarded</strong>, <strong>Declined</strong> or <strong>We withdrew it</strong>, fill in the details and click <strong>Save decision</strong>.</li>
+    <li>For an award, add the report dates and deadlines in your funding agreement and click <strong>Save dates</strong>. Tick each one when it's done. The app shows the next date in the list but doesn't send reminders.</li>
+    <li>Click <strong>Add to a Capital Project</strong> to list the award with the project's grants. If staff already typed that grant into the project, choose it from the list so it isn't counted twice. The app shows the project's new budget before you confirm. This needs the Create / edit capital projects authority.</li>
+    <li>For Section 95, enter only the money that pays for construction, usually the loan. The lifetime subsidy is paid toward the loan over many years and isn't a construction budget.</li>
+    <li>If a decision was entered wrong, click <strong>Correct the decision</strong>. If the award is already in a project, remove that grant there first.</li>
+    </ol>
     <h2>Nation profile</h2>
     <p>Save the legal name, business number, population, contacts and signing officers once. Answers marked <strong>From Settings</strong> come from Nation settings (name, address, province, website, phone and email) and Config (band number). They follow those settings until you type something different here. Don't enter bank account details: those go straight into the funder's own form.</p>
   `;

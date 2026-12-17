@@ -8,6 +8,9 @@
  * app can fill in plug in through window.FUNDING_FORMS[<program id>] (RRAP is
  * funding-rrap.js); every other program is tracking only, so the UI must not
  * claim more.
+ * After approval, every application is tracked on the Tracking tab: submitted,
+ * then awarded, declined or withdrawn (data.tracking). An award can be added to a
+ * Capital Project as a grant.
  * All buttons use data-fund="<action>" with one delegated handler.
  * ============================================================ */
 
@@ -32,6 +35,8 @@
     draft: 'Draft', in_review: 'In review', approved: 'Approved to submit', submitted: 'Submitted',
     awarded: 'Awarded', declined: 'Declined', withdrawn: 'Withdrawn'
   };
+
+  var SENT = ['submitted', 'awarded', 'declined', 'withdrawn'];   // the funder has it
 
   var PROFILE_SECTIONS = [
     { title: 'Your Nation', fields: [
@@ -66,7 +71,8 @@
     tab: 'programs', catalogue: null, catalogueNote: '', catalogueError: '',
     apps: [], appsError: '', profile: {}, profileError: '', profileLoaded: false,
     filters: { q: '', region: '', use: '', group: '' },
-    openApp: null, form: null, formTab: 'details', dirty: false, profileDirty: false, busy: false
+    openApp: null, form: null, formTab: 'details', dirty: false, profileDirty: false, busy: false,
+    trackDirty: false, dates: [], projects: null   // Tracking tab
   };
 
   // ---- helpers --------------------------------------------------------------
@@ -108,7 +114,9 @@
     return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
   }
   function today() {
-    var d = new Date();
+    return isoDate(new Date());
+  }
+  function isoDate(d) {
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
   }
   function regionCode(v) {
@@ -290,10 +298,10 @@
     m.querySelector('.tic-close-btn').focus();
   }
   async function closeCard() {
-    if (S.openApp && S.dirty && !await showConfirm({ title: 'Close without saving?', message: 'Your changes to this application haven’t been saved.', confirmText: 'Close without saving', danger: true })) return;
+    if (S.openApp && (S.dirty || S.trackDirty) && !await showConfirm({ title: 'Close without saving?', message: 'Your changes to this application haven’t been saved.', confirmText: 'Close without saving', danger: true })) return;
     el('fundModal').classList.remove('is-open');
     el('fundModal').innerHTML = '';
-    S.openApp = null; S.form = null; S.dirty = false;
+    S.openApp = null; S.form = null; S.dirty = false; S.trackDirty = false;
   }
   function section(title, html) { return html ? '<div class="tic-section"><div class="tic-section-h">' + esc(title) + '</div>' + html + '</div>' : ''; }
   function list(items) { return (items && items.length) ? '<ul class="fund-list">' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''; }
@@ -374,17 +382,37 @@
         + '<button type="button" class="btn btn-primary" data-fund="tab" data-tab="programs">Browse programs</button>';
       return;
     }
-    host.innerHTML = '<div class="std-table-card"><table class="std-table"><thead><tr><th>Number</th><th>Application</th><th>Status</th><th>Deadline</th><th>Requested</th><th>Items ready</th></tr></thead><tbody>'
+    host.innerHTML = totalsHtml() + '<div class="std-table-card"><table class="std-table"><thead><tr><th>Number</th><th>Application</th><th>Status</th><th>Next date</th><th>Amount</th><th>Items ready</th></tr></thead><tbody>'
       + S.apps.map(function (a) {
-        var c = checklistCount(a);
+        var c = checklistCount(a), next = nextDate(a), won = a.status === 'awarded' && a.data.tracking.decision.amount;
         return '<tr class="clickable" data-fund="application" data-id="' + esc(a.id) + '">'
           + '<td><button type="button" class="btn btn-ghost btn-sm" data-fund="application" data-id="' + esc(a.id) + '">' + esc(a.application_number) + '</button></td>'
           + '<td><strong>' + esc(a.title) + '</strong><br><span class="fund-saved">' + esc(a.funder || a.program_name) + '</span></td>'
-          + '<td><span class="fund-pill">' + esc(STATUS[a.status] || a.status) + '</span></td>'
-          + '<td>' + (a.deadline ? esc(fmtDate(a.deadline)) : 'Not set') + '</td>'
-          + '<td>' + (a.amount_requested != null ? esc(formatCurrency(a.amount_requested)) : 'Not set') + '</td>'
+          + '<td><span class="fund-pill' + (a.status === 'awarded' ? ' fund-pill-key' : '') + '">' + esc(STATUS[a.status] || a.status) + '</span></td>'
+          + '<td>' + (next ? esc(fmtDate(next.date)) + '<br><span class="fund-saved' + (next.date < today() ? ' fund-late' : '') + '">' + esc(next.what) + (next.date < today() ? ' (past)' : '') + '</span>' : '') + '</td>'
+          + '<td>' + (won ? esc(formatCurrency(won)) + '<br><span class="fund-saved">Awarded</span>' : a.amount_requested != null ? esc(formatCurrency(a.amount_requested)) + '<br><span class="fund-saved">Requested</span>' : 'Not set') + '</td>'
           + '<td>' + (c.total ? c.done + ' of ' + c.total : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
+  }
+  // The next thing with a date: the deadline, the funder's decision, then reports.
+  function nextDate(a) {
+    var t = (a.data && a.data.tracking) || {};
+    if (['draft', 'in_review', 'approved'].indexOf(a.status) !== -1) return a.deadline ? { date: a.deadline, what: 'Deadline' } : null;
+    if (a.status === 'submitted') return t.submitted && t.submitted.expected ? { date: t.submitted.expected, what: 'Decision expected' } : null;
+    if (a.status !== 'awarded') return null;
+    var d = (t.dates || []).filter(function (x) { return !x.done; }).sort(function (x, y) { return x.date < y.date ? -1 : 1; })[0];
+    return d ? { date: d.date, what: d.what } : null;
+  }
+  function totalsHtml() {
+    function of(list) { return S.apps.filter(function (a) { return list.indexOf(a.status) !== -1; }); }
+    function card(label, value, meta) { return '<div class="kpi-card"><div class="kpi-label">' + label + '</div><div class="kpi-value">' + esc(value) + '</div><div class="kpi-meta">' + esc(meta) + '</div></div>'; }
+    var soon = new Date(); soon.setDate(soon.getDate() + 30);
+    var sent = of(['submitted']), won = of(['awarded']), due = S.apps.map(nextDate).filter(function (d) { return d && d.date <= isoDate(soon); });
+    var late = due.filter(function (d) { return d.date < today(); }).length;
+    return '<div class="kpi-strip">' + card('Being prepared', of(['draft', 'in_review', 'approved']).length, 'Not sent yet')
+      + card('Waiting for a decision', sent.length, formatCurrency(sent.reduce(function (t, a) { return t + (Number(a.amount_requested) || 0); }, 0)) + ' requested')
+      + card('Awarded', formatCurrency(won.reduce(function (t, a) { return t + (Number(a.data.tracking.decision.amount) || 0); }, 0)), won.length === 1 ? '1 application' : won.length + ' applications')
+      + card('Dates in the next 30 days', due.length - late, late ? late + ' already past' : 'None past') + '</div>';
   }
   function field(label, html, wide) { return '<label class="tic-field"' + (wide ? ' style="grid-column:1/-1;"' : '') + '><span class="tic-field-lbl">' + esc(label) + '</span>' + html + '</label>'; }
 
@@ -395,7 +423,7 @@
       return '<label class="fund-need"><input type="checkbox" data-need="' + i + '"' + ((d.checklist || {})[n.item] ? ' checked' : '') + dis + '/><span>' + esc(n.item) + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</span></label>';
     }).join('');
     return '<div class="fund-warn">' + (form ? form.intro
-        : 'Use this card to track what you’ve gathered. It doesn’t fill in the funder’s form or send anything to them.') + '</div>'
+        : 'Use this card to track what you’ve gathered. It doesn’t fill in the funder’s form or send anything to them. Once you’ve sent it, record that on the Tracking tab.') + '</div>'
       + section('Application', '<div class="tic-grid-2">'
         + field('Title', '<input class="tic-input" id="fa_title" maxlength="200" value="' + esc(a.title) + '"' + dis + '/>', true)
         + field('Deadline', '<input class="tic-input" id="fa_deadline" type="date" value="' + esc(a.deadline || '') + '"' + dis + '/>')
@@ -410,21 +438,21 @@
   function openApplication(id, tab) {
     var a = S.apps.find(function (x) { return x.id === id; }); if (!a) return;
     var edit = canManage() && a.status === 'draft', form = formFor(a.program_id), panels = detailsHtml(a, edit);
-    S.openApp = a; S.dirty = false; S.form = null; S.formTab = tab || 'details';
-    if (form) {
-      S.form = form.open(a, formContext(a, edit));
-      panels = '<div data-form-panel="details">' + panels + '</div>' + form.tabs.map(function (x) { return '<div data-form-panel="' + x[0] + '"></div>'; }).join('');
-    }
+    S.openApp = a; S.dirty = false; S.trackDirty = false; S.form = null;
+    S.formTab = tab || (SENT.indexOf(a.status) !== -1 ? 'tracking' : 'details');
+    if (form) S.form = form.open(a, formContext(a, edit));
+    var tabs = [['details', 'Details']].concat(form ? form.tabs : [], [['tracking', 'Tracking']]);
+    panels = tabs.map(function (x) { return '<div data-form-panel="' + x[0] + '">' + (x[0] === 'details' ? panels : x[0] === 'tracking' ? trackingHtml(a) : '') + '</div>'; }).join('');
     openShell(a.application_number, a.title, a.program_name, panels,
       (edit ? '<button type="button" class="btn btn-ghost" data-fund="archive">Archive</button>' : '')
       + '<span class="fund-saved" id="fa_saved" aria-live="polite"></span><span class="tic-footer-spacer"></span>'
       + '<button type="button" class="btn btn-ghost" data-fund="close">Close</button>'
       + (edit ? '<button type="button" class="btn btn-primary" data-fund="save">Save</button>' : ''));
-    if (!form) return;
-    el('fundModal').querySelector('.tic-hero').insertAdjacentHTML('afterend', '<div class="tic-tabs" role="tablist">' + [['details', 'Details']].concat(form.tabs).map(function (x) {
+    el('fundModal').querySelector('.tic-hero').insertAdjacentHTML('afterend', '<div class="tic-tabs" role="tablist">' + tabs.map(function (x) {
       return '<button type="button" class="tic-tab" role="tab" data-fund="form-tab" data-tab="' + x[0] + '">' + esc(x[1]) + '</button>';
     }).join('') + '</div>');
     showFormTab(S.formTab);
+    if (!form) return;
     var F = S.form;
     form.load(F).then(function () { if (S.form === F) renderForm(); });
   }
@@ -458,7 +486,7 @@
   function renderForm() {
     if (!S.form) return;
     if (S.openApp.status === 'draft') formFor(S.openApp.program_id).refresh(S.form);
-    if (S.formTab === 'details') return;
+    if (S.formTab === 'details' || S.formTab === 'tracking') return;
     var host = el('fundModal').querySelector('[data-form-panel="' + S.formTab + '"]');
     host.innerHTML = formFor(S.openApp.program_id).render(S.form, S.formTab);
   }
@@ -505,7 +533,7 @@
   async function saveApplication() {
     var a = S.openApp; if (!a || !canManage() || a.status !== 'draft' || S.busy) return false;
     var title = el('fa_title').value.trim();
-    if (!title) { if (S.form) showFormTab('details'); toast('Enter a title.', 'error'); el('fa_title').focus(); return false; }
+    if (!title) { showFormTab('details'); toast('Enter a title.', 'error'); el('fa_title').focus(); return false; }
     var snap = (a.data && a.data.program) || {}, checklist = {};
     el('fundModal').querySelectorAll('[data-need]').forEach(function (cb) {
       if (cb.checked) checklist[snap.need[+cb.getAttribute('data-need')].item] = true;
@@ -539,6 +567,184 @@
       S.dirty = false; renderApps(); closeCard();
       toast(a.application_number + ' archived.');
     } catch (e) { saveFailed('archive', e); } finally { S.busy = false; }
+  }
+
+  // ---- Tracking tab ---------------------------------------------------------
+  // Drawn once when the card opens, so switching tabs keeps what was typed.
+  function tkInput(label, id, value, o) {
+    o = o || {};
+    return field(label, '<input class="tic-input" id="' + id + '" maxlength="200"' + (o.date ? ' type="date"' : '') + (o.money ? ' inputmode="decimal" placeholder="$0" data-fund-money' : '')
+      + (o.max ? ' max="' + o.max + '"' : '') + ' value="' + esc(o.money ? (value ? Number(value).toLocaleString('en-CA') : '') : value || '') + '"/>');
+  }
+  function tkButton(action, text, cls) { return '<button type="button" class="btn ' + (cls || 'btn-ghost') + ' btn-sm" data-fund="' + action + '">' + text + '</button>'; }
+  function trackingHtml(a) {
+    var t = (a.data && a.data.tracking) || {}, sub = t.submitted || {}, dec = t.decision || {}, can = canManage(), form = formFor(a.program_id), html = '';
+    if (SENT.indexOf(a.status) === -1) {
+      if (a.status !== (form ? 'approved' : 'draft')) return '<p class="fund-note">Once this application is approved and you’ve sent it to the funder, record it here.</p>';
+      if (!can) return '<p class="fund-note">Not submitted yet.</p>';
+      return section('Submitted to the funder', '<p class="fund-note">The app doesn’t send anything. Submit the application yourself, then record it here. After that its answers can’t be changed.</p><div class="tic-grid-2">'
+        + tkInput('Date submitted', 'tk_sent', sub.date || today(), { date: true, max: today() }) + tkInput('Confirmation number, if you have one', 'tk_ref', sub.ref)
+        + tkInput('Decision expected by, if known', 'tk_expected', sub.expected, { date: true }) + '</div>' + '<div class="fund-actions">' + tkButton('tk-submit', 'Record as submitted', 'btn-primary') + '</div>');
+    }
+    if (a.status === 'submitted') {
+      html += can ? section('Submitted', '<div class="tic-grid-2">' + tkInput('Date submitted', 'tk_sent', sub.date, { date: true, max: today() }) + tkInput('Confirmation number', 'tk_ref', sub.ref)
+          + tkInput('Decision expected by', 'tk_expected', sub.expected, { date: true }) + '</div><div class="fund-actions">' + tkButton('tk-details', 'Save details') + tkButton('tk-unsubmit', 'Undo: not submitted') + '</div>')
+          + section('The funder’s decision', '<div class="tic-grid-2">' + field('Decision', '<select class="tic-input" id="tk_result">' + options({ awarded: 'Awarded', declined: 'Declined', withdrawn: 'We withdrew it' }, '', 'Waiting for a decision') + '</select>') + '</div><div id="tk_fields"></div>')
+        : section('Submitted', facts([['Date submitted', fmtDate(sub.date)], ['Confirmation number', sub.ref], ['Decision expected', fmtDate(sub.expected)]]));
+      return html;
+    }
+    html += section(STATUS[a.status], facts([['Amount awarded', dec.amount ? formatCurrency(dec.amount) : ''], ['Amount requested', a.amount_requested != null ? formatCurrency(a.amount_requested) : ''], ['Decision date', fmtDate(dec.date)],
+      ['Agreement number', dec.ref], ['Notes', dec.note], ['Submitted', fmtDate(sub.date)], ['Confirmation number', sub.ref], ['Recorded by', dec.by]])
+      + (can ? '<div class="fund-actions">' + tkButton('tk-correct', 'Correct the decision') + '</div>' : ''));
+    if (a.status === 'awarded') {
+      S.dates = (t.dates || []).map(function (x) { return Object.assign({}, x); });
+      html += section('Reports and deadlines', (can ? '<p class="fund-note">Add the dates in your funding agreement, such as progress reports and the last day to spend. The next one shows in the applications list.</p>' : '') + '<div id="tk_dates">' + datesHtml(can) + '</div>'
+        + (can ? '<div class="fund-actions">' + tkButton('tk-date-add', 'Add a date') + tkButton('tk-dates-save', 'Save dates', 'btn-primary') + '</div>' : ''));
+      html += section('Capital Project', '<div id="tk_project">' + projectHtml(a) + '</div>');
+    }
+    return html;
+  }
+  function decisionHtml(result, dec) {
+    if (!result) return '';
+    var note = { awarded: 'Conditions or notes', declined: 'Reason the funder gave', withdrawn: 'Why it was withdrawn' }[result];
+    return '<div class="tic-grid-2" style="margin-top:14px;">' + (result === 'awarded' ? tkInput('Amount awarded', 'tk_amount', dec.amount, { money: true }) + tkInput('Agreement number', 'tk_agreement', dec.ref) : '')
+      + tkInput(result === 'withdrawn' ? 'Date withdrawn' : 'Decision date', 'tk_date', dec.date || today(), { date: true, max: today() })
+      + field(note, '<textarea class="tic-textarea" id="tk_note" maxlength="3000">' + esc(dec.note || '') + '</textarea>', true) + '</div><div class="fund-actions">' + tkButton('tk-decide', 'Save decision', 'btn-primary') + '</div>';
+  }
+  function datesHtml(can) {
+    if (!S.dates.length) return '<p class="fund-note">No dates yet.</p>';
+    var dis = can ? '' : ' disabled';
+    return S.dates.map(function (d, i) {
+      return '<div class="fund-date"><input type="checkbox" data-tk-date="done" aria-label="Done"' + (d.done ? ' checked' : '') + dis + '/><input class="tic-input" data-tk-date="what" maxlength="120" aria-label="What is due" placeholder="Such as progress report" value="' + esc(d.what || '') + '"' + dis + '/>'
+        + '<input class="tic-input" data-tk-date="date" type="date" aria-label="Date" value="' + esc(d.date || '') + '"' + dis + '/>' + (can ? '<button type="button" class="btn btn-ghost btn-sm" data-fund="tk-date-del" data-i="' + i + '" aria-label="Remove this date">Remove</button>' : '') + '</div>';
+    }).join('');
+  }
+  function readDates() {
+    S.dates = [].slice.call(el('tk_dates').querySelectorAll('.fund-date')).map(function (row) {
+      function v(k) { return row.querySelector('[data-tk-date="' + k + '"]'); }
+      return { what: v('what').value.trim(), date: v('date').value, done: v('done').checked };
+    });
+  }
+  function val(id) { var x = el(id); return x ? x.value.trim() : ''; }
+  function problem(text, id) { toast(text, 'error'); if (el(id)) el(id).focus(); return true; }
+  // Save a tracking change. Unsaved edits on other tabs are saved first.
+  async function track(patch, action, message, status) {
+    if (S.dirty && !await saveApplication()) return;
+    var a = S.openApp; if (!a || !canManage() || S.busy) return;
+    S.busy = true;
+    try {
+      var body = { data: Object.assign({}, a.data, { tracking: Object.assign({}, a.data.tracking, patch) }) };
+      if (status) body.status = status;
+      var row = await patchApp(a, body);
+      S.apps = S.apps.map(function (x) { return x.id === row.id ? row : x; });
+      audit('FUND:' + row.application_number, action, row.application_number + ': ' + row.title);
+      renderApps(); openApplication(row.id, 'tracking');
+      toast(message);
+    } catch (e) { saveFailed('tracking', e); } finally { S.busy = false; }
+  }
+  function readSubmitted() {
+    var d = { date: val('tk_sent'), ref: val('tk_ref'), expected: val('tk_expected') };
+    if (!d.date) return problem('Enter the date it was submitted.', 'tk_sent') && null;
+    if (d.date > today()) return problem('The date submitted can’t be in the future.', 'tk_sent') && null;
+    if (d.expected && d.expected < d.date) return problem('The decision date can’t be before the date submitted.', 'tk_expected') && null;
+    return Object.assign(d, { by: me(), at: new Date().toISOString() });
+  }
+  function trackSubmit() {
+    var d = readSubmitted(), a = S.openApp;
+    if (d && a.status === (formFor(a.program_id) ? 'approved' : 'draft')) return track({ submitted: d }, 'funding_application_submitted', 'Recorded as submitted.', 'submitted');
+  }
+  function trackDetails() { var d = readSubmitted(); if (d) return track({ submitted: d }, 'funding_tracking_updated', 'Saved.'); }
+  function trackDecide() {
+    var a = S.openApp, result = val('tk_result'), d = /** @type {any} */ ({ result: result, date: val('tk_date'), note: val('tk_note'), by: me(), at: new Date().toISOString() });
+    if (['awarded', 'declined', 'withdrawn'].indexOf(result) === -1) return;
+    if (result === 'awarded') {
+      d.amount = parseCurrency(val('tk_amount')); d.ref = val('tk_agreement');
+      if (!(d.amount > 0)) return problem('Enter the amount awarded.', 'tk_amount');
+    }
+    if (!d.date) return problem('Enter the date.', 'tk_date');
+    if (d.date > today()) return problem('The date can’t be in the future.', 'tk_date');
+    if (d.date < ((a.data.tracking.submitted || {}).date || '')) return problem('The date can’t be before the date submitted.', 'tk_date');
+    return track({ decision: d }, 'funding_application_' + result, STATUS[result] + '. Decision saved.', result);
+  }
+  function trackDates() {
+    readDates();
+    if (S.dates.some(function (d) { return !d.what || !d.date; })) { toast('Give each item a name and a date, or remove it.', 'error'); return; }
+    return track({ dates: S.dates }, 'funding_tracking_updated', 'Dates saved.');
+  }
+  async function trackUnsubmit() {
+    var a = S.openApp, back = formFor(a.program_id) ? 'approved' : 'draft';
+    if (await showConfirm({ title: 'Mark as not submitted?', message: 'It goes back to “' + STATUS[back] + '”. The details you entered are kept.', confirmText: 'Mark as not submitted' })) return track({}, 'funding_submission_undone', 'Marked as not submitted.', back);
+  }
+  async function trackCorrect() {
+    var a = S.openApp, g = a.data.tracking.grant;
+    if (g) {   // the project's budget counts this award, so it has to come out there first
+      try {
+        var p = (await rest('housing_projects?select=id,data&id=eq.' + encodeURIComponent(g.projectId)) || [])[0];
+        if (p && ((p.data && p.data.grants) || []).some(function (x) { return x.id === g.grantId; })) { toast('This award is in the budget of ' + g.projectNumber + '. Remove that grant in the Capital Project first.', 'error'); return; }
+      } catch (e) { saveFailed('project check', e); return; }
+    }
+    if (await showConfirm({ title: 'Correct the decision?', message: 'It goes back to “Submitted” so you can enter the decision again.', confirmText: 'Correct it' })) return track({ grant: null }, 'funding_decision_reopened', 'Enter the decision again.', 'submitted');
+  }
+
+  // ---- an award becomes a Capital Project grant (housing_projects.data.grants) --
+  function canLink() { return canManage() && moduleOn('projects') && APPROVAL_AUTHORITY.can('manageProjects', window.currentRole || ''); }
+  function projectHtml(a) {
+    var g = a.data.tracking.grant;
+    if (g) return '<p class="fund-note">Added to <a href="projects.html?project=' + encodeURIComponent(g.projectId) + '">' + esc(g.projectNumber) + ', ' + esc(g.projectName) + '</a> as a grant of ' + esc(formatCurrency(g.amount)) + '.</p>';
+    if (!canLink()) return '<p class="fund-note">Not added to a Capital Project.</p>';
+    return '<p class="fund-note">Add this award to a project’s grants, so its budget and payment requests count it.</p><div class="fund-actions">' + tkButton('tk-project', 'Add to a Capital Project') + '</div>';
+  }
+  function grantsOf(p) { return (p.data && p.data.grants) || []; }
+  function projectName(p) { return [p.project_number, p.name].filter(Boolean).join(', '); }
+  async function openProjectPicker() {
+    var a = S.openApp, host = el('tk_project'), form = formFor(a.program_id), dec = a.data.tracking.decision;
+    host.innerHTML = '<p class="fund-note" role="status">Loading projects…</p>';
+    try {
+      S.projects = (await rest('housing_projects?select=id,project_number,name,status,budget,funding_source,data,updated_at&archived=eq.false&order=created_at.desc&limit=500') || []).filter(function (p) { return p.status !== 'cancelled'; });
+    } catch (e) { console.error('[funding] projects:', e); if (S.openApp === a) { host.innerHTML = projectHtml(a); toast('Projects couldn’t be loaded. ' + explain(e), 'error'); } return; }
+    if (S.openApp !== a) return;
+    // An earlier try may have reached the project but not this application.
+    var had = S.projects.filter(function (p) { return grantsOf(p).some(function (g) { return g.fundingAppId === a.id; }); })[0];
+    if (had) return saveLink(had, grantsOf(had).filter(function (g) { return g.fundingAppId === a.id; })[0]);
+    if (!S.projects.length) { host.innerHTML = '<p class="fund-note">There are no Capital Projects yet. <a href="projects.html">Create one</a>, then come back here.</p>'; return; }
+    var own = (form && a.data[form.key] && a.data[form.key].projectId) || '';
+    host.innerHTML = (form && form.grantNote ? '<div class="fund-warn">' + form.grantNote + '</div>' : '') + '<div class="tic-grid-2">'
+      + field('Project', '<select class="tic-input" id="tk_prj"><option value="">Select</option>' + S.projects.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === own ? ' selected' : '') + '>' + esc(projectName(p)) + '</option>'; }).join('') + '</select>')
+      + field('Grant', '<select class="tic-input" id="tk_grant"></select>') + tkInput('Amount for the project', 'tk_prj_amount', form && form.grantNote ? '' : dec.amount, { money: true })
+      + '</div><div class="fund-actions">' + tkButton('tk-link', 'Add to the project', 'btn-primary') + tkButton('tk-project-cancel', 'Cancel') + '</div>';
+    grantChoices();
+  }
+  // Staff may already have typed this grant into the project, so offer to update it.
+  function grantChoices() {
+    var p = S.projects.find(function (x) { return x.id === val('tk_prj'); });
+    el('tk_grant').innerHTML = '<option value="">Add as a new grant</option>' + (p ? grantsOf(p) : []).filter(function (g) { return g.id && !g.fundingAppId; }).map(function (g) {
+      return '<option value="' + esc(g.id) + '">Already listed: ' + esc((g.source || 'Grant') + ', ' + formatCurrency(g.amount || 0)) + '</option>';
+    }).join('');
+  }
+  async function linkAward() {
+    var a = S.openApp, dec = a.data.tracking.decision, p = S.projects.find(function (x) { return x.id === val('tk_prj'); }), gid = val('tk_grant'), amount = parseCurrency(val('tk_prj_amount'));
+    if (!canLink() || S.busy) return;
+    if (!p) return problem('Choose a project.', 'tk_prj');
+    if (!(amount > 0)) return problem('Enter the amount for the project.', 'tk_prj_amount');
+    var mine = { amount: amount, reference: dec.ref || '', fundingAppId: a.id, fundingAppNumber: a.application_number }, grant = null;
+    var grants = grantsOf(p).map(function (g) { return g.id === gid && gid ? (grant = Object.assign({}, g, mine, { reference: dec.ref || g.reference || '' })) : g; });
+    if (!grant) grants.push(grant = Object.assign({ id: crypto.randomUUID(), source: a.funder || a.program_name }, mine));
+    // Same rule as projects-init.js: with grants listed, the budget is their total.
+    var budget = Math.round(grants.reduce(function (t, g) { return t + (Number(g.amount) || 0); }, 0) * 100) / 100, was = Number(p.budget) || 0;
+    if (!await showConfirm({ title: 'Add to ' + esc(p.project_number || p.name) + '?', confirmText: 'Add to the project',
+      message: 'The project’s budget ' + (was === budget ? 'stays at ' + esc(formatCurrency(budget)) : 'changes from ' + esc(formatCurrency(was)) + ' to ' + esc(formatCurrency(budget))) + ', the total of its grants.' + (was > 0 && grants.length === 1 && !gid ? ' It has no other grants listed. If other money pays for the rest, add that to the project’s grants too.' : '') })) return;
+    S.busy = true;
+    try {
+      var rows = await rest('housing_projects?id=eq.' + encodeURIComponent(p.id) + '&updated_at=eq.' + encodeURIComponent(p.updated_at), { method: 'PATCH', headers: headers({ Prefer: 'return=representation' }),
+        body: JSON.stringify({ data: Object.assign({}, p.data, { grants: grants }), budget: budget, funding_source: grants.map(function (g) { return g.source; }).filter(Boolean).join(', '), updated_at: new Date().toISOString() }) });
+      if (!rows || !rows.length) { toast('That project was just changed by someone else. Choose it again.', 'error'); S.busy = false; return openProjectPicker(); }
+      audit('PRJ:' + p.id, 'project_grant_from_funding', projectName(p) + ': ' + formatCurrency(amount) + ' from ' + a.application_number);
+    } catch (e) { saveFailed('project grant', e); return; } finally { S.busy = false; }
+    return saveLink(p, grant);
+  }
+  function saveLink(p, g) {
+    readDates();   // keep dates typed but not saved yet
+    return track({ dates: S.dates.filter(function (d) { return d.what && d.date; }), grant: { projectId: p.id, projectNumber: p.project_number || 'Project', projectName: p.name, grantId: g.id, amount: Number(g.amount) || 0, by: me(), at: new Date().toISOString() } }, 'funding_award_linked', 'Added to ' + projectName(p) + '.');
   }
 
   // ---- Nation profile tab ---------------------------------------------------
@@ -609,10 +815,17 @@
     save: async function () { if (await saveApplication()) toast('Saved.'); },
     'msg-close': function () { el('fund_msg').remove(); },
     archive: archiveApplication, close: closeCard,
+    'tk-submit': trackSubmit, 'tk-details': trackDetails, 'tk-unsubmit': trackUnsubmit, 'tk-decide': trackDecide, 'tk-correct': trackCorrect, 'tk-dates-save': trackDates,
+    'tk-date-add': function () { readDates(); S.dates.push({ what: '', date: '', done: false }); S.trackDirty = true; el('tk_dates').innerHTML = datesHtml(true); el('tk_dates').querySelector('.fund-date:last-child [data-tk-date="what"]').focus(); },
+    'tk-date-del': function (b) { readDates(); S.dates.splice(+b.getAttribute('data-i'), 1); S.trackDirty = true; el('tk_dates').innerHTML = datesHtml(true); },
+    'tk-project': openProjectPicker, 'tk-link': linkAward, 'tk-project-cancel': function () { el('tk_project').innerHTML = projectHtml(S.openApp); },
     'save-profile': saveProfile, reload: loadAll
   };
   function bind() {
     document.addEventListener('click', function (e) {
+      // One tool tip open at a time.
+      var at = /** @type {HTMLElement} */ (e.target), tip = at.closest('.tip-btn');
+      if (!at.closest('.tip-panel')) document.querySelectorAll('#fundModal .tip-panel.is-open').forEach(function (t) { if (!tip || tip.getAttribute('aria-controls') !== t.id) t.classList.remove('is-open'); });
       var b = /** @type {HTMLElement} */ (e.target).closest('[data-fund]');
       if (b && ACTIONS[b.getAttribute('data-fund')]) ACTIONS[b.getAttribute('data-fund')](b);
     });
@@ -620,13 +833,18 @@
       var t = /** @type {HTMLInputElement} */ (e.target), key = t.getAttribute && t.getAttribute('data-fund-filter');
       if (key) { S.filters[key] = t.value; renderProgramGrid(); return; }
       if (t.hasAttribute && t.hasAttribute('data-fund-money')) fmtCurrency(t);
-      if (t.closest && t.closest('#fundModal') && S.openApp) {
+      if (t.closest && t.closest('[data-form-panel="tracking"]')) {
+        S.trackDirty = true;
+        if (t.id === 'tk_result' && e.type === 'change') el('tk_fields').innerHTML = decisionHtml(t.value, S.openApp.data.tracking.decision || {});
+        if (t.id === 'tk_prj') grantChoices();
+      } else if (t.closest && t.closest('#fundModal') && S.openApp) {
         if (S.form) formFor(S.openApp.program_id).edited(S.form, t);
         if (S.openApp.status === 'draft' && !t.hasAttribute('data-rr-pick')) markDirty();
       }
       if (t.hasAttribute && t.hasAttribute('data-profile')) { S.profileDirty = true; el('fp_saved').textContent = 'Unsaved changes'; }
     }
     document.addEventListener('input', onEdit);
+    document.addEventListener('change', function (e) { if (/** @type {HTMLElement} */ (e.target).id === 'tk_result') onEdit(e); });
     // Remember which homes are open, because the list is rebuilt after changes.
     document.addEventListener('toggle', function (e) {
       var t = /** @type {HTMLDetailsElement} */ (e.target);
@@ -637,7 +855,7 @@
     });
     // A page restored from the browser's memory still has the old records.
     window.addEventListener('pageshow', function (e) { if (e.persisted && S.left) location.reload(); });
-    window.addEventListener('beforeunload', function (e) { if (S.dirty || S.profileDirty) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', function (e) { if (S.dirty || S.trackDirty || S.profileDirty) { e.preventDefault(); e.returnValue = ''; } });
   }
 
   // ---- boot (mirrors projects-init.js) --------------------------------------

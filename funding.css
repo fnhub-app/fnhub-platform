@@ -61,10 +61,10 @@
 #fundModal [data-form-panel="review"] .fund-facts { margin-bottom: 20px; }
 #fundModal [data-form-panel] .fund-actions + .fund-note { margin-top: 14px; }
 /* Question help: the panel lines up with the question, so it fits on a phone. */
-.fund-q-t { position: relative; }
-.fund-q-t .tip-host { position: static; margin-left: 8px; }
-.fund-q-t .tip-panel { left: 0; right: 0; top: 100%; width: auto; margin-top: 4px; }
-.fund-q-t .tip-panel-body { font-size: 13px; margin: 0 0 10px; }
+.fund-q-t, .fund-t { position: relative; }
+:is(.fund-q-t, .fund-t) .tip-host { position: static; margin-left: 8px; }
+:is(.fund-q-t, .fund-t) .tip-panel { left: 0; right: 0; top: 100%; width: auto; margin-top: 4px; }
+:is(.fund-q-t, .fund-t) .tip-panel-body { font-size: 13px; margin: 0 0 10px; }
 /* Messages inside an open card (the shared message box sits behind cards). */
 .fund-msg { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 12px 24px; background: var(--success-bg); border-top: 1px solid var(--success-border); color: var(--success); font-size: 14px; font-weight: 600; line-height: 1.45; }
 .fund-msg span { flex: 1; }
@@ -75,3 +75,12 @@
 .fund-inv { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; padding: 12px 14px; background: var(--yellow-light); border: 1px solid var(--border); border-radius: 10px; font-size: 13px; line-height: 1.5; color: var(--text); }
 .fund-inv span { flex: 1 1 220px; }
 .fund-inv[hidden] { display: none; }
+/* Tracking */
+.fund-facts + .fund-actions { margin-top: 14px; }
+.fund-late { color: var(--danger); font-weight: 700; }
+.fund-date { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.fund-date input[type="checkbox"] { flex-shrink: 0; accent-color: var(--yellow); }
+.fund-date [data-tk-date="what"] { flex: 1 1 200px; min-width: 0; }
+.fund-date [data-tk-date="date"] { flex: 0 0 160px; width: 160px; }
+#tk_project a { color: var(--accent-ink); }
+@media (max-width: 600px) { .fund-date { flex-wrap: wrap; } .fund-date [data-tk-date="what"] { flex-basis: calc(100% - 40px); } .fund-date [data-tk-date="date"] { margin-left: 23px; } }

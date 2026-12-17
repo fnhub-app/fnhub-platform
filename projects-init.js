@@ -692,7 +692,7 @@ function _prjRenderOverview() {
       '<input class="tic-input" type="number" min="0" step="0.01" placeholder="Amount" value="' + (g.amount != null ? _prjEsc(g.amount) : '') + '" onchange="_prjGrantField(' + i + ',\'amount\',this.value);_prjGrantsRecalc()"/>' +
       '<div style="display:flex;align-items:center;">' + agrChip + '</div>' +
       '<button type="button" class="prj-row-remove" title="Remove grant" onclick="_prjGrantRemove(' + i + ')">✕</button>' +
-    '</div>';
+    '</div>' + (g.fundingAppId && moduleOn('funding') ? '<div style="font-size:12px;color:var(--muted);margin:-2px 0 8px;">Awarded through funding application <a style="color:var(--accent-ink);" href="funding.html?application=' + encodeURIComponent(g.fundingAppId) + '">' + _prjEsc(g.fundingAppNumber || '') + '</a></div>' : '');
   }).join('');
 
   host.innerHTML =

@@ -984,8 +984,10 @@ submits. Code fills facts; AI never supplies counts, dollars, addresses or incom
   marked by source, AI repair matching, review, ED approval, CMHC workbook + portal
   answers. No migration. 🔖 Not done: emailing the approver, owner / room / quantity
   fields on units and requests, opening a filled workbook in Excel to confirm it.
-- **FN3 Tracking** ⬜ submitted / awarded / declined; award becomes a Capital
-  Project grant (`data.grants[]`).
+- **FN3 Tracking** ✅ Tracking tab on every application: submitted, then awarded /
+  declined / withdrawn, report dates, and an award added to a Capital Project as a
+  grant (`data.grants[]`). No migration. 🔖 Not done: date reminders, attaching the
+  funding agreement here (it attaches to the grant in the project).
 - **FN4 More programs** ⏳ Section 95 ✅ `funding-s95.js`: fills CMHC's Budget Take-Up
   Form from a Capital Project; subsidy preview matched the 2025-26 workbook in Excel.
   No migration. 🔖 Waiting on CMHC's 2026-27 form to check its layout.

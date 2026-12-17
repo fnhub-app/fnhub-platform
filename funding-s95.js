@@ -37,6 +37,59 @@
   var OPERATING = [['opInsurance', 'Insurance'], ['opAdmin', 'Administration (salaries, office operation, bank charges)'], ['opMaintenance', 'Maintenance (includes janitorial)'], ['opUtilities', 'Utilities (electricity, gas, oil)'], ['opWater', 'water', 'Water'], ['opSewer', 'sewer', 'Sewer'], ['opTax', 'Tax levies'], ['opGarbage', 'Garbage'], ['opSnow', 'Snow removal'],
     ['opCounselor', 'Tenant Counsel', 'Tenant counsellor'], ['opAudit', 'Audit/Legal fees'], ['opReserve', 'Replacement Reserve (annual allocation to reserve)', 'Replacement reserve'], ['opContingency', 'Contingency']];
 
+  // Tool tips on the Costs tab. Explain the term; leave CMHC's amounts and limits
+  // to the form itself, which changes each year.
+  var TIPS = {
+    sum: ['<strong>Total cost</strong> is everything it takes to build, less any revenue before completion. Take off the Nation’s share and the rest is the <strong>loan</strong>.', 'The <strong>yearly subsidy</strong> is the loan payment plus operating costs, minus rent and other revenue. The <strong>lifetime subsidy</strong> is that amount for every home, over all the years of the loan, with CMHC’s adjustment. It has to fit within CMHC’s allocation.'],
+    initial: ['The most CMHC will pay in subsidy for this project over the life of the loan. It’s in your allocation letter. It isn’t the cost of construction.'],
+    revised: ['Use this only if CMHC changed your allocation after the first letter. The app then compares the project with this amount instead.'],
+    interest: ['Interest the lender charges on money you draw while the homes are being built, before regular loan payments start.'],
+    architect: ['Design, drawings and engineering, including stamped plans and geotechnical or structural work.'],
+    consultant: ['Outside help with planning or managing the project, such as a development consultant or project manager.'],
+    legal: ['A lawyer’s fees for the project, such as contracts and loan documents.'],
+    audit: ['The cost of an accountant’s audit of the project’s building costs. Yearly audits go under operating costs.'],
+    inspection: ['Inspections that confirm the homes meet the building code as they are built.'],
+    feeOther: ['Project fees that don’t fit the lines above, such as permits or surveys. Keep a note of what they are in case CMHC asks.'],
+    site: ['Getting the lot ready to build: clearing, digging, fill, grading and driveways. Water, sewer, electrical and gas lines go under Site servicing.'],
+    building: ['The contract price to build the homes. If you’re buying an existing building, enter the purchase price.', 'If an RFQ linked to the project has been awarded, the app suggests that amount. Check that it doesn’t include costs you also enter on other lines.'],
+    rehab: ['Work to repair an existing building or turn it into homes. Leave this blank for new construction.'],
+    appliances: ['Stoves, fridges, washers and dryers the project buys. Leave out any that are already in the builder’s price.'],
+    furnishings: ['Furnishings and fixtures paid for by the project that aren’t in the builder’s price. CMHC asks for a list of them with the application. If you aren’t sure an item belongs here, ask CMHC.'],
+    landscaping: ['Topsoil, sod, seeding, planting, walkways and fencing.'],
+    water: ['Bringing water to the homes, such as a connection to the main line or a well.'],
+    sewer: ['Taking waste water away, such as a connection to the main line or a septic system.'],
+    electrical: ['Bringing power from the line to the homes. Wiring inside the homes belongs in the building cost.'],
+    gas: ['Bringing a gas line to the homes. Leave it blank if they won’t use gas.'],
+    contingency: ['Money set aside for surprises while building. CMHC’s form limits it to a share of the building and site servicing costs.'],
+    capitalized: ['Property costs you pay before anyone moves in, such as insurance, utilities and taxes during construction. Costs after that go under Yearly operating costs.'],
+    revenuePrior: ['Rent or other income the project receives before regular loan payments start. CMHC calls that date the Interest Adjustment Date (IAD). It lowers the loan, so enter it as a plain number. CMHC asks for details with the application.'],
+    cash: ['Money the Nation is putting in from its own funds. It lowers the loan.'],
+    labour: ['The value of work paid for by the Nation or a training or wage program, rather than by the loan. Count it here only if the same work is included in the costs above.'],
+    isc: ['Indigenous Services Canada housing money going into this project. If the Capital Project lists an ISC grant, the app suggests that amount.'],
+    lender: ['Choose CMHC’s direct loan, or an external lender such as a bank. With an external lender, also enter its name and interest rate.'],
+    years: ['How long the Nation takes to pay back the loan. A longer loan lowers each payment, but the subsidy runs for more years, so the lifetime subsidy usually goes up.'],
+    lenderName: ['The bank or other lender giving the loan.'],
+    lenderRate: ['The yearly rate the lender has quoted. If it’s higher than CMHC’s rate, the subsidy is worked out with CMHC’s rate.'],
+    advances: ['Choose Yes if the Nation will draw the loan in stages during construction instead of all at once at the end. Interest builds up on each draw until construction ends.'],
+    rent: ['The monthly rent counted for one home of this size. CMHC sets a minimum and you can enter a higher amount. Higher rent lowers the subsidy.'],
+    otherRev: ['Monthly income from the whole project besides rent, such as laundry or parking. It lowers the subsidy.'],
+    otherAmount: ['Any other monthly income from the whole project. Say what it is in the next box.'],
+    otherWhat: ['A few words naming the other income, such as “Storage rental”.'],
+    opInsurance: ['The yearly insurance premium for one home.'],
+    opAdmin: ['One home’s share of housing staff pay, office costs and bank charges for a year.'],
+    opMaintenance: ['Yearly upkeep for one home, such as small repairs, furnace service and cleaning. Put large replacements under Replacement reserve.'],
+    opUtilities: ['Electricity, gas and oil the Nation pays for one home in a year. Leave out bills that tenants pay themselves.'],
+    opWater: ['Water costs the Nation pays for one home in a year.'],
+    opSewer: ['Sewer or septic costs the Nation pays for one home in a year.'],
+    opTax: ['Local levies or service charges for one home in a year, if there are any.'],
+    opGarbage: ['Garbage pickup for one home in a year.'],
+    opSnow: ['Snow clearing for one home in a year.'],
+    opCounselor: ['One home’s share of the yearly cost of a person who helps tenants with things like home care and rent.'],
+    opAudit: ['One home’s share of the yearly audit and any legal costs.'],
+    opReserve: ['Money set aside each year for things that wear out, such as roofs, furnaces and appliances.'],
+    opContingency: ['A small yearly allowance for surprises. CMHC’s form limits it to a share of the other operating costs.']
+  };
+
   // Planning details, one column per home. [CMHC's label, [[key, our label, type], ...]]
   // type: l = list, n = number, $ = money, t = text. A * marks answers CMHC needs.
   var PLAN = [
@@ -584,19 +637,19 @@
     return html + '</dl><p class="fund-note">An estimate that follows CMHC’s own calculation. CMHC’s spreadsheet gives the final figure.</p>';
   }
   function moneyFields(F, list, optional, hints) {
-    return grid(list.map(function (x) { return K.input(F, x[2] || x[1], 'costs.' + x[0], { money: true, max: 16, optional: optional, hint: hints && hints[x[0]] }); }).join(''));
+    return grid(list.map(function (x) { return K.input(F, x[2] || x[1], 'costs.' + x[0], { money: true, max: 16, optional: optional, hint: hints && hints[x[0]], tip: TIPS[x[0]] }); }).join(''));
   }
   function costsHtml(F) {
     var types = mix(F).map(function (g) { return g.type; }).filter(function (t, i, a) { return a.indexOf(t) === i; }), L = F.form.lists, c = calc(F);
-    return '<div class="fund-sec"><div class="tic-section-h">How it adds up</div><div id="s95_sum" aria-live="polite">' + summaryHtml(F) + '</div></div>'
-      + section('CMHC’s allocation', '<p class="fund-note">From your allocation letter.</p>' + grid(K.input(F, 'Lifetime subsidy allocated', 'f.initial', { money: true, max: 16 }) + K.input(F, 'Revised amount, if CMHC changed it', 'f.revised', { money: true, max: 16, optional: true })))
+    return '<div class="fund-sec"><div class="tic-section-h fund-t">How it adds up' + K.tipHtml({ k: 'sum', about: 'How it adds up', tip: TIPS.sum }) + '</div><div id="s95_sum" aria-live="polite">' + summaryHtml(F) + '</div></div>'
+      + section('CMHC’s allocation', '<p class="fund-note">From your allocation letter.</p>' + grid(K.input(F, 'Lifetime subsidy allocated', 'f.initial', { money: true, max: 16, tip: TIPS.initial }) + K.input(F, 'Revised amount, if CMHC changed it', 'f.revised', { money: true, max: 16, optional: true, tip: TIPS.revised })))
       + section('Fees', '<p class="fund-note">Enter construction costs for the whole project, to the nearest dollar.</p>' + moneyFields(F, FEES, true, c.advances ? { interest: 'CMHC’s estimate is about ' + money(c.advances) } : null))
       + section('Building and landscaping', moneyFields(F, BUILDING, true)) + section('Site servicing', moneyFields(F, SERVICING, true)) + section('Other costs', moneyFields(F, OTHER_COST, true, { contingency: 'Up to 10% of building and servicing' }))
       + section('The Nation’s share', moneyFields(F, EQUITY, true))
-      + section('Loan', grid(K.select(F, 'Lender', 'f.lender', strings(L.lender)) + K.select(F, 'Years to repay', 'f.years', strings(L.years))
-        + (external(F) ? K.input(F, 'Lender’s name', 'f.lenderName') + K.input(F, 'Lender’s interest rate (%)', 'f.lenderRate', { max: 6 }) : '') + K.select(F, 'Progress advances while building?', 'f.advances', ['Yes', 'No'])))
-      + section('Monthly rent for each home', types.length ? '<p class="fund-note">Leave blank to use CMHC’s minimum.</p>' + grid(types.map(function (t) { return K.input(F, t, 'rents.' + t, { money: true, max: 10, optional: true, hint: 'CMHC’s minimum is ' + money(minRent(F, t)) }); }).join('')) : '<p class="fund-note">Choose the size and project type of each home first.</p>')
-      + section('Other monthly revenue', grid(K.input(F, 'Laundry, parking and similar, for the project', 'f.otherRev', { money: true, max: 12, optional: true }) + K.input(F, 'Other amount, for the project', 'f.otherAmount', { money: true, max: 12, optional: true }) + K.input(F, 'What the other amount is', 'f.otherWhat', { optional: true, wide: true })))
+      + section('Loan', grid(K.select(F, 'Lender', 'f.lender', strings(L.lender), { tip: TIPS.lender }) + K.select(F, 'Years to repay', 'f.years', strings(L.years), { tip: TIPS.years })
+        + (external(F) ? K.input(F, 'Lender’s name', 'f.lenderName', { tip: TIPS.lenderName }) + K.input(F, 'Lender’s interest rate (%)', 'f.lenderRate', { max: 6, tip: TIPS.lenderRate }) : '') + K.select(F, 'Progress advances while building?', 'f.advances', ['Yes', 'No'], { tip: TIPS.advances })))
+      + section('Monthly rent for each home', types.length ? '<p class="fund-note">Leave blank to use CMHC’s minimum.</p>' + grid(types.map(function (t) { return K.input(F, t, 'rents.' + t, { money: true, max: 10, optional: true, tip: TIPS.rent, hint: 'CMHC’s minimum is ' + money(minRent(F, t)) }); }).join('')) : '<p class="fund-note">Choose the size and project type of each home first.</p>')
+      + section('Other monthly revenue', grid(K.input(F, 'Laundry, parking and similar, for the project', 'f.otherRev', { money: true, max: 12, optional: true, tip: TIPS.otherRev }) + K.input(F, 'Other amount, for the project', 'f.otherAmount', { money: true, max: 12, optional: true, tip: TIPS.otherAmount }) + K.input(F, 'What the other amount is', 'f.otherWhat', { optional: true, wide: true, tip: TIPS.otherWhat })))
       + section('Yearly operating costs for each home', moneyFields(F, OPERATING, true, { opContingency: 'Up to 5% of the costs above' }));
   }
   function docsHtml(F) {
@@ -605,6 +658,7 @@
     }).join('') + (F.form.esa ? K.input(F, 'Cost of the environmental site assessment', 'f.esaCost', { money: true, max: 14, optional: true }) : ''));
   }
   function reviewHtml(F) {
+    if (K.sent(F)) return (F.form ? summaryHtml(F) : '') + section('Submitted', K.AGAIN + K.btn('xlsx', 'Section 95 form (Excel)', F.form ? '' : ' disabled'));
     var rv = review(F), a = F.ctx.app, html = (F.form ? summaryHtml(F) : '') + K.issuesHtml(F, rv) + K.approvalHtml(F, rv, 'Project, Homes, Costs and Documents');
     if (a.status === 'approved') html += section('Download and submit', '<p class="fund-note">Approved by ' + esc((a.data.approval && a.data.approval.by) || '') + '. Open the form in Excel and save it once, so CMHC’s own totals are worked out. Check it, add anything CMHC still shows in red, then attach it with your documents in CMHC’s portal.</p>'
       + '<div class="fund-actions">' + K.btn('xlsx', 'Section 95 form (Excel)', rv.stop.length ? ' disabled' : '', 'btn-primary') + '</div>' + (F.ctx.canManage ? '<p class="fund-note">Need a change? Editing it means approving it again.</p>' + K.btn('reopen', 'Edit application') : ''));
@@ -708,10 +762,11 @@
     return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
   function download(F, draft, b) {
-    if (!F.form || (!draft && (F.ctx.app.status !== 'approved' || review(F).stop.length))) return;
+    if (!F.form || (!draft && !K.sent(F) && (F.ctx.app.status !== 'approved' || review(F).stop.length))) return;
     return K.saveFile(F, b, '_Section_95_Form' + (draft ? '_DRAFT' : '') + '.xlsx', function () { return workbook(F, !draft); });
   }
 
   window.FUNDING_FORMS['cmhc-section-95'] = { key: 's95', intro: 'Choose a Capital Project and the app fills in CMHC’s Section 95 form from your records. Staff check it, then submit it in CMHC’s portal.', amountLabel: 'Lifetime subsidy (worked out on the Costs tab)',
+    grantNote: 'Section 95 pays a yearly subsidy toward the loan, not the cost of building. Enter only the money that pays for construction, which is usually the loan amount, not the lifetime subsidy.',
     tabs: [['project', 'Project'], ['homes', 'Homes'], ['costs', 'Costs'], ['docs', 'Documents'], ['review', 'Review']], open: open, load: load, render: render, refresh: refresh, edited: edited, act: act, amount: amount };
 }());

@@ -338,17 +338,23 @@
   }
   function wrap(F, label, path, html, o) {
     o = o || {};
+    if (o.tip) {   // the ? button can't sit inside the label, so the label points at the field
+      var id = fieldId(path);
+      return '<div class="tic-field"' + (o.wide ? ' style="grid-column:1/-1;"' : '') + '><div class="tic-field-lbl fund-t"><label for="' + id + '">' + esc(label) + '</label>' + tipHtml({ k: id, about: label, tip: o.tip }) + badgeHtml(F, path, o.optional) + '</div>'
+        + html + (o.hint ? '<span class="fund-saved">' + esc(o.hint) + '</span>' : '') + '</div>';
+    }
     return '<label class="tic-field"' + (o.wide ? ' style="grid-column:1/-1;"' : '') + '><span class="tic-field-lbl">' + esc(label) + badgeHtml(F, path, o.optional) + '</span>' + html + (o.hint ? '<span class="fund-saved">' + esc(o.hint) + '</span>' : '') + '</label>';
   }
+  function fieldId(path) { return 'ff_' + path.replace(/[^A-Za-z0-9]+/g, '_'); }
   function dis(F) { return F.ctx.edit ? '' : ' disabled'; }
   function input(F, label, path, o) {
     o = o || {}; var t = at(F, path), v = t.o[t.k] || '';
-    return wrap(F, label, path, '<input class="tic-input" data-rr="' + path + '" maxlength="' + (o.max || 250) + '"' + (o.type ? ' type="' + o.type + '"' : '')
+    return wrap(F, label, path, '<input class="tic-input" id="' + fieldId(path) + '" data-rr="' + path + '" maxlength="' + (o.max || 250) + '"' + (o.type ? ' type="' + o.type + '"' : '')
       + (o.money ? ' inputmode="decimal" placeholder="$0" data-fund-money' : '') + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + ' value="' + esc(o.money ? moneyInput(v) : v) + '"' + dis(F) + '/>', o);
   }
   function select(F, label, path, opts, o) {
     var t = at(F, path), v = t.o[t.k] || '';
-    return wrap(F, label, path, '<select class="tic-input" data-rr="' + path + '"' + dis(F) + '><option value="">Select</option>' + opts.map(function (x) {
+    return wrap(F, label, path, '<select class="tic-input" id="' + fieldId(path) + '" data-rr="' + path + '"' + dis(F) + '><option value="">Select</option>' + opts.map(function (x) {
       return '<option value="' + esc(x) + '"' + (x === v ? ' selected' : '') + '>' + esc(x.trim()) + '</option>';
     }).join('') + '</select>', o);
   }
@@ -409,7 +415,7 @@
   }
   function tipHtml(q) {
     var id = 'rr_tip_' + q.k;
-    return '<span class="tip-host"><button type="button" class="tip-btn" aria-label="What does this mean?" aria-controls="' + id + '" onclick="toggleTip(\'' + id + '\')">?</button></span>'
+    return '<span class="tip-host"><button type="button" class="tip-btn" aria-label="' + esc(q.about ? 'What does “' + q.about + '” mean?' : 'What does this mean?') + '" aria-controls="' + id + '" onclick="toggleTip(\'' + id + '\')">?</button></span>'
       + '<div class="tip-panel" id="' + id + '">' + q.tip.map(function (p) { return '<p class="tip-panel-body">' + p + '</p>'; }).join('')
       + '<button type="button" class="btn btn-ghost btn-sm" onclick="closeTip(\'' + id + '\')">Close</button></div>';
   }
@@ -447,6 +453,9 @@
     if (rv.warn.length) html += '<div class="tic-section"><div class="tic-section-h">Worth checking</div>' + group(rv.warn) + '</div>';
     return html;
   }
+  // The funder has it: nothing left to fix, and the files can still be downloaded.
+  function sent(F) { return ['submitted', 'awarded', 'declined', 'withdrawn'].indexOf(F.ctx.app.status) !== -1; }
+  var AGAIN = '<p class="fund-note">This application has been submitted. See the Tracking tab for what happens next. Files downloaded now are made again from the app, so keep the copy you sent as your record.</p>';
   // Send, approve, return or reopen. Downloads are added by the program itself.
   function approvalHtml(F, rv, readThrough) {
     var a = F.ctx.app, st = a.status, html = '';
@@ -458,15 +467,15 @@
     return html;
   }
   function reviewHtml(F) {
-    var rv = review(F), a = F.ctx.app, d = F.data;
+    var gone = sent(F), rv = gone ? { stop: [], warn: [] } : review(F), a = F.ctx.app, d = F.data;
     var total = d.homes.reduce(function (t, h) { return t + homeTotal(h); }, 0), files = Math.ceil(d.homes.length / HOMES_PER_FILE);
     var html = '<dl class="fund-facts"><dt>Homes</dt><dd>' + d.homes.length + '</dd><dt>Repair costs</dt><dd>' + money(total) + '</dd><dt>Amount requested</dt><dd>' + money(amount(F)) + '</dd></dl>'
       + issuesHtml(F, rv) + approvalHtml(F, rv, 'Homes and Answers');
-    if (a.status === 'approved') {
-      html += '<div class="tic-section"><div class="tic-section-h">Download and submit</div><p class="fund-note">Approved by ' + esc((a.data.approval && a.data.approval.by) || '') + '. Open each file and check it, then attach the checklist and your signed Preliminary Agreement in CMHC’s portal and submit.</p><div class="fund-actions">';
+    if (a.status === 'approved' || gone) {
+      html += '<div class="tic-section"><div class="tic-section-h">' + (gone ? 'Submitted' : 'Download and submit') + '</div>' + (gone ? AGAIN : '') + '<p class="fund-note">Approved by ' + esc((a.data.approval && a.data.approval.by) || '') + (gone ? '.' : '. Open each file and check it, then attach the checklist and your signed Preliminary Agreement in CMHC’s portal and submit.') + '</p><div class="fund-actions">';
       for (var f = 0; f < files; f++) html += btn('xlsx', files > 1 ? 'CMHC checklist, ' + homeRange(f, d.homes.length) : 'CMHC checklist (Excel)', ' data-f="' + f + '"' + (rv.stop.length ? ' disabled' : ''), 'btn-primary');
       html += btn('pdf', 'Portal answers (PDF)', rv.stop.length ? ' disabled' : '') + '</div>'
-        + (files > 1 ? '<p class="fund-note">CMHC’s checklist holds ' + HOMES_PER_FILE + ' homes, so there is more than one file. “Remaining allocation” in each file counts only the homes in that file.</p>' : '') + (F.ctx.canManage ? '<p class="fund-note">Need a change? Editing it means approving it again.</p>' + btn('reopen', 'Edit application') : '') + '</div>';
+        + (files > 1 ? '<p class="fund-note">CMHC’s checklist holds ' + HOMES_PER_FILE + ' homes, so there is more than one file. “Remaining allocation” in each file counts only the homes in that file.</p>' : '') + (F.ctx.canManage && !gone ? '<p class="fund-note">Need a change? Editing it means approving it again.</p>' + btn('reopen', 'Edit application') : '') + '</div>';
     }
     return html;
   }
@@ -748,7 +757,7 @@
     return doc.output('blob');
   }
   function download(F, what, part, b) {
-    if (F.ctx.app.status !== 'approved' || review(F).stop.length) return;
+    if (!sent(F) && (F.ctx.app.status !== 'approved' || review(F).stop.length)) return;
     return saveFile(F, b, what === 'pdf' ? '_Portal_Answers.pdf' : '_RRAP_Checklist' + (F.data.homes.length > HOMES_PER_FILE ? '_' + (part + 1) : '') + '.xlsx',
       function () { return what === 'pdf' ? portalPdf(F) : workbook(F, part); });
   }
@@ -766,8 +775,8 @@
   }
 
   // Shared with the other program forms (funding-s95.js), which load after this file.
-  window.FUNDING_KIT = { esc: esc, num: num, money: money, moneyInput: moneyInput, plural: plural, pick: pick, at: at, input: input, select: select, btn: btn, dis: dis,
-    refreshBadges: refreshBadges, issuesHtml: issuesHtml, approvalHtml: approvalHtml, workflow: workflow, goToField: goToField, saveFile: saveFile, put: put, serial: serial };
+  window.FUNDING_KIT = { esc: esc, num: num, money: money, moneyInput: moneyInput, plural: plural, pick: pick, at: at, input: input, select: select, btn: btn, dis: dis, tipHtml: tipHtml,
+    refreshBadges: refreshBadges, issuesHtml: issuesHtml, approvalHtml: approvalHtml, sent: sent, AGAIN: AGAIN, workflow: workflow, goToField: goToField, saveFile: saveFile, put: put, serial: serial };
   window.FUNDING_FORMS = window.FUNDING_FORMS || {};
   window.FUNDING_FORMS['cmhc-rrap'] = { key: 'rrap', intro: 'Add homes and the app fills in the application from your records. Staff check it, then submit it in the funder’s portal.', amountLabel: 'Amount requested (from the homes)',
     tabs: [['homes', 'Homes'], ['answers', 'Answers'], ['review', 'Review']], open: open, load: load, render: render, refresh: refresh, edited: edited, act: act, amount: amount };
