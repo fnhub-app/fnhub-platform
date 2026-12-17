@@ -2671,17 +2671,7 @@ async function _prjDownloadDoc(doc, prefix) {
 
 // Lazy-load JSZip (cdnjs, already allowed by the CSP) for the one-file claim
 // package used on iPad / iPhone.
-function _prjLoadJsZip() {
-  if (window.JSZip) return Promise.resolve();
-  var src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
-  return new Promise(function(resolve, reject) {
-    var s = document.createElement('script');
-    s.src = src;
-    s.onload = function(){ window.JSZip ? resolve() : reject(new Error('JSZip unavailable')); };
-    s.onerror = function(){ try { s.remove(); } catch(e) {} reject(new Error('script load failed: ' + src)); };
-    document.head.appendChild(s);
-  });
-}
+function _prjLoadJsZip() { return window.loadJsZip(); }   // shared.js
 
 // Build ONE zip holding the claim summary PDF and every supporting document
 // (each once, named exactly as the PDF's index lists it) and download it.

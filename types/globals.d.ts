@@ -471,6 +471,7 @@ declare var jspdf: any;
 declare var liveMatchPriorityModel: any;
 declare var liveV2Tiers: any;
 declare var loadJsPdf: any;
+declare var loadJsZip: any;
 declare var notifyApplicationApprovedWaitlist: any;
 declare var notifyMemberMrReviewed: any;
 declare var notifyContractorStatusChange: any;

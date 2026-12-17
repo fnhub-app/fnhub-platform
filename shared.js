@@ -451,6 +451,20 @@ window.loadJsPdf = function loadJsPdf(opts) {
   });
 };
 
+// ── JSZip lazy-loader (single implementation) ─────────────────────────────
+// Resolves to the JSZip constructor. Same CSP-allowlisted CDN as jsPDF.
+window.loadJsZip = function loadJsZip() {
+  var w = /** @type {any} */ (window);
+  if (w.JSZip) return Promise.resolve(w.JSZip);
+  return new Promise(function(resolve, reject){
+    var s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    s.onload  = function(){ w.JSZip ? resolve(w.JSZip) : reject(new Error('JSZip unavailable')); };
+    s.onerror = function(){ s.remove(); reject(new Error('script load failed: ' + s.src)); };
+    document.head.appendChild(s);
+  });
+};
+
 // ── Position names in generated documents ─────────────────────────────────
 // PDFs (jsPDF + autotable) and print windows draw text straight from the
 // built-in position names. These two hooks pass that text through posify()

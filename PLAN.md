@@ -980,8 +980,10 @@ submits. Code fills facts; AI never supplies counts, dollars, addresses or incom
 - **FN0 Forms** ✅ RRAP on-reserve mapped (`docs/funding/RRAP-ON-RESERVE-MATCH.md`).
 - **FN1 Foundation** ✅ `funding` module (off by default), applications table,
   program picker, nation profile. Migration `20261216_funding_applications.sql`.
-- **FN2 First program (RRAP)** ⬜ home selection, filled answers marked From your
-  records / AI draft / Needs you, review, ED approval, export.
+- **FN2 First program (RRAP)** ✅ `funding-rrap.js`: home selection, filled answers
+  marked by source, AI repair matching, review, ED approval, CMHC workbook + portal
+  answers. No migration. 🔖 Not done: emailing the approver, owner / room / quantity
+  fields on units and requests, opening a filled workbook in Excel to confirm it.
 - **FN3 Tracking** ⬜ submitted / awarded / declined; award becomes a Capital
   Project grant (`data.grants[]`).
 - **FN4 More programs** ⬜

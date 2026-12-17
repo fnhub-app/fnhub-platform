@@ -1,5 +1,7 @@
 # RRAP On-Reserve: application match (Phase 0)
 
+Built in `funding-rrap.js` (Phase FN 2). The gaps and CMHC questions below still apply.
+
 Checked 2026-12-16 against CMHC's published documents and this repo's code.
 No live nation data was read, and nobody signed in to CMHC's portal.
 

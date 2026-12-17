@@ -38,3 +38,25 @@
 @media (max-width: 600px) { .fund-filters .tic-input { flex-basis: 100%; max-width: none; } .fund-facts { grid-template-columns: 1fr; gap: 2px; } .fund-facts dd { margin-bottom: 10px; } }
 /* The shared phone rules drop the card's side padding and let it run past the screen. */
 @media (max-width: 680px) { #fundModal .tic-body { padding: 16px 18px; } #fundModal .tic-shell { max-height: calc(100dvh - 48px); } }
+
+/* Programs the app fills in (funding-rrap.js) */
+#fundModal [data-form-panel][hidden] { display: none; }
+.fund-badge { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--muted); }
+.fund-badge.is-need { color: var(--danger); }
+.fund-badge.is-check { color: var(--warn-amber-text); }
+.fund-home { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 12px; }
+.fund-home summary { display: flex; gap: 12px; align-items: center; padding: 14px 16px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text); }
+.fund-home-n { flex: 0 0 28px; height: 28px; line-height: 28px; text-align: center; border-radius: 50%; background: var(--yellow-light); font-size: 13px; }
+.fund-home-t small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.fund-home-b { padding: 4px 16px 16px; }
+.fund-home-b .fund-actions { margin-bottom: 14px; }
+.fund-repair { border-top: 1px solid var(--border); padding: 14px 0; margin-top: 14px; }
+.fund-repair-h { display: flex; gap: 10px; align-items: baseline; margin-bottom: 10px; font-size: 13px; color: var(--text); }
+.fund-repair-h .fund-saved { flex: 1; }
+.fund-pick { max-height: 420px; overflow-y: auto; margin-bottom: 12px; }
+.fund-q { margin-bottom: 14px; }
+.fund-q .tic-textarea { margin-top: 8px; }
+.fund-q-t { text-transform: none; letter-spacing: 0; font-size: 13px; line-height: 1.5; }
+.fund-check { margin-bottom: 12px; font-size: 13px; color: var(--text); }
+#fundModal [data-form-panel="review"] .fund-facts { margin-bottom: 20px; }
+#fundModal [data-form-panel] .fund-actions + .fund-note { margin-top: 14px; }

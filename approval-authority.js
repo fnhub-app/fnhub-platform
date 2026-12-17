@@ -253,6 +253,8 @@ var APPROVAL_AUTHORITY = (function() {
     // Other roles with Funding access view read-only. The database also limits
     // the module to ED, HM, HE-L2, CFO and Finance (can_access_funding()).
     manageFunding:            ['housing_manager', 'ed'],
+    // Who can approve a filled funding application, which unlocks its downloads.
+    approveFunding:           ['ed'],
 
     // ── Documents & Files ─────────────────────────────────────────────────
     // Who can DELETE, ARCHIVE or permanently purge documents and photos in the
@@ -617,6 +619,7 @@ var APPROVAL_AUTHORITY = (function() {
       manageProjects:           'Create / edit capital projects',
       allocateProjectCosts:     'Allocate project costs to units',
       manageFunding:            'Start / edit funding applications',
+      approveFunding:           'Approve funding applications',
       deleteDocuments:          'Delete / archive documents &amp; photos',
     },
 
@@ -638,7 +641,7 @@ var APPROVAL_AUTHORITY = (function() {
       'Finance':              ['viewFinanceCard','recordPayment','createInvoice','createArrangement','manageLoan','reverseTransaction','approveJournalEntry','approveLoan','approveWriteOff'],
       'Leadership Dashboard': ['accessLeadershipDashboard'],
       'Capital Projects':     ['manageProjects','allocateProjectCosts'],
-      'Funding':              ['manageFunding'],
+      'Funding':              ['manageFunding', 'approveFunding'],
       'Documents & Files':    ['deleteDocuments'],
     },
 

@@ -4,9 +4,10 @@
  * answers reused on every application.
  *
  * Program facts are maintained on the public website and arrive through the
- * funding-programs Edge Function; never copy them into this file. The app does
- * not fill a funder's form yet (Phase FN 2 starts with RRAP, see
- * docs/funding/RRAP-ON-RESERVE-MATCH.md), so the UI must not claim it does.
+ * funding-programs Edge Function; never copy them into this file. Programs the
+ * app can fill in plug in through window.FUNDING_FORMS[<program id>] (RRAP is
+ * funding-rrap.js); every other program is tracking only, so the UI must not
+ * claim more.
  * All buttons use data-fund="<action>" with one delegated handler.
  * ============================================================ */
 
@@ -65,7 +66,7 @@
     tab: 'programs', catalogue: null, catalogueNote: '', catalogueError: '',
     apps: [], appsError: '', profile: {}, profileError: '', profileLoaded: false,
     filters: { q: '', region: '', use: '', group: '' },
-    openApp: null, dirty: false, profileDirty: false, busy: false
+    openApp: null, form: null, formTab: 'details', dirty: false, profileDirty: false, busy: false
   };
 
   // ---- helpers --------------------------------------------------------------
@@ -78,6 +79,8 @@
   function toast(msg, type) { if (typeof showToast === 'function') showToast(msg, { type: type || 'info' }); }
   function audit(id, action, detail) { if (typeof auditEntry === 'function') auditEntry(id, action, detail, window.currentRole); }
   function canManage() { return APPROVAL_AUTHORITY.can('manageFunding', window.currentRole || ''); }
+  function canApprove() { return APPROVAL_AUTHORITY.can('approveFunding', window.currentRole || ''); }
+  function formFor(programId) { return (window.FUNDING_FORMS || {})[programId] || null; }
   function role() { return CLFN_PERMS.normalizeRole(window.currentRole || ''); }
   function canRead() {
     return READ_ROLES.indexOf(role()) !== -1 && (typeof canUseFeature !== 'function' || canUseFeature('funding'));
@@ -231,6 +234,7 @@
       + '<span class="fund-card-name">' + esc(p.name) + '</span>'
       + '<span class="fund-card-sum">' + esc(p.summary) + '</span>'
       + '<span class="fund-pills">'
+      +   (formFor(p.id) ? '<span class="fund-pill fund-pill-key">App fills it in</span>' : '')
       +   (p.status ? '<span class="fund-pill">' + esc(p.status) + '</span>' : '')
       +   (due ? '<span class="fund-pill fund-pill-key">' + esc(due) + '</span>' : '')
       + '</span></button>';
@@ -276,7 +280,7 @@
     if (S.openApp && S.dirty && !await showConfirm({ title: 'Close without saving?', message: 'Your changes to this application haven’t been saved.', confirmText: 'Close without saving', danger: true })) return;
     el('fundModal').classList.remove('is-open');
     el('fundModal').innerHTML = '';
-    S.openApp = null; S.dirty = false;
+    S.openApp = null; S.form = null; S.dirty = false;
   }
   function section(title, html) { return html ? '<div class="tic-section"><div class="tic-section-h">' + esc(title) + '</div>' + html + '</div>' : ''; }
   function list(items) { return (items && items.length) ? '<ul class="fund-list">' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''; }
@@ -371,30 +375,90 @@
   }
   function field(label, html, wide) { return '<label class="tic-field"' + (wide ? ' style="grid-column:1/-1;"' : '') + '><span class="tic-field-lbl">' + esc(label) + '</span>' + html + '</label>'; }
 
-  function openApplication(id) {
-    var a = S.apps.find(function (x) { return x.id === id; }); if (!a) return;
-    S.openApp = a; S.dirty = false;
-    var d = a.data || {}, snap = d.program || {}, edit = canManage() && a.status === 'draft', dis = edit ? '' : ' disabled';
+  function detailsHtml(a, edit) {
+    var d = a.data || {}, snap = d.program || {}, dis = edit ? '' : ' disabled', form = formFor(a.program_id);
     var need = (snap.need || []).map(function (n, i) {
       var hint = needHint(n);
       return '<label class="fund-need"><input type="checkbox" data-need="' + i + '"' + ((d.checklist || {})[n.item] ? ' checked' : '') + dis + '/><span>' + esc(n.item) + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</span></label>';
     }).join('');
-    openShell(a.application_number, a.title, a.program_name,
-      '<div class="fund-warn">Use this card to track what you’ve gathered. It doesn’t fill in the funder’s form or send anything to them.</div>'
+    return '<div class="fund-warn">' + (form ? 'Add homes and the app fills in the application from your records. Staff check it, then submit it in the funder’s portal.'
+        : 'Use this card to track what you’ve gathered. It doesn’t fill in the funder’s form or send anything to them.') + '</div>'
       + section('Application', '<div class="tic-grid-2">'
         + field('Title', '<input class="tic-input" id="fa_title" maxlength="200" value="' + esc(a.title) + '"' + dis + '/>', true)
         + field('Deadline', '<input class="tic-input" id="fa_deadline" type="date" value="' + esc(a.deadline || '') + '"' + dis + '/>')
-        + field('Amount requested', '<input class="tic-input" id="fa_amount" inputmode="decimal" placeholder="$0" data-fund-money value="' + esc(a.amount_requested == null ? '' : Number(a.amount_requested).toLocaleString('en-CA')) + '"' + dis + '/>')
+        + field(form ? 'Amount requested (from the homes)' : 'Amount requested', '<input class="tic-input" id="fa_amount" inputmode="decimal" placeholder="$0" data-fund-money value="' + esc(a.amount_requested == null ? '' : Number(a.amount_requested).toLocaleString('en-CA')) + '"' + (form ? ' disabled' : dis) + '/>')
         + field('Person responsible', '<input class="tic-input" id="fa_contact" maxlength="200" value="' + esc(d.contact || '') + '"' + dis + '/>')
         + field('Status', '<input class="tic-input" value="' + esc(STATUS[a.status] || a.status) + '" disabled/>')
         + field('Notes', '<textarea class="tic-textarea" id="fa_notes" maxlength="5000"' + dis + '>' + esc(d.notes || '') + '</textarea>', true)
         + '</div>')
       + section('What you’ll need', need)
-      + section('About the program', facts([['Amount', snap.amount], ['When to apply', snap.when], ['Details from', fmtDate(snap.checked)]]) + sourceLinks({ url: snap.url, funder: a.funder }, null)),
+      + section('About the program', facts([['Amount', snap.amount], ['When to apply', snap.when], ['Details from', fmtDate(snap.checked)]]) + sourceLinks({ url: snap.url, funder: a.funder }, null));
+  }
+  function openApplication(id, tab) {
+    var a = S.apps.find(function (x) { return x.id === id; }); if (!a) return;
+    var edit = canManage() && a.status === 'draft', form = formFor(a.program_id), panels = detailsHtml(a, edit);
+    S.openApp = a; S.dirty = false; S.form = null; S.formTab = tab || 'details';
+    if (form) {
+      S.form = form.open(a, formContext(a, edit));
+      panels = '<div data-form-panel="details">' + panels + '</div>' + form.tabs.map(function (x) { return '<div data-form-panel="' + x[0] + '"></div>'; }).join('');
+    }
+    openShell(a.application_number, a.title, a.program_name, panels,
       (edit ? '<button type="button" class="btn btn-ghost" data-fund="archive">Archive</button>' : '')
       + '<span class="fund-saved" id="fa_saved" aria-live="polite"></span><span class="tic-footer-spacer"></span>'
       + '<button type="button" class="btn btn-ghost" data-fund="close">Close</button>'
       + (edit ? '<button type="button" class="btn btn-primary" data-fund="save">Save</button>' : ''));
+    if (!form) return;
+    el('fundModal').querySelector('.tic-hero').insertAdjacentHTML('afterend', '<div class="tic-tabs" role="tablist">' + [['details', 'Details']].concat(form.tabs).map(function (x) {
+      return '<button type="button" class="tic-tab" role="tab" data-fund="form-tab" data-tab="' + x[0] + '">' + esc(x[1]) + '</button>';
+    }).join('') + '</div>');
+    showFormTab(S.formTab);
+    var F = S.form;
+    form.load(F).then(function () { if (S.form === F) renderForm(); });
+  }
+
+  // ---- programs the app can fill in (window.FUNDING_FORMS) -------------------
+  function formContext(a, edit) {
+    return {
+      app: a, edit: edit, canManage: canManage(), canApprove: canApprove(), rest: rest, me: me, today: today, toast: toast, profileValue: profileValue,
+      others: function () { return S.apps.filter(function (x) { return x.id !== a.id && ['declined', 'withdrawn'].indexOf(x.status) === -1; }); },
+      rerender: renderForm,
+      focus: function (sel) { var t = el('fundModal').querySelector(sel); if (t) t.focus(); },
+      dirty: markDirty, status: changeStatus,
+      audit: function (action, detail) { audit('FUND:' + a.application_number, action, a.application_number + ': ' + detail); }
+    };
+  }
+  function markDirty() { S.dirty = true; var s = el('fa_saved'); if (s) s.textContent = 'Unsaved changes'; }
+  function renderForm() {
+    if (!S.form) return;
+    if (S.openApp.status === 'draft') formFor(S.openApp.program_id).refresh(S.form);
+    if (S.formTab === 'details') return;
+    var host = el('fundModal').querySelector('[data-form-panel="' + S.formTab + '"]');
+    host.innerHTML = formFor(S.openApp.program_id).render(S.form, S.formTab);
+  }
+  function showFormTab(name) {
+    S.formTab = name;
+    el('fundModal').querySelectorAll('[data-form-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-form-panel') !== name; });
+    el('fundModal').querySelectorAll('[data-fund="form-tab"]').forEach(function (b) {
+      var on = b.getAttribute('data-tab') === name;
+      b.classList.toggle('tic-active', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    renderForm();
+    el('fundModal').querySelector('.tic-body').scrollTop = 0;
+  }
+  // Send for approval / approve / return / reopen. Unsaved edits are saved first,
+  // so what gets approved is exactly what was on screen.
+  async function changeStatus(status, data, action, message) {
+    if (S.dirty && !await saveApplication()) return;
+    var a = S.openApp; if (!a || S.busy) return;
+    if (status === 'approved' ? !canApprove() : !(canManage() || canApprove())) return;
+    S.busy = true;
+    try {
+      var row = await patchApp(a, { status: status, data: Object.assign({}, a.data, data) });
+      S.apps = S.apps.map(function (x) { return x.id === row.id ? row : x; });
+      audit('FUND:' + row.application_number, action, row.application_number + ': ' + row.title);
+      renderApps(); openApplication(row.id, status === 'draft' ? 'homes' : 'review');
+      toast(message);
+    } catch (e) { saveFailed('status', e); } finally { S.busy = false; }
   }
 
   // Only writes when the row is unchanged since it was opened, so two people
@@ -412,27 +476,30 @@
       : 'Not saved. ' + explain(e), 'error');
   }
   async function saveApplication() {
-    var a = S.openApp; if (!a || !canManage() || S.busy) return;
+    var a = S.openApp; if (!a || !canManage() || a.status !== 'draft' || S.busy) return false;
     var title = el('fa_title').value.trim();
-    if (!title) { toast('Enter a title.', 'error'); el('fa_title').focus(); return; }
+    if (!title) { if (S.form) showFormTab('details'); toast('Enter a title.', 'error'); el('fa_title').focus(); return false; }
     var snap = (a.data && a.data.program) || {}, checklist = {};
     el('fundModal').querySelectorAll('[data-need]').forEach(function (cb) {
       if (cb.checked) checklist[snap.need[+cb.getAttribute('data-need')].item] = true;
     });
-    var raw = el('fa_amount').value.trim();
+    var raw = el('fa_amount').value.trim(), form = S.form && formFor(a.program_id), extra = {}, sent = '';
+    if (form) { extra[form.key] = S.form.data; sent = JSON.stringify(S.form.data); }
     S.busy = true;
     try {
       var row = await patchApp(a, {
-        title: title, deadline: el('fa_deadline').value || null, amount_requested: raw ? parseCurrency(raw) : null,
-        data: Object.assign({}, a.data, { checklist: checklist, contact: el('fa_contact').value.trim(), notes: el('fa_notes').value.trim() })
+        title: title, deadline: el('fa_deadline').value || null, amount_requested: form ? (form.amount(S.form) || null) : (raw ? parseCurrency(raw) : null),
+        data: Object.assign({}, a.data, { checklist: checklist, contact: el('fa_contact').value.trim(), notes: el('fa_notes').value.trim() }, extra)
       });
       S.apps = S.apps.map(function (x) { return x.id === row.id ? row : x; });
-      S.openApp = row; S.dirty = false;
+      S.openApp = row; S.dirty = !!form && JSON.stringify(S.form.data) !== sent;   // edits made while saving stay unsaved
+      if (form) S.form.ctx.app = row;
       el('fund_card_title').textContent = row.title;
-      el('fa_saved').textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      el('fa_saved').textContent = S.dirty ? 'Unsaved changes' : 'Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       audit('FUND:' + row.application_number, 'funding_application_updated', row.application_number + ': ' + row.title);
       renderApps();
-    } catch (e) { saveFailed('save', e); } finally { S.busy = false; }
+      return true;
+    } catch (e) { saveFailed('save', e); return false; } finally { S.busy = false; }
   }
   async function archiveApplication() {
     var a = S.openApp; if (!a || !canManage() || S.busy) return;
@@ -510,6 +577,8 @@
     program: function (b) { openProgram(b.getAttribute('data-id')); },
     start: function (b) { startApplication(b.getAttribute('data-id')); },
     application: function (b) { openApplication(b.getAttribute('data-id')); },
+    'form-tab': function (b) { showFormTab(b.getAttribute('data-tab')); },
+    rr: function (b) { if (S.form) formFor(S.openApp.program_id).act(S.form, b); },
     save: saveApplication, archive: archiveApplication, close: closeCard,
     'save-profile': saveProfile, reload: loadAll
   };
@@ -522,10 +591,18 @@
       var t = /** @type {HTMLInputElement} */ (e.target), key = t.getAttribute && t.getAttribute('data-fund-filter');
       if (key) { S.filters[key] = t.value; renderProgramGrid(); return; }
       if (t.hasAttribute && t.hasAttribute('data-fund-money')) fmtCurrency(t);
-      if (t.closest && t.closest('#fundModal') && S.openApp) { S.dirty = true; var s = el('fa_saved'); if (s) s.textContent = 'Unsaved changes'; }
+      if (t.closest && t.closest('#fundModal') && S.openApp) {
+        if (S.form) formFor(S.openApp.program_id).edited(S.form, t);
+        if (S.openApp.status === 'draft' && !t.hasAttribute('data-rr-pick')) markDirty();
+      }
       if (t.hasAttribute && t.hasAttribute('data-profile')) { S.profileDirty = true; el('fp_saved').textContent = 'Unsaved changes'; }
     }
     document.addEventListener('input', onEdit);
+    // Remember which homes are open, because the list is rebuilt after changes.
+    document.addEventListener('toggle', function (e) {
+      var t = /** @type {HTMLDetailsElement} */ (e.target);
+      if (S.form && t.hasAttribute && t.hasAttribute('data-home')) { var h = S.form.data.homes[+t.getAttribute('data-home')]; if (h) S.form.openHomes[h.unitId] = t.open; }
+    }, true);
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && el('fundModal').classList.contains('is-open') && !document.querySelector('.modal-z-1100.is-open')) closeCard();
     });

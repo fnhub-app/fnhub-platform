@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-16', change: 'Funding: the app now <strong>fills in the CMHC RRAP On-Reserve application</strong> from your units, inspections and Maintenance Requests. Staff check it, the ED approves it, then the CMHC checklist and portal answers can be downloaded.' },
     { date: '2026-12-16', change: 'New <strong>Funding</strong> module (off until your administrator turns it on): find housing programs, start funding applications, and save the Nation details funders ask for.' },
     { date: '2026-12-16', change: 'Housing applications: the income <strong>amount and period</strong> (per month or per year) are now kept when an application is saved and reopened. An income amount needs a period before you can move to the next step.' },
     { date: '2026-12-15', change: 'Contractor card: shows <strong>when each key contact was invited to the Contractor Portal</strong>, who invited them, when the invite expires, and their first and <strong>last login</strong>, with a summary under the contractor&rsquo;s name. The <strong>Tenant card</strong> shows the same for the community portal.' },
@@ -840,11 +841,12 @@
 
   var MOD_FUNDING = `
     <p>Funding helps you find housing programs, keep track of each application, and save the Nation details funders ask for. Reference numbers are FA-YYYY-NN. The module is off until your administrator turns it on.</p>
-    <p><strong>It doesn't fill in a funder's form or send anything to a funder.</strong> Staff complete and submit each application with the funder.</p>
+    <p><strong>The app never sends anything to a funder.</strong> Staff submit every application. Programs marked <strong>App fills it in</strong> (RRAP On-Reserve for now) are prepared from your records. For the rest, use the card to track what you've gathered.</p>
     <h2>Who can use it</h2>
     <ul>
     <li><strong>Start and edit applications, edit the Nation profile:</strong> Start / edit funding applications authority (HM/ED default).</li>
-    <li><strong>View only:</strong> Housing Employee L2, CFO and Finance.</li>
+    <li><strong>Approve a filled application:</strong> Approve funding applications authority (ED default).</li>
+    <li><strong>View only:</strong> Housing Employee L2, CFO and Finance. They can see occupant names and eligibility answers on an application.</li>
     </ul>
     <h2>Find a program</h2>
     <ol>
@@ -859,6 +861,19 @@
     <li>Click <strong>Save</strong>. The <strong>Applications</strong> tab shows every application and how many items are ready.</li>
     <li>To remove a draft from the list, open it and choose <strong>Archive</strong>. Its record is kept.</li>
     </ol>
+    <h2>Let the app fill in an RRAP application</h2>
+    <ol>
+    <li>Start the RRAP On-Reserve program, then open the <strong>Homes</strong> tab. It lists homes with open Maintenance Requests or failed inspection items, worst first. Homes where work has started are left out, because RRAP doesn't cover them.</li>
+    <li>Select the homes and click <strong>Add selected homes</strong>. The address, occupants, repairs and costs are filled in. Put the homes in order of need.</li>
+    <li>Check every label: <strong>From your records</strong> was copied, <strong>Suggested: check</strong> and <strong>AI suggestion: check</strong> need a second look, and <strong>Needs you</strong> is missing.</li>
+    <li>Answer the income question for each home from proof of income and your CMHC allocation letter. The app never answers it for you.</li>
+    <li>Tick <strong>I've checked this home</strong>. Changing the home afterwards clears the tick.</li>
+    <li>On <strong>Answers</strong>, enter the allocation, site visit and portal questions. Never enter bank account numbers.</li>
+    <li>On <strong>Review</strong>, fix anything listed, then click <strong>Send for approval</strong> and let the approver know. No message is sent automatically.</li>
+    <li>The approver clicks <strong>Approve</strong>, or returns it with a note.</li>
+    <li>Download the <strong>CMHC checklist</strong> and <strong>Portal answers</strong>. Check both, then submit in CMHC's portal with your signed Preliminary Agreement.</li>
+    </ol>
+    <p>AI only suggests which of CMHC's choices fits a repair. It is sent the repair category and wording, with known names, addresses, phone numbers and emails taken out. Avoid typing personal details into repair descriptions.</p>
     <h2>Nation profile</h2>
     <p>Save the legal name, business number, population, contacts and signing officers once. Answers marked <strong>From Settings</strong> come from Nation settings (name, address, province, website, phone and email) and Config (band number). They follow those settings until you type something different here. Don't enter bank account details: those go straight into the funder's own form.</p>
   `;
