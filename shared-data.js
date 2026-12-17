@@ -12281,8 +12281,8 @@ function showWorklist() {
   window.location.href = 'housing.html?view=worklist';
 }
 // Landing hub worklist summary banner (Phase 3). Reuses the counts renderWorklist
-// already computes; shows a total + per-type breakdown + an "Open worklist" button
-// that routes to the dedicated #worklistView page.
+// already computes; shows a total + per-type breakdown. The total
+// is the button that opens the full #worklistView page.
 // Count-tile label -> worklist section anchor key (sectionWrap's secKey), so a
 // tile scrolls the worklist to its matching section when opened.
 var _WL_CHIP_KEY = {
@@ -12317,14 +12317,12 @@ function _updateWorklistSummary(total, counts){
   }
   if (total > 0) {
     el.className = 'hub-wl-summary';
-    el.innerHTML = '<div class="wls-big">' + total + '</div>'
-      + '<div class="wls-lab"><b>Items need your attention</b><div class="wls-mini">' + mini + '</div></div>'
-      + '<button type="button" class="wls-go" onclick="showWorklist()">Open worklist →</button>';
+    el.innerHTML = '<button type="button" class="wls-big" onclick="showWorklist()" aria-label="' + total + ' items need your attention. Open the full worklist" title="Open the full worklist"><b>' + total + '</b><i>View all</i></button>'
+      + '<div class="wls-lab"><b>Items need your attention</b><div class="wls-mini">' + mini + '</div></div>';
   } else {
     el.className = 'hub-wl-summary is-clear';
-    el.innerHTML = '<div class="wls-big">✓</div>'
-      + '<div class="wls-lab"><b>You’re all caught up</b><div class="wls-mini"><span class="wls-note">Nothing in your queue right now</span></div></div>'
-      + '<button type="button" class="wls-go" onclick="showWorklist()">Open worklist →</button>';
+    el.innerHTML = '<button type="button" class="wls-big" onclick="showWorklist()" aria-label="Open the full worklist" title="Open the full worklist"><b>✓</b><i>View all</i></button>'
+      + '<div class="wls-lab"><b>You’re all caught up</b><div class="wls-mini"><span class="wls-note">Nothing in your queue right now</span></div></div>';
   }
   el.style.display = '';
 }

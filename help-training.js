@@ -32,12 +32,13 @@
   // BUMP THIS whenever the procedures are updated to match app changes so staff
   // can see how current the guidance is. A single doc may override it with its
   // own `rev` field once its content diverges from the rest of the set.
-  var SOP_REVISION = '2026-12-16';
+  var SOP_REVISION = '2026-12-17';
 
   // Revision history shown at the foot of every document. Add a new entry
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-17', change: 'Landing page: tap the <strong>total count</strong> on the worklist card to open the full worklist. It replaces the Open worklist button.' },
     { date: '2026-12-16', change: 'Funding: every application now has a <strong>Tracking</strong> tab to record when it was submitted, the funder&rsquo;s decision, and report dates. An award can be <strong>added to a Capital Project as a grant</strong>. The Section 95 Costs tab has a <strong>?</strong> beside each line that explains it.' },
     { date: '2026-12-16', change: 'Funding: the app now also <strong>fills in CMHC&rsquo;s Section 95 form</strong> from a Capital Project, its lots and your units, and estimates the lifetime subsidy. CMHC&rsquo;s 2025&ndash;26 form is built in; when CMHC sends a newer one, add it once on the Project tab.' },
     { date: '2026-12-16', change: 'Funding: the app now <strong>fills in the CMHC RRAP On-Reserve application</strong> from your units, inspections and Maintenance Requests. Staff check it, the ED approves it, then the CMHC checklist and portal answers can be downloaded.' },
@@ -467,7 +468,7 @@
   var MOD_WORKLIST = `
     <p>My Worklist is the action queue on the landing page. It groups everything waiting for you into sections so you can clear the day's work from one screen. What you see depends on your role and your approval authority.</p>
     <div class="ht-fig"><div class="ht-flow">
-    <div class="ht-fstep"><span class="ht-fnum">1</span><div class="ht-fttl">Open the landing page</div><div class="ht-fsub">Each section shows its count.</div></div>
+    <div class="ht-fstep"><span class="ht-fnum">1</span><div class="ht-fttl">Open the landing page</div><div class="ht-fsub">Tap the total to open the full worklist, or a section&rsquo;s count to go straight to it.</div></div>
     <div class="ht-fstep"><span class="ht-fnum">2</span><div class="ht-fttl">Work top to bottom</div><div class="ht-fsub">Click an item to open it where you act.</div></div>
     <div class="ht-fstep"><span class="ht-fnum">3</span><div class="ht-fttl">Act in place</div><div class="ht-fsub">Approvals often resolve inline.</div></div>
     <div class="ht-fstep"><span class="ht-fnum">4</span><div class="ht-fttl">Queue refreshes</div><div class="ht-fsub">Cleared items drop off automatically.</div></div>

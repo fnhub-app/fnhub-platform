@@ -2402,10 +2402,15 @@ tr.empty-row td { text-align: center; padding: 40px; color: var(--muted); }
 /* Worklist summary banner on the hub (Phase 3) — routes to #worklistView */
 .hub-wl-summary        { display: flex; align-items: center; gap: 16px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--yellow); border-radius: var(--radius); padding: 15px 17px; margin: 4px 0 20px; box-shadow: var(--shadow); }
 .hub-wl-summary.is-clear { border-left-color: var(--success); }
-.hub-wl-summary .wls-big { font-size: 30px; font-weight: 800; line-height: 1; color: var(--accent-ink); min-width: 30px; text-align: center; }
-.hub-wl-summary.is-clear .wls-big { color: var(--success); }
-/* wls-lab must grow to fill the space between the big count and the "Open
-   worklist" button, otherwise it stays content-width and the breakdown pills
+/* The total is the button that opens the full worklist. */
+.hub-wl-summary .wls-big { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 84px; padding: 12px 14px; border-radius: 14px; background: var(--bg); border: 1px solid var(--border); color: var(--accent-ink); font-family: var(--sans); text-align: center; cursor: pointer; transition: border-color .12s, background .12s, box-shadow .12s, transform .06s; }
+.hub-wl-summary .wls-big b { font-size: 30px; font-weight: 800; line-height: 1; }
+.hub-wl-summary .wls-big i { font-size: 12px; font-style: normal; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.hub-wl-summary .wls-big:hover { border-color: var(--yellow); background: var(--surface); box-shadow: var(--shadow); }
+.hub-wl-summary .wls-big:active { transform: translateY(1px); }
+.hub-wl-summary .wls-big:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+.hub-wl-summary.is-clear .wls-big b { color: var(--success); }
+/* wls-lab must grow to fill the space beside the big count, otherwise it stays content-width and the breakdown pills
    cram together on the left with dead space to their right. */
 .hub-wl-summary .wls-lab { flex: 1 1 auto; min-width: 0; }
 .hub-wl-summary .wls-lab b { display: block; font-size: 14.5px; font-weight: 700; color: var(--text); }
@@ -2414,7 +2419,7 @@ tr.empty-row td { text-align: center; padding: 40px; color: var(--muted); }
    (matches the hub concept). */
 .hub-wl-summary .wls-chip {
   /* flex:1 1 0 -> every chip is the SAME width and together they fill the row
-     (between the big count and the Open-worklist button), instead of sitting
+     (beside the big count), instead of sitting
      content-width and bunching on the left. */
   flex: 1 1 0; min-width: 88px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -2428,12 +2433,7 @@ button.wls-chip:focus-visible { outline: 2px solid var(--yellow); outline-offset
 .hub-wl-summary .wls-chip b { font-size: 21px; font-weight: 800; color: var(--text); line-height: 1; }
 .hub-wl-summary .wls-chip i { font-size: 12px; font-style: normal; font-weight: 600; color: var(--muted); }
 .hub-wl-summary .wls-note { font-size: 12.5px; color: var(--muted); }
-/* No margin-left:auto here -- .wls-lab (flex:1 1 auto) grows to push the button
-   to the right edge. An auto margin would absorb the free space and fight that,
-   leaving the breakdown chips short of filling the row. */
-.hub-wl-summary .wls-go { flex: 0 0 auto; background: var(--yellow); color: var(--on-accent); border: none; border-radius: 10px; padding: 10px 16px; font-weight: 700; font-size: 13.5px; font-family: var(--sans); cursor: pointer; white-space: nowrap; }
-.hub-wl-summary .wls-go:hover { background: var(--yellow-mid); }
-@media (max-width: 620px) { .hub-wl-summary { flex-wrap: wrap; } .hub-wl-summary .wls-go { margin-left: 0; width: 100%; } }
+@media (max-width: 620px) { .hub-wl-summary { align-items: flex-start; gap: 12px; } }
 
 /* ── Slim global search (landing hub) ──────────────────────────────────────
    Replaces the old full Quick Lookup panel. A single-line bar; the results
