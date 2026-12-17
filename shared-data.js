@@ -3087,7 +3087,7 @@ function _cicRefreshStrip() {
   var statusEl = document.getElementById('cic_strip_status');
   if (statusEl) {
     if (ct && typeof contractorStatusBadge === 'function') {
-      var ss = contractorStatusBadge(ct.status || 'pending_review') || {c:'', label:(ct.status||'—')};
+      var ss = contractorStatusBadge(ct.status || 'pending_review') || {c:'', label:(ct.status === 'draft' ? 'Draft' : (ct.status||'—'))};
       statusEl.textContent = ss.label || '—';
       statusEl.style.color = ss.c || '';
     } else {
@@ -3095,6 +3095,7 @@ function _cicRefreshStrip() {
       statusEl.style.color = '';
     }
   }
+  _cicSyncStatusTile();
   set('cic_strip_trade', get('ct_trade'));
   set('cic_strip_phone', get('ct_phone'));
   set('cic_strip_email', get('ct_email'));
@@ -3102,6 +3103,49 @@ function _cicRefreshStrip() {
   set('cic_strip_ins',   get('ct_ins_expiry'));
 }
 window._cicRefreshStrip = _cicRefreshStrip;
+
+// ── Approve from the Status tile ──────────────────────────────────────────────
+// Anyone holding the approveContractor authority can click the Status tile on
+// the contractor card to approve it, from draft onward. Declined contractors are
+// left out, so a refusal or a revoked approval isn't undone by one click.
+function _ctCanQuickApprove(ct) {
+  return !!ct && ['draft', 'pending_review', 'hm_recommended', 'returned'].indexOf(ct.status || 'pending_review') !== -1
+      && APPROVAL_AUTHORITY.can('approveContractor', window.currentRole || '');
+}
+// The saved record behind the open card (null for a contractor not saved yet).
+function _cicOpenContractor() {
+  return (typeof window._ctEditIdx === 'number' && window._ctEditIdx >= 0) ? ((window._contractors || [])[window._ctEditIdx] || null) : null;
+}
+function _cicSyncStatusTile() {
+  var tile = document.getElementById('cic_status_tile'), hint = document.getElementById('cic_status_hint');
+  if (!tile) return;
+  var on = _ctCanQuickApprove(_cicOpenContractor());
+  tile.classList.toggle('tic-strip-action', on);
+  if (hint) hint.style.display = on ? '' : 'none';
+  if (on) { tile.setAttribute('role', 'button'); tile.setAttribute('tabindex', '0'); tile.title = 'Approve this contractor'; }
+  else    { tile.removeAttribute('role'); tile.removeAttribute('tabindex'); tile.removeAttribute('title'); }
+  tile.onclick   = on ? _cicApproveFromStatus : null;
+  tile.onkeydown = on ? function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); _cicApproveFromStatus(); } } : null;
+}
+async function _cicApproveFromStatus() {
+  var ct = _cicOpenContractor();
+  if (!_ctCanQuickApprove(ct)) return;
+  var today = new Date().toLocaleDateString('en-CA'), gaps = [];
+  [['WSIB clearance', ct.wsibExpiry], ['Liability insurance', ct.insExpiry]].forEach(function(p) {
+    if (!p[1]) gaps.push(p[0] + ': no expiry date on file');
+    else if (String(p[1]).slice(0, 10) < today) gaps.push(p[0] + ': expired ' + escapeHtml(String(p[1]).slice(0, 10)));
+  });
+  var ok = await showConfirm({
+    title: 'Approve ' + escapeHtml(ct.name || 'this contractor') + '?',
+    message: gaps.length ? 'Please note:<br>' + gaps.join('<br>') + '<br><br>You can still approve and add these later.' : 'They will become an approved, active contractor.',
+    confirmText: 'Approve' });
+  // The card may have changed while the question was open.
+  if (!ok || _cicOpenContractor() !== ct || !_ctCanQuickApprove(ct)) return;
+  cancelCtAction();
+  _ctApprovalIdx = window._ctEditIdx;
+  _ctPendingAction = { action: 'approved', needsNotes: false, prefix: 'cic' };
+  confirmCtAction();
+}
 
 // ── Contractor Notes tab (append-only log, same UX as unit/tenant notes) ──
 function _cicNoteHtml(n){
@@ -3261,6 +3305,7 @@ function _ctRenderActions(ct, prefix) {
     }
   }
   if(canApprove) {
+    if(status === 'draft') actions.push({label:'✅ Approve Contractor', cls:'btn-primary', action:'approved', needsNotes:false});
     // A contractor an L2 recommended is waiting on HM/ED final approval.
     if(status === 'hm_recommended') {
       actions.push({label:'✅ Approve Contractor', cls:'btn-primary',      action:'approved', needsNotes:false});
@@ -7566,6 +7611,10 @@ function confirmCtAction() {
     showToast('You do not have authority to decline contractors.', {type:'error'});
     return;
   }
+  if(action === 'approved' && !APPROVAL_AUTHORITY.can('approveContractor', window.currentRole || '')) {
+    showToast('You do not have authority to approve contractors.', {type:'error'});
+    return;
+  }
 
   var contractors = window._contractors || [];
   if(_ctApprovalIdx < 0 || _ctApprovalIdx >= contractors.length) return;
@@ -7627,6 +7676,9 @@ function _ctRenderCicApproval(ct) {
   if(typeof _ctRenderActions === 'function')   _ctRenderActions(ct, 'cic');
   if(typeof _ctRenderFlow === 'function')      _ctRenderFlow(ct.status || 'pending_review', ct, 'cic');
   if(typeof _ctRenderFormsSows === 'function') _ctRenderFormsSows(ct.id, 'cic');
+  if(typeof _cicRefreshStrip === 'function')   _cicRefreshStrip();
+  // Past the drafting stage the footer button is a plain "Save Changes".
+  if(typeof _updateCicSaveButtonState === 'function') _updateCicSaveButtonState();
 }
 function _ctSetCicStatusBanner(ct) {
   var banner = document.getElementById('cic_status_banner');
@@ -11947,6 +11999,12 @@ function saveContractor(opts){
       && !data.people.some(function(p){ return p && p.isOwner; })) {
     data.people[0].isOwner = true;
   }
+  // The form holds none of the approval history, so carry it over: saving an
+  // edit used to erase who approved / returned / declined the contractor.
+  if (isEdit) ['hmActionAt','hmActionBy','hmNotes','edActionAt','edActionBy','edNotes',
+    'declinedAt','declinedBy','declinedReason','returnedAt','returnedBy','returnedNotes'].forEach(function(k) {
+    if (contractors[editIdx][k] !== undefined) data[k] = contractors[editIdx][k];
+  });
   // Set workflow status. The "Save Draft → Submit Contractor" gate
   // applies to:
   //   • brand-new contractors (no edit row)
@@ -12400,7 +12458,7 @@ function _buildAddContractorModalHTML() {
 
         // ── Info strip (6 tiles: Status/Trade/Phone/Email/WSIB exp/Ins exp) ──
         '<div class="tic-strip">',
-          '<div class="tic-strip-tile"><span class="tic-strip-icon">📋</span><div class="tic-strip-lbl">Status</div><div id="cic_strip_status" class="tic-strip-val">—</div></div>',
+          '<div id="cic_status_tile" class="tic-strip-tile"><span class="tic-strip-icon">📋</span><div class="tic-strip-lbl">Status</div><div id="cic_strip_status" class="tic-strip-val">—</div><div id="cic_status_hint" class="tic-strip-hint" style="display:none;">Tap to approve</div></div>',
           '<div class="tic-strip-tile"><span class="tic-strip-icon">🔧</span><div class="tic-strip-lbl">Trade</div><div id="cic_strip_trade" class="tic-strip-val">—</div></div>',
           '<div class="tic-strip-tile"><span class="tic-strip-icon">📞</span><div class="tic-strip-lbl">Phone</div><div id="cic_strip_phone" class="tic-strip-val">—</div></div>',
           '<div class="tic-strip-tile"><span class="tic-strip-icon">✉️</span><div class="tic-strip-lbl">Email</div><div id="cic_strip_email" class="tic-strip-val">—</div></div>',

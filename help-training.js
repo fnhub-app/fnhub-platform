@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-17', change: 'Contractors: anyone allowed to give final approval can tap the <strong>Status</strong> box on the contractor card to approve, even from draft.' },
     { date: '2026-12-17', change: 'RFQ: <strong>Preview RFQ PDF</strong> now opens the same document contractors receive, on the current letterhead. The RFQ <strong>Terms &amp; Conditions</strong> from Settings now print on it.' },
     { date: '2026-12-17', change: 'New <strong>Passwords &amp; My Mobile Number</strong> procedure: reset a forgotten password with a <strong>texted code</strong>, and add your own mobile from the avatar menu. Resetting a password now also asks for your two-factor code if you use one.' },
     { date: '2026-12-17', change: 'Landing page: tap the <strong>total count</strong> on the worklist card to open the full worklist. It replaces the Open worklist button.' },
@@ -716,6 +717,7 @@
     <li>Open the contractor from the worklist (Contractors Waiting Approval) or the registry.</li>
     <li>Review the trade, contacts, and compliance documents and expiry dates.</li>
     <li><strong>Approve</strong>, <strong>Return</strong>, or <strong>Decline</strong>. Each sends the configured email and writes an audit entry.</li>
+    <li>Shortcut: tap the <strong>Status</strong> box at the top of the card to approve, even while it is still a draft. You are asked to confirm, and told if WSIB or insurance is missing or expired.</li>
     </ol>
     <h2>Compliance (WSIB &amp; insurance)</h2>
     <ul>

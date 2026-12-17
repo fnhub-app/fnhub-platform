@@ -2049,6 +2049,11 @@ body.is-sow-only .modal-overlay { visibility: visible; }
 .tic-strip-tile           { background: var(--surface); padding: 12px 14px; }
 .tic-strip-lbl            { font-size: 9px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
 .tic-strip-val            { font-size: 15px; font-weight: 700; color: var(--text); line-height: 1.2; }
+/* A strip tile that does something when tapped (contractor card Status). */
+.tic-strip-hint           { font-size: 11px; font-weight: 600; color: var(--accent-ink); margin-top: 3px; }
+.tic-strip-action         { cursor: pointer; }
+.tic-strip-action:hover   { background: var(--bg); }
+.tic-strip-action:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 .tic-strip-val.tic-arrears-bad   { color: var(--danger); }
 .tic-strip-val.tic-arrears-good  { color: var(--success); }
 @media (max-width: 1200px) { .tic-strip { grid-template-columns: repeat(3, 1fr); } }
@@ -2112,6 +2117,7 @@ body.is-sow-only .modal-overlay { visibility: visible; }
   }
   #sowModal .tic-strip.is-scrolled { grid-template-columns: repeat(4, 1fr); }
   .tic-strip.is-scrolled .tic-strip-tile { padding: 6px 2px; text-align: center; }
+  .tic-strip.is-scrolled .tic-strip-hint { display: none; }
   .tic-strip.is-scrolled .tic-strip-lbl,
   .tic-strip.is-scrolled .tic-strip-val  { display: none; }
   .tic-strip.is-scrolled .tic-strip-icon { display: block; }
