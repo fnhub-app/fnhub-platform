@@ -1056,6 +1056,133 @@ async function _submitChangePassword() {
 }
 window._submitChangePassword = _submitChangePassword;
 
+// ── My mobile number (signed-in staff, from the avatar menu) ─────────────────
+// The database lets only the ED tier write staff rows, so a person's OWN mobile
+// is saved by the staff-text-code Edge Function after they enter their current
+// password and a code texted to the new number. It is used for text alerts (if
+// turned on) and for "Text me a code" on the sign-in screen.
+async function _myMobileCall(payload) {
+  var token = (window.HOUSING_SESSION && HOUSING_SESSION.accessToken) || '';
+  var r = await fetch(SUPABASE_URL + '/functions/v1/staff-text-code', { method: 'POST', headers: _mfaHeaders(token), body: JSON.stringify(payload) });
+  var d = await r.json().catch(function () { return {}; });
+  if (!r.ok || d.ok !== true) throw new Error(d.error || 'Could not reach the server. Please try again.');
+  return d;
+}
+function _closeMyMobile() { var h = document.getElementById('myMobileModal'); if (h) h.innerHTML = ''; }
+window._closeMyMobile = _closeMyMobile;
+async function openMyMobile() {
+  var email = (window.HOUSING_SESSION && HOUSING_SESSION.email) || '';
+  if (!email || !HOUSING_SESSION.accessToken) { if (typeof showToast === 'function') showToast('Please sign in again first.', { type: 'error' }); return; }
+  var me = null;
+  try {
+    var r = await fetch(SUPABASE_URL + '/rest/v1/staff?select=sms_number,sms_opt_in&email=ilike.' + encodeURIComponent(email.replace(/[\\%_]/g, '\\$&')) + '&limit=1', { headers: _mfaHeaders(HOUSING_SESSION.accessToken) });
+    var rows = r.ok ? await r.json() : [];
+    me = rows && rows[0];
+  } catch (e) { me = null; }
+  if (!me) { if (typeof showToast === 'function') showToast('Could not load your mobile number. Check your connection and try again.', { type: 'error' }); return; }
+
+  var host = document.getElementById('myMobileModal');
+  if (!host) { host = document.createElement('div'); host.id = 'myMobileModal'; document.body.appendChild(host); }
+  var inStyle = 'width:100%;box-sizing:border-box;padding:11px 12px;font-size:16px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);';
+  var lbl = 'display:block;font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 5px;';
+  var check = function (id, on) {
+    return '<label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;color:var(--text);margin-top:14px;line-height:1.5;cursor:pointer;">'
+      + '<input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + ' style="width:16px;height:16px;min-width:16px;margin:2px 0 0;"/>'
+      + '<span>Also text me work alerts. Reply STOP to any text to opt out.</span></label>';
+  };
+  host.innerHTML =
+    '<div class="modal-overlay" style="display:flex;z-index:1200;">'
+    + '<div role="dialog" aria-modal="true" aria-label="My Mobile Number" style="background:var(--surface);border:1px solid var(--border);border-radius:14px;width:100%;max-width:420px;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;">'
+    +   '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:3px solid var(--accent);">'
+    +     '<div style="font-size:16px;font-weight:700;color:var(--text);">&#128241; My Mobile Number</div>'
+    +     '<button type="button" onclick="_closeMyMobile()" class="tic-close-btn" aria-label="Close">&#10005;</button>'
+    +   '</div>'
+    +   '<div style="padding:14px 20px 18px;overflow-y:auto;">'
+    +     '<div style="font-size:13px;color:var(--muted);line-height:1.55;">With a mobile on file, you can reset a forgotten password with a texted code. Use your own phone, not a shared one.</div>'
+    +     (me.sms_number
+          ? '<div id="_mmOnFile" style="margin-top:14px;padding:11px 13px;border:1px solid var(--border);border-radius:10px;background:var(--bg);">'
+            + '<div style="font-size:12px;color:var(--muted);">On file</div><div style="font-size:15px;font-weight:700;color:var(--text);">' + _mfaEsc(me.sms_number) + '</div>'
+            + check('_mmAlerts', me.sms_opt_in === true)
+            + '<button type="button" id="_mmRemove" class="btn btn-danger-ghost btn-sm" style="margin-top:12px;">Remove this number</button></div>'
+          : '')
+    +     '<form id="_mmStart" autocomplete="on">'
+    +       '<input type="email" name="username" autocomplete="username" value="' + _mfaEsc(email) + '" readonly style="display:none;"/>'
+    +       '<label for="_mmPhone" style="' + lbl + '">' + (me.sms_number ? 'Change to a different mobile' : 'Mobile number') + '</label>'
+    +       '<input id="_mmPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(705) 555-1234" style="' + inStyle + '"/>'
+    +       '<label for="_mmPw" style="' + lbl + '">Your current password</label>'
+    +       '<input id="_mmPw" type="password" autocomplete="current-password" style="' + inStyle + '"/>'
+    +       '<button type="submit" id="_mmSend" class="btn btn-primary" style="width:100%;justify-content:center;margin-top:14px;">Text me a code</button>'
+    +     '</form>'
+    +     '<form id="_mmVerify" style="display:none;">'
+    +       '<label for="_mmCode" style="' + lbl + '" id="_mmCodeLbl">Enter the 6-digit code</label>'
+    +       '<input id="_mmCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" style="' + inStyle + 'letter-spacing:3px;"/>'
+    +       check('_mmOpt', me.sms_opt_in === true)
+    +       '<div style="display:flex;gap:8px;margin-top:14px;">'
+    +         '<button type="button" id="_mmBack" class="btn btn-ghost" style="flex:1;justify-content:center;">Back</button>'
+    +         '<button type="submit" id="_mmSave" class="btn btn-primary" style="flex:1;justify-content:center;">Save number</button>'
+    +       '</div>'
+    +     '</form>'
+    +     '<div id="_mmMsg" role="status" style="min-height:16px;font-size:13px;color:var(--danger);margin-top:10px;"></div>'
+    +   '</div>'
+    + '</div></div>';
+
+  var input = function (id) { return /** @type {HTMLInputElement|null} */ (document.getElementById(id)); };
+  var val   = function (id) { var el = input(id); return el ? el.value : ''; };
+  function say(t) { var m = document.getElementById('_mmMsg'); if (m) m.textContent = t || ''; }
+  function show(id, on) { var el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; }
+  // Run one server call with its control disabled; errors show in the dialog.
+  async function run(id, payload, ok) {
+    var el = /** @type {HTMLButtonElement|HTMLInputElement|null} */ (document.getElementById(id));
+    if (el) el.disabled = true;
+    say('');
+    var done = false;
+    try { await _myMobileCall(payload); done = true; }
+    catch (e) { say((e && e.message) || 'Could not save. Please try again.'); }
+    if (el) el.disabled = false;
+    if (done && ok) ok();
+    return done;
+  }
+  function finished(text) {
+    _closeMyMobile();
+    if (typeof showToast === 'function') showToast(text, { type: 'info' });
+  }
+
+  var start = document.getElementById('_mmStart'), verify = document.getElementById('_mmVerify');
+  if (start) start.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var phone = (typeof window._toE164 === 'function') ? window._toE164(val('_mmPhone')) : '';
+    if (!phone) { say('Enter a valid mobile number.'); return; }
+    if (!val('_mmPw')) { say('Enter your current password.'); return; }
+    run('_mmSend', { action: 'mobile_start', phone: phone, password: val('_mmPw') }, function () {
+      var pw = input('_mmPw'); if (pw) pw.value = '';
+      var l = document.getElementById('_mmCodeLbl'); if (l) l.textContent = 'Enter the 6-digit code we texted to ' + phone;
+      show('_mmStart', false); show('_mmOnFile', false); show('_mmVerify', true);
+      var c = input('_mmCode'); if (c) { c.value = ''; c.focus(); }
+    });
+  });
+  if (verify) verify.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var code = val('_mmCode').replace(/\D/g, ''), opt = input('_mmOpt');
+    if (code.length !== 6) { say('Enter all 6 digits.'); return; }
+    run('_mmSave', { action: 'mobile_verify', code: code, opt_in: !!(opt && opt.checked) }, function () { finished('Your mobile number is confirmed and saved.'); });
+  });
+  var back = document.getElementById('_mmBack');
+  if (back) back.addEventListener('click', function () { say(''); show('_mmVerify', false); show('_mmOnFile', true); show('_mmStart', true); });
+  var alerts = input('_mmAlerts');
+  if (alerts) alerts.addEventListener('change', async function () {
+    var on = alerts.checked;
+    if (await run('_mmAlerts', { action: 'mobile_alerts', opt_in: on })) { if (typeof showToast === 'function') showToast('Text alerts are ' + (on ? 'on.' : 'off.'), { type: 'info' }); }
+    else alerts.checked = !on;
+  });
+  var rm = document.getElementById('_mmRemove');
+  if (rm) rm.addEventListener('click', function () {
+    // Two taps: some installed-app webviews suppress window.confirm.
+    if (rm.getAttribute('data-armed') !== '1') { rm.setAttribute('data-armed', '1'); rm.textContent = 'Tap again to remove it'; return; }
+    run('_mmRemove', { action: 'mobile_remove' }, function () { finished('Your mobile number was removed.'); });
+  });
+}
+window.openMyMobile = openMyMobile;
+
 function _mfaBeginEnroll(token, shell, onDone, onCancel) {
   shell('<div style="color:var(--muted);font-size:13px;">Generating your code…</div>');
   var friendly = (window.HOUSING_SESSION && HOUSING_SESSION.email) || ('Staff-' + Date.now());

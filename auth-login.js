@@ -145,6 +145,8 @@ function showSignInPanel() {
   if (v) v.style.display = 'none';
   if (f) f.style.display = 'none';
   if (r) r.style.display = 'none';
+  var c = document.getElementById('code-panel');
+  if (c) c.style.display = 'none';
   // Re-apply the remembered email when returning to the sign-in panel from
   // the verify / forgot-password / reset panels. Without this, navigating
   // Back from those panels leaves the email blank even though localStorage
@@ -156,6 +158,114 @@ function showForgotPassword() {
   var f = document.getElementById('forgot-panel');
   if (p) p.style.display = 'none';
   if (f) f.style.display = '';
+  var c = document.getElementById('code-panel');
+  if (c) c.style.display = 'none';
+  // Carry over an address already typed on the sign-in form.
+  var typed = document.getElementById('signin-email'), inp = document.getElementById('forgot-email');
+  if (inp && !inp.value && typed && typed.value) inp.value = typed.value.trim();
+  _offerTextReset();
+}
+
+// ── Reset by text message ─────────────────────────────────────────────────────
+// The staff-text-code Edge Function texts a 6-digit code to the mobile on the
+// person's staff record and, for a correct code, returns a single-use recovery
+// token. From there it is the same "Set a new password" panel as the emailed
+// link. The server never says whether an email or a mobile is on file.
+async function _textCodeCall(payload) {
+  var r = await fetch(SUPABASE_URL + '/functions/v1/staff-text-code', {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON, 'Authorization': 'Bearer ' + SUPABASE_ANON },
+    body:    JSON.stringify(payload)
+  });
+  var d = await r.json().catch(function(){ return {}; });
+  if (!r.ok || !d || d.ok !== true) throw new Error((d && d.error) || 'Could not reach the server. Please try again.');
+  return d;
+}
+// Offer texting only where this nation has it set up. Any failure hides it, so
+// the emailed link is always there.
+async function _offerTextReset() {
+  var btn = document.getElementById('forgot-text-btn');
+  if (!btn) return;
+  try {
+    var d = await _textCodeCall({ action: 'status' });
+    btn.style.display = d.available === true ? '' : 'none';
+  } catch (e) { btn.style.display = 'none'; }
+}
+function _loginMsg(id, text, ok) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text || '';
+  el.style.color      = ok ? 'var(--success)' : 'var(--danger)';
+  el.style.background = 'transparent';
+  el.style.display    = text ? 'block' : 'none';
+}
+var _resendTimer = null;
+function _startResendWait() {
+  var b = document.getElementById('reset-code-resend'), left = 60;
+  if (!b) return;
+  clearInterval(_resendTimer);
+  function tick() {
+    b.disabled = left > 0;
+    b.textContent = left > 0 ? 'Send a new code (' + left + 's)' : 'Send a new code';
+    if (left-- <= 0) clearInterval(_resendTimer);
+  }
+  tick(); _resendTimer = setInterval(tick, 1000);
+}
+async function sendResetCode() {
+  var inp   = document.getElementById('forgot-email');
+  var email = inp ? (inp.value || '').trim().toLowerCase() : '';
+  var panel = document.getElementById('code-panel');
+  var msgId = (panel && panel.style.display !== 'none') ? 'code-msg' : 'forgot-msg';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { _loginMsg(msgId, 'Enter your email address.'); return; }
+  var btn = document.getElementById('forgot-text-btn');
+  if (btn) btn.disabled = true;
+  try {
+    await _textCodeCall({ action: 'request', email: email });
+    _loginMsg('forgot-msg', '');
+    _loginMsg('code-msg', msgId === 'code-msg' ? 'If a mobile is on file, a new code is on its way. Use only the newest one.' : '', true);
+    var disp = document.getElementById('code-email-display');
+    if (disp) disp.textContent = email;
+    var f = document.getElementById('forgot-panel');
+    if (f) f.style.display = 'none';
+    if (panel) panel.style.display = '';
+    var ci = document.getElementById('reset-code');
+    if (ci) { ci.value = ''; ci.focus(); }
+    _startResendWait();
+  } catch (e) {
+    _loginMsg(msgId, (e && e.message) || 'Could not send the code. Please try again.');
+  }
+  if (btn) btn.disabled = false;
+}
+async function verifyResetCode() {
+  var email = ((document.getElementById('forgot-email') || {}).value || '').trim().toLowerCase();
+  var code  = ((document.getElementById('reset-code')   || {}).value || '').replace(/\D/g, '');
+  var btn   = document.getElementById('reset-code-btn');
+  if (code.length !== 6) { _loginMsg('code-msg', 'Enter all 6 digits.'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+  _loginMsg('code-msg', '');
+  try {
+    var d = await _textCodeCall({ action: 'verify', email: email, code: code });
+    var r = await fetch(SUPABASE_URL + '/auth/v1/verify', {
+      method:  'POST',
+      headers: { 'apikey': SUPABASE_ANON, 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ type: 'recovery', token_hash: d.token_hash })
+    });
+    var s = await r.json().catch(function(){ return {}; });
+    if (!r.ok || !s.access_token) throw new Error('Could not start the reset. Please use the emailed link.');
+    _beginRecovery(s);
+    var c = document.getElementById('code-panel');
+    if (c) c.style.display = 'none';
+    showResetPasswordPanel();
+  } catch (e) {
+    _loginMsg('code-msg', (e && e.message) || 'Could not check the code. Please try again.');
+  }
+  if (btn) { btn.disabled = false; btn.textContent = 'Continue'; }
+}
+// Hold a reset session (memory only) for submitNewPassword.
+function _beginRecovery(session) {
+  window._recoverySession  = session;
+  window._recoveryToken    = session.access_token;
+  window._recoveryStepDone = false;
 }
 function showLoginScreen() {
   var ls = document.getElementById('loginScreen');
@@ -425,6 +535,19 @@ async function submitNewPassword() {
 
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
   try {
+    // Second step first: a reset proves control of one email or phone, not both
+    // factors. (Supabase also refuses a password change from a one-step session
+    // once two-factor is on.) Skipped on a retry that already passed it.
+    if (!window._recoveryStepDone && typeof window._mfaLoginStepUp === 'function') {
+      var step = await window._mfaLoginStepUp({ access_token: token });
+      if (!step || !step.ok) throw new Error('Your two-factor code is needed to change the password.');
+      if (step.session && step.session.access_token) {
+        window._recoverySession = step.session;
+        token = window._recoveryToken = step.session.access_token;
+      }
+      window._recoveryStepDone = true;
+    }
+
     var r = await fetch(SUPABASE_URL + '/auth/v1/user', {
       method:  'PUT',
       headers: {
@@ -436,22 +559,42 @@ async function submitNewPassword() {
     });
     var data; try { data = await r.json(); } catch(e) { data = {}; }
     if (!r.ok) {
+      if (data && data.error_code === 'insufficient_aal') {
+        window._recoveryStepDone = false;
+        throw new Error('We could not check your two-factor code. Please try again.');
+      }
       var msg = (data && (data.error_description || data.msg)) || 'Could not update password. The reset link may have expired.';
       throw new Error(msg);
     }
 
-    // Password updated. The recovery access_token is now a full bearer for
-    // this user — stash it and hand off to housing.html the same way
+    // Password updated. The reset session is now a full session for this
+    // user — stash it and hand off to housing.html the same way
     // startSignIn does. This keeps the user from having to type their brand
     // new password immediately after setting it.
     var email = (data && data.email) || '';
     HOUSING_SESSION.email       = email;
     HOUSING_SESSION.name        = (data && data.user_metadata && data.user_metadata.full_name) || email;
-    HOUSING_SESSION.accessToken = token;
-    HOUSING_HEADERS['Authorization'] = 'Bearer ' + token;
-    try { sessionStorage.setItem('clfn_housing_token', token); } catch(e) {}
+    _applyTokenPayload(window._recoverySession || { access_token: token });
 
     await resolveHousingRole();
+    if (window._accessExpired) return;   // resolveHousingRole redirected
+
+    // Same role-based two-factor requirement as a normal sign-in.
+    if (typeof window._mfaEnforceEnrollment === 'function') {
+      var enf = await window._mfaEnforceEnrollment(HOUSING_SESSION.accessToken, window.currentRole);
+      if (enf && enf.ok === false) {
+        window._recoveryToken = window._recoverySession = null;
+        _clearLocalClientState();
+        HOUSING_SESSION.accessToken = '';
+        HOUSING_HEADERS['Authorization'] = 'Bearer ' + SUPABASE_ANON;
+        showSignInPanel();
+        var se = document.getElementById('signin-error');
+        if (se) { se.textContent = 'Your new password is saved. Two-factor setup is required to sign in.'; se.style.display = 'block'; }
+        if (btn) { btn.disabled = false; btn.textContent = 'Save new password'; }
+        return;
+      }
+      if (enf && enf.session && enf.session.access_token) _applyTokenPayload(enf.session);
+    }
     try {
       sessionStorage.setItem('clfn_housing_role',          window.currentRole || 'employee');
       sessionStorage.setItem('clfn_housing_name',          HOUSING_SESSION.name  || '');
@@ -467,7 +610,7 @@ async function submitNewPassword() {
     _stampStaffLastLogin(email);
 
     // Clear the recovery token from memory and the URL.
-    window._recoveryToken = null;
+    window._recoveryToken = window._recoverySession = null;
     try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch(e) {}
 
     window.location.href = _loginDest();
@@ -727,7 +870,7 @@ function initLoginPage() {
   // discarded (this was half of the "reset loops back" symptom).
   var recovery = _parseRecoveryHash();
   if (recovery) {
-    window._recoveryToken = recovery.access_token;
+    _beginRecovery({ access_token: recovery.access_token, refresh_token: recovery.refresh_token, expires_in: parseInt(recovery.expires_in || '3600', 10) });
     showResetPasswordPanel();
     return;
   }

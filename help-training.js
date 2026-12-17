@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-17', change: 'New <strong>Passwords &amp; My Mobile Number</strong> procedure: reset a forgotten password with a <strong>texted code</strong>, and add your own mobile from the avatar menu. Resetting a password now also asks for your two-factor code if you use one.' },
     { date: '2026-12-17', change: 'Landing page: tap the <strong>total count</strong> on the worklist card to open the full worklist. It replaces the Open worklist button.' },
     { date: '2026-12-16', change: 'Funding: every application now has a <strong>Tracking</strong> tab to record when it was submitted, the funder&rsquo;s decision, and report dates. An award can be <strong>added to a Capital Project as a grant</strong>. The Section 95 Costs tab has a <strong>?</strong> beside each line that explains it.' },
     { date: '2026-12-16', change: 'Funding: the app now also <strong>fills in CMHC&rsquo;s Section 95 form</strong> from a Capital Project, its lots and your units, and estimates the lifetime subsidy. CMHC&rsquo;s 2025&ndash;26 form is built in; when CMHC sends a newer one, add it once on the Project tab.' },
@@ -1199,6 +1200,46 @@
     <li>If the logo or colours look wrong in the reader, check Settings &rarr; Themes.</li>
     </ul>`;
 
+  var MOD_PASSWORD = `
+    <p>Reset a forgotten password by email or by text message, change a password you know, and keep your own mobile number on file.</p>
+    <h2>Who can use it</h2>
+    <ul><li>Any staff member, for their own account.</li>
+    <li>The text option appears only where your nation has text messages set up. The emailed link always works.</li></ul>
+    <h2>Add your mobile number</h2>
+    <p>Do this before you need it. You must be signed in.</p>
+    <ol>
+    <li>Click your <strong>avatar</strong> (top-right) and choose <strong>My Mobile Number</strong>.</li>
+    <li>Enter your own mobile and your current password, then click <strong>Text me a code</strong>.</li>
+    <li>Enter the 6-digit code. Tick the box if you also want work alerts by text.</li>
+    <li>Click <strong>Save number</strong>. You also get an email saying the number changed.</li>
+    </ol>
+    <h2>Forgot your password: by text</h2>
+    <ol>
+    <li>On the sign-in screen click <strong>Forgot password?</strong> and enter your work email.</li>
+    <li>Click <strong>Text me a code</strong>.</li>
+    <li>Enter the 6-digit code. It works for 10 minutes and only once.</li>
+    <li>Choose a new password and click <strong>Save new password</strong>. If you use an authenticator app, enter its code too.</li>
+    </ol>
+    <h2>Forgot your password: by email</h2>
+    <ol>
+    <li>On the sign-in screen click <strong>Forgot password?</strong>, enter your work email and click <strong>Email me a link</strong>.</li>
+    <li>Open the link in the email and choose a new password.</li>
+    </ol>
+    <h2>Change a password you know</h2>
+    <ul><li>Click your <strong>avatar</strong> and choose <strong>Change Password</strong>.</li></ul>
+    <h2>If no text arrives</h2>
+    <ul>
+    <li>The screen never says whether a mobile is on file, so nobody can use it to look up staff. Use the emailed link instead.</li>
+    <li>A text is not sent if you have no mobile on file, if another staff member has the same number, or if you opted out of our texts.</li>
+    <li>A text is also not sent if your two-factor sign-in is itself a text message. One phone must not unlock both steps.</li>
+    <li>There is a limit of one code a minute, 3 an hour and 6 a day. After 5 wrong tries, ask for a new code.</li>
+    </ul>
+    <h2>Notes and cautions</h2>
+    <ul>
+    <li><strong>Never share a code.</strong> Staff will never ask you for it.</li>
+    <li>If you get an email about a reset or a number change that was not you, tell your administrator right away.</li>
+    </ul>`;
+
   var MOD_2FA = `
     <p>Two-factor authentication (2FA) adds a second step to staff sign-in: after your email and password, you enter a 6-digit code from an authenticator app on your phone. It is opt-in &mdash; if you do not turn it on, you sign in exactly as before.</p>
     <p class="ht-fig-note" style="font-size:12px;color:var(--muted);margin:0 0 4px;">Sign-in with 2FA on:</p>
@@ -2035,6 +2076,7 @@
     { id: 'mod-email-intake', cat: 'Modules', title: 'Email Intake',                  html: MOD_EMAIL_INTAKE },
     { id: 'mod-ai',           cat: 'Modules', title: 'AI Assistant',                  html: MOD_AI },
     { id: 'mod-leadership',   cat: 'Modules', title: 'Leadership Dashboard',          html: MOD_LEADERSHIP },
+    { id: 'mod-password',     cat: 'Modules', title: 'Passwords & My Mobile Number',   html: MOD_PASSWORD },
     { id: 'mod-2fa',          cat: 'Modules', title: 'Two-Factor Authentication',      html: MOD_2FA },
     { id: 'mod-help',         cat: 'Modules', title: 'Help & Training',               html: MOD_HELP },
 

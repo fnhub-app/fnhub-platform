@@ -111,14 +111,33 @@
     <div id="forgot-panel" class="login-panel login-panel--center" style="display:none;">
       <div class="login-icon-large">&#128273;</div>
       <div class="login-title">Reset password</div>
-      <p class="login-help login-help--tight">Enter your email and we'll send you a password reset link.</p>
+      <p class="login-help login-help--tight">Enter your work email to reset your password.</p>
       <div class="login-field">
         <input id="forgot-email" class="login-input" type="email" placeholder="Email address"
           onkeydown="if(event.key==='Enter')sendPasswordReset()"/>
       </div>
-      <button onclick="sendPasswordReset()" class="login-btn login-btn--sm">Send reset link</button>
+      <button onclick="sendPasswordReset()" class="login-btn login-btn--sm">Email me a link</button>
+      <!-- Shown only when this nation has texting set up (staff-text-code 'status'). -->
+      <button id="forgot-text-btn" onclick="sendResetCode()" class="login-btn login-btn--sm" style="display:none;">Text me a code</button>
       <button onclick="showSignInPanel()" class="login-link login-link--block">&#8592; Back to sign in</button>
       <div id="forgot-msg" class="login-msg"></div>
+    </div>
+
+    <!-- Texted reset code: enter it to reach the set-new-password panel -->
+    <div id="code-panel" class="login-panel login-panel--center" style="display:none;">
+      <div class="login-icon-large">&#128241;</div>
+      <div class="login-title">Enter your code</div>
+      <p class="login-help login-help--tight">If <strong id="code-email-display"></strong> can be reset by text, we sent a 6-digit code to the mobile on file. It works for 10 minutes.</p>
+      <div class="login-field">
+        <label class="login-label" for="reset-code">6-digit code</label>
+        <input id="reset-code" class="login-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456"
+          onkeydown="if(event.key==='Enter')verifyResetCode()"/>
+      </div>
+      <button id="reset-code-btn" onclick="verifyResetCode()" class="login-btn login-btn--sm">Continue</button>
+      <div id="code-msg" class="login-msg" role="status"></div>
+      <p class="login-help login-help--tight" style="margin-top:12px;">No text after a minute? Your mobile may not be on file, so use the emailed link.</p>
+      <button id="reset-code-resend" onclick="sendResetCode()" class="login-link login-link--block">Send a new code</button>
+      <button onclick="showForgotPassword()" class="login-link login-link--block" style="margin-top:10px;">Email me a link instead</button>
     </div>
 
     <!-- Set-new-password panel — shown only when the URL hash carries a
@@ -128,7 +147,7 @@
     <div id="reset-panel" class="login-panel login-panel--center" style="display:none;">
       <div class="login-icon-large">&#128273;</div>
       <div class="login-title">Set a new password</div>
-      <p class="login-help login-help--tight">Choose a new password for your account. The reset link is valid for one use.</p>
+      <p class="login-help login-help--tight">Choose a new password for your account. Your reset works once.</p>
       <div class="login-field">
         <label class="login-label" for="reset-pw1">New password</label>
         <input id="reset-pw1" class="login-input" type="password" placeholder="At least 8 characters" autocomplete="new-password"/>
