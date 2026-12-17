@@ -38,7 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
-    { date: '2026-12-16', change: 'Funding: the app now also <strong>fills in CMHC&rsquo;s Section 95 form</strong> from a Capital Project, its lots and your units, and estimates the lifetime subsidy. Add CMHC&rsquo;s blank form once each year.' },
+    { date: '2026-12-16', change: 'Funding: the app now also <strong>fills in CMHC&rsquo;s Section 95 form</strong> from a Capital Project, its lots and your units, and estimates the lifetime subsidy. CMHC&rsquo;s 2025&ndash;26 form is built in; when CMHC sends a newer one, add it once on the Project tab.' },
     { date: '2026-12-16', change: 'Funding: the app now <strong>fills in the CMHC RRAP On-Reserve application</strong> from your units, inspections and Maintenance Requests. Staff check it, the ED approves it, then the CMHC checklist and portal answers can be downloaded.' },
     { date: '2026-12-16', change: 'New <strong>Funding</strong> module (off until your administrator turns it on): find housing programs, start funding applications, and save the Nation details funders ask for.' },
     { date: '2026-12-16', change: 'Housing applications: the income <strong>amount and period</strong> (per month or per year) are now kept when an application is saved and reopened. An income amount needs a period before you can move to the next step.' },
@@ -878,7 +878,8 @@
     <p>AI only suggests which of CMHC's choices fits a repair. It is sent the repair category and wording, with known names, addresses, phone numbers and emails taken out. Avoid typing personal details into repair descriptions.</p>
     <h2>Let the app fill in a Section 95 application</h2>
     <ol>
-    <li>Start the Section 95 program and open the <strong>Project</strong> tab. Add the blank <strong>Section 95 Budget Take-Up Form</strong> (Excel) that CMHC emailed with your allocation. You do this once a year, and later applications use the same form. Don't add a form someone has already filled in.</li>
+    <li>Start the Section 95 program and open the <strong>Project</strong> tab. CMHC's form is built in, and your answers fill it in.</li>
+    <li>CMHC changes the form every year. If the Project tab says the form has closed, ask CMHC for the blank current one and add it under <strong>Use a newer form from CMHC</strong>. You do this once, and later applications use it too.</li>
     <li>Choose the <strong>Capital Project</strong>. Its name, dates, lots, homes, awarded bids and ISC funding fill in any blanks. You can also fill everything in by hand.</li>
     <li>Complete the applicant, contact, project and declaration details. Pick the applicant name exactly as CMHC lists it.</li>
     <li>On <strong>Homes</strong>, fill in the first home, then click <strong>Copy building details to the other homes</strong>. Check the bedrooms and bathrooms of each home, then tick <strong>I've checked this home</strong>.</li>

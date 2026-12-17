@@ -8,9 +8,11 @@
  * (window.FUNDING_KIT), which must load first.
  * Everything lives in housing_funding_applications.data.s95.
  *
- * CMHC changes the workbook every year and emails it to each Nation, so it is
- * NOT in this repo: staff add the blank form once and it is kept in the
- * Nation's own storage. Nothing here names a cell. readForm() finds each answer
+ * CMHC's blank workbook is templates/section-95-2025.xlsx, with CMHC staff names
+ * and file properties removed because this repo is public. CMHC changes it every
+ * year: add the new one there and update BUILT_IN. Until then staff can add it
+ * themselves (kept in the Nation's storage).
+ * Nothing here names a cell. readForm() finds each answer
  * by CMHC's own label, and reads the dropdown lists, interest rates and minimum
  * rents from the same file. A form whose labels can't be found is refused.
  *
@@ -22,6 +24,7 @@
 
 (function () {
   var K = window.FUNDING_KIT, esc = K.esc, num = K.num, money = K.money;
+  var BUILT_IN = { builtIn: true, path: 'templates/section-95-2025.xlsx', name: 'CMHC 2025-26', year: 2025, at: '' };
   var MAX_HOMES = 40, MAX_FILE = 8 * 1024 * 1024;
   var NOT_HOMES = ['admin_building', 'band_building', 'commercial_building'];
 
@@ -263,13 +266,16 @@
     var F = { data: Object.assign(blank(), saved ? JSON.parse(JSON.stringify(saved)) : {}), ctx: ctx, form: null, formNote: '', loading: true, projects: [], lots: [], picking: false, busy: false, openHomes: {} };
     return F;
   }
-  // The newest form already added, on this application or an earlier one.
+  // The newest form: the built-in one, or one staff added to any application.
   function knownForm(F) {
-    return F.ctx.others().map(function (a) { return a.data && a.data.s95 && a.data.s95.form; }).filter(Boolean)
-      .sort(function (a, b) { return b.year - a.year || (a.at < b.at ? 1 : -1); })[0] || null;
+    return F.ctx.others().map(function (a) { return a.data && a.data.s95 && a.data.s95.form; }).filter(Boolean).concat(BUILT_IN)
+      .sort(function (a, b) { return b.year - a.year || (a.at < b.at ? 1 : -1); })[0];
   }
+  function closed(F, year) { return F.ctx.today() > (year + 1) + '-03-31'; }
   async function load(F) {
-    if (!F.data.form && F.ctx.edit) F.data.form = knownForm(F);
+    var now = F.data.form, best = knownForm(F);
+    // A draft on a closed form can't be approved, so it moves to the newer one.
+    if (!now || (F.ctx.edit && closed(F, now.year) && best.year > now.year)) F.data.form = best;
     await Promise.all([loadForm(F), (async function () {
       try {
         F.projects = await F.ctx.rest('housing_projects?select=id,project_number,name,type,status,start_date,target_date,data&archived=eq.false&order=created_at.desc&limit=200') || [];
@@ -279,12 +285,11 @@
     F.loading = false;
   }
   async function loadForm(F) {
-    if (!F.data.form) return;
     try {
-      var r = await fetch(await window.sbGetSignedUrl(F.data.form.path)); if (!r.ok) throw new Error('HTTP ' + r.status);
+      var r = await fetch(F.data.form.builtIn ? F.data.form.path : await window.sbGetSignedUrl(F.data.form.path)); if (!r.ok) throw new Error('HTTP ' + r.status);
       F.form = await readForm(await r.blob()); F.formNote = '';
       prefill(F);
-    } catch (e) { console.warn('[funding] Section 95 form:', e); F.form = null; F.formNote = e.say || 'CMHC’s form couldn’t be opened. Check your connection and open the application again, or add the form again.'; }
+    } catch (e) { console.warn('[funding] Section 95 form:', e); F.form = null; F.formNote = e.say || 'CMHC’s form couldn’t be opened. Check your connection and open the application again.'; }
   }
   async function addForm(F, file) {
     if (F.busy) return;
@@ -440,9 +445,9 @@
     var stop = [], warn = [], d = F.data, f = d.f, c = calc(F);
     function go(tab, path) { return { tab: tab, sel: '[data-rr="' + path + '"]' }; }
     function say(list, group, text, tab, path) { list.push([group, [[text, go(tab, path)]]]); }
-    if (!F.form) { stop.push(['CMHC’s form', [['Add CMHC’s blank Section 95 form', { tab: 'project', sel: '#s95_file' }]]]); return { stop: stop, warn: warn }; }
+    if (!F.form) { stop.push(['CMHC’s form', [['CMHC’s form couldn’t be opened. Try again, or add a blank copy', { tab: 'project', sel: '#s95_file' }]]]); return { stop: stop, warn: warn }; }
     var year = F.form.year, first = year + '-04-01', last = (year + 1) + '-03-31';
-    if (F.ctx.today() > last) stop.push(['CMHC’s form', [['This is the ' + years(year) + ' form, which closed on March 31, ' + (year + 1) + '. Ask CMHC for the current form and add it', { tab: 'project', sel: '#s95_file' }]]]);
+    if (closed(F, year)) stop.push(['CMHC’s form', [['This is the ' + years(year) + ' form, which closed on March 31, ' + (year + 1) + '. Ask CMHC for the current form and add it', { tab: 'project', sel: '#s95_file' }]]]);
     REQUIRED.forEach(function (r) { if (!clean(f[r[0]])) say(stop, 'Project', 'Enter ' + r[1], 'project', 'f.' + r[0]); });
     if (!f.poBox && !f.streetName) say(stop, 'Project', 'Enter a PO box or a street address', 'project', 'f.poBox');
     if (/^Other/i.test(f.contract || '') && !f.contractOther) say(stop, 'Project', 'Describe the contract process', 'project', 'f.contractOther');
@@ -515,14 +520,15 @@
     var m = F.data.form, html = '';
     if (F.busy) return '<p class="fund-note" role="status">Checking the form…</p>';
     if (F.formNote) html += '<div class="fund-warn">' + esc(F.formNote) + '</div>';
-    if (F.form) html += '<p class="fund-note"><strong>' + esc(years(F.form.year)) + '</strong> form, added ' + esc(m.on || '') + ' by ' + esc(m.by) + '. Its interest rates, minimum rents and lists are used on this application.'
-      + (F.ctx.today() > (F.form.year + 1) + '-03-31' ? ' This form closed on March 31, ' + (F.form.year + 1) + '. Ask CMHC for the current one.' : '') + '</p>';
-    else if (!F.formNote) html += '<p class="fund-note">Add the blank Section 95 Budget Take-Up Form (Excel) that CMHC emailed with your allocation. You only do this once a year: later applications use the same form.</p>';
-    return html + (F.ctx.edit ? '<label class="tic-field"><span class="tic-field-lbl">' + (F.form ? 'Use a newer form' : 'CMHC’s blank form') + '</span><input class="tic-input" type="file" id="s95_file" data-rr-pick="file" accept=".xlsx"/></label>' : '');
+    var old = F.form && closed(F, F.form.year);
+    if (F.form) html += '<p class="fund-note">Your answers fill in CMHC’s <strong>' + esc(years(F.form.year)) + '</strong> form, which you download on the Review tab.'
+      + (m.builtIn ? '' : ' Added' + (m.on ? ' ' + esc(m.on) : '') + ' by ' + esc(m.by) + '.')
+      + (old ? ' This form closed on March 31, ' + (F.form.year + 1) + ', so it’s for practice only. Ask CMHC for the current form and add it here.' : '') + '</p>';
+    return html + (F.ctx.edit ? '<details class="fund-sec"' + (old || !F.form ? ' open' : '') + '><summary>Use a newer form from CMHC</summary><label class="tic-field"><span class="tic-field-lbl">Blank form (Excel)</span><input class="tic-input" type="file" id="s95_file" data-rr-pick="file" accept=".xlsx"/></label></details>' : '');
   }
   function projectHtml(F) {
-    var html = section('CMHC’s form', formHtml(F)), f = F.data.f, L = F.form && F.form.lists;
-    if (!F.form) return html;
+    var file = section('CMHC’s form', formHtml(F)), html = '', f = F.data.f, L = F.form && F.form.lists;
+    if (!F.form) return file;
     var pr = F.projects.map(function (p) { return [p.id, (p.project_number ? p.project_number + ' ' : '') + p.name]; });
     html += section('Capital Project', '<p class="fund-note">' + esc(F.projectsNote || (pr.length ? 'Choose the project to copy its name, dates, lots, homes, awarded bids and ISC funding. Only blanks are filled in.' : 'There are no Capital Projects yet. You can still fill in the application here.')) + '</p>'
       + (pr.length ? '<label class="tic-field"><span class="tic-field-lbl">Project</span><select class="tic-input" id="s95_project" data-rr-pick="project"' + K.dis(F) + '><option value="">None</option>' + pr.map(function (p) { return '<option value="' + esc(p[0]) + '"' + (p[0] === F.data.projectId ? ' selected' : '') + '>' + esc(p[1]) + '</option>'; }).join('') + '</select></label>'
@@ -537,7 +543,7 @@
       + (/^Other/i.test(f.contract || '') ? K.input(F, 'Describe the contract process', 'f.contractOther', { wide: true }) : '')
       + K.input(F, 'Expected final application', 'f.appDate', { type: 'date', hint: 'April 1, ' + F.form.year + ' to March 31, ' + (F.form.year + 1) }) + K.input(F, 'Expected start', 'f.start', { type: 'date' }) + choose(F, 'Expected completion', 'f.completion', months(F), { hint: 'CMHC’s interest rate depends on this month' })
       + K.input(F, 'Comments for CMHC', 'f.comments', { wide: true, optional: true, max: 1500 })));
-    return html + section('Declaration', '<p class="fund-note">The person who will sign for the Nation. The signature itself is added outside the app.</p>' + grid(K.input(F, 'Name', 'f.signer') + K.input(F, 'Position', 'f.signerRole') + K.input(F, 'Date', 'f.signed', { type: 'date', optional: true })));
+    return html + section('Declaration', '<p class="fund-note">The person who will sign for the Nation. The signature itself is added outside the app.</p>' + grid(K.input(F, 'Name', 'f.signer') + K.input(F, 'Position', 'f.signerRole') + K.input(F, 'Date', 'f.signed', { type: 'date', optional: true }))) + file;
   }
   function homeStatus(F, i, rv) {
     var h = F.data.homes[i], g = homeName(h, i), n = (rv || review(F)).stop.filter(function (s) { return s[0] === g; }).length;
@@ -609,7 +615,7 @@
     if (F.loading) return '<p class="fund-note" role="status">Loading…</p>';
     if (tab === 'project') return projectHtml(F);
     if (tab === 'review') return reviewHtml(F);
-    if (!F.form) return '<p class="fund-note">' + esc(F.formNote || 'Add CMHC’s blank form on the Project tab first.') + '</p>';
+    if (!F.form) return '<p class="fund-note">' + esc(F.formNote) + '</p>';
     return tab === 'homes' ? homesHtml(F) : tab === 'costs' ? costsHtml(F) : docsHtml(F);
   }
   function refresh(F) {
