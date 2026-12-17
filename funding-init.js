@@ -76,7 +76,20 @@
     return Object.assign({}, window.HOUSING_HEADERS || {}, { 'Content-Type': 'application/json' }, extra || {});
   }
   function me() { return (window.HOUSING_SESSION && HOUSING_SESSION.email) || ''; }
-  function toast(msg, type) { if (typeof showToast === 'function') showToast(msg, { type: type || 'info' }); }
+  // The shared message box sits behind open cards, so while a card is open the
+  // message shows inside it, above the buttons. Errors stay until closed.
+  function toast(msg, type) {
+    var foot = document.querySelector('#fundModal.is-open .tic-footer');
+    if (!foot) { if (typeof showToast === 'function') showToast(msg, { type: type || 'info' }); return; }
+    var old = el('fund_msg'), bad = type === 'error', box = document.createElement('div');
+    if (old) old.remove();
+    box.id = 'fund_msg'; box.className = 'fund-msg' + (bad ? ' is-error' : '');
+    box.innerHTML = '<span></span><button type="button" class="clfn-msg-x" data-fund="msg-close" aria-label="Dismiss">&times;</button>';
+    box.setAttribute('role', bad ? 'alert' : 'status');
+    foot.parentNode.insertBefore(box, foot);
+    box.firstChild.textContent = msg;
+    if (!bad) setTimeout(function () { box.remove(); }, 6000);
+  }
   function audit(id, action, detail) { if (typeof auditEntry === 'function') auditEntry(id, action, detail, window.currentRole); }
   function canManage() { return APPROVAL_AUTHORITY.can('manageFunding', window.currentRole || ''); }
   function canApprove() { return APPROVAL_AUTHORITY.can('approveFunding', window.currentRole || ''); }
@@ -579,7 +592,9 @@
     application: function (b) { openApplication(b.getAttribute('data-id')); },
     'form-tab': function (b) { showFormTab(b.getAttribute('data-tab')); },
     rr: function (b) { if (S.form) formFor(S.openApp.program_id).act(S.form, b); },
-    save: saveApplication, archive: archiveApplication, close: closeCard,
+    save: async function () { if (await saveApplication()) toast('Saved.'); },
+    'msg-close': function () { el('fund_msg').remove(); },
+    archive: archiveApplication, close: closeCard,
     'save-profile': saveProfile, reload: loadAll
   };
   function bind() {
