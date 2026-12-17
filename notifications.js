@@ -3470,14 +3470,25 @@ async function notifyWorkOrderToContractor(sow, unit, contractor, recipientEmail
       var smsTokens = _emailTokensForWorkOrder(sow, unit, contractor);
       smsTokens.scopeShort = _smsScopeShort(sow);
       smsTokens.mrLink     = _contractorPortalLink();
-      var _seenNum = {};
+      var _seenNum = {}, _sent = [], _out = [], _bad = [];
       for (var _ni = 0; _ni < _nums.length; _ni++) {
         var ctNum = String(_nums[_ni] || '').trim();
-        if (!_SMS_E164_RE.test(ctNum) || _seenNum[ctNum]) continue;
+        if (_seenNum[ctNum]) continue;
         _seenNum[ctNum] = true;
+        if (!_SMS_E164_RE.test(ctNum)) { _bad.push((ctNum || 'blank number') + ' (not a valid mobile number)'); continue; }
         // Serial await: Graph/Twilio throttle, and _sendEventSms is the shared
         // one-at-a-time sender.
-        await _sendEventSms(eventKey, ctNum, smsTokens, { type: 'sow', id: sow.project_number || '-' });
+        var _res = await _sendEventSms(eventKey, ctNum, smsTokens, { type: 'sow', id: sow.project_number || '-' }) || {};
+        if (_res.ok) _sent.push(ctNum);
+        else if (_res.skipped === 'optout') _out.push(ctNum);
+        else _bad.push(ctNum + ' (' + (_res.error || 'not sent') + ')');
+      }
+      // Say what happened to each text. These used to fail without a word.
+      if (typeof showToast === 'function') {
+        var _pn = sow.project_number || 'this work order';
+        if (_sent.length) showToast('Work order ' + _pn + ' texted to ' + _sent.join(', ') + '. The text service accepted it; if it doesn\'t arrive, check the number is a mobile.', { type: 'info' });
+        if (_out.length)  showToast('Not texted to ' + _out.join(', ') + ': that number is on the do-not-text list (for example, it replied STOP to an earlier text).', { type: 'error' });
+        if (_bad.length)  showToast('Work order ' + _pn + ' was not texted to ' + _bad.join('; ') + '.', { type: 'error' });
       }
     }
   } catch (e) { console.warn('[notify] contractor work-order SMS failed:', e); }
@@ -4116,24 +4127,29 @@ async function _sbLoadStaffSmsByEmail(email) {
 // Send one event SMS. Guarded end-to-end: no-op unless the event's SMS channel
 // is on, window.sendSms exists, and a textable number is supplied. Never throws
 // (fire-and-forget) so it can't disturb the email path that precedes it.
+// Returns what happened so a caller can tell staff: {ok}, {skipped:'optout'},
+// or {error}. Callers that don't need it can ignore the result.
 async function _sendEventSms(eventKey, toNumber, tokens, entity) {
   try {
-    if (!_eventSmsOn(eventKey)) return;
-    if (typeof window.sendSms !== 'function') return;
+    if (!_eventSmsOn(eventKey)) return { error: 'texting is turned off for this message' };
+    if (typeof window.sendSms !== 'function') return { error: 'texting is not available on this page' };
     var num = String(toNumber || '').trim();
-    if (!_SMS_E164_RE.test(num)) return;
+    if (!_SMS_E164_RE.test(num)) return { error: 'not a valid mobile number' };
     var text = _renderSmsText(eventKey, tokens);
-    if (!text) return;
+    if (!text) return { error: 'the text message template is empty' };
     entity = entity || {};
-    await window.sendSms({
+    var res = await window.sendSms({
       to:          num,
       body:        text,
       event:       eventKey,
       entity_type: entity.type || 'notification',
       entity_id:   entity.id || '-'
     });
+    if (res && res.skipped === 'optout') return { skipped: 'optout' };
+    return { ok: true };
   } catch (err) {
     console.warn('[notify] ' + eventKey + ' SMS failed:', err);
+    return { error: String((err && err.message) || err || 'unknown error').replace(/^sendSms \d+: /, '').slice(0, 200) };
   }
 }
 
