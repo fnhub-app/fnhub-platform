@@ -343,7 +343,7 @@
       fetch(SB + '/functions/v1/contractor-upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'apikey': ANON, 'Authorization': 'Bearer ' + session.access_token },
-        body: JSON.stringify({ kind: kind, filename: f.name, contentType: f.type || 'application/octet-stream', dataBase64: b64 })
+        body: JSON.stringify({ kind: kind, filename: f.name, contentType: _fileType(f) || 'application/octet-stream', dataBase64: b64 })
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; });
       }).then(function (res) {
@@ -445,18 +445,35 @@
   // file is base64'd and POSTed to contractor-upload, which re-checks ownership
   // server-side and files it to the unit's documents for staff. Sequential so a
   // batch of photos doesn't hammer the function.
+  // Some files arrive with no type (common for photos synced from Google
+  // Drive or a phone), which the server would refuse. Work it out from the
+  // file name; null means it is not a photo or a PDF.
+  var _EXT_TYPE = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
+                    heic: 'image/heic', heif: 'image/heif', bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff', pdf: 'application/pdf' };
+  function _fileType(f) {
+    var t = String(f.type || '').toLowerCase();
+    if (/^image\//.test(t) || t === 'application/pdf') return t;
+    var m = /\.([a-z0-9]+)$/i.exec(f.name || '');
+    return (m && _EXT_TYPE[m[1].toLowerCase()]) || null;
+  }
+
   function uploadFiles(kind, files) {
     if (!files || !files.length || !currentWO || !session || !session.access_token) return;
-    var arr = Array.prototype.slice.call(files);
+    var all = Array.prototype.slice.call(files);
+    var arr = all.filter(function (f) { return !!_fileType(f); });
+    var skipped = all.filter(function (f) { return !_fileType(f); }).map(function (f) { return f.name || 'file'; });
+    if (!arr.length) { setUpMsg('Only photos and PDFs can be sent. ' + skipped.join(', ') + (skipped.length === 1 ? ' is' : ' are') + ' not one of those.', true); return; }
+    var reasons = [];
     var amount = '';
     if (kind === 'invoice') { var amtEl = el('cp_inv_amount'); amount = amtEl ? (amtEl.value || '') : ''; }
     var done = 0, failed = 0;
     var kindNoun = { invoice: 'invoice', photo: 'photo', wsib: 'WSIB document', insurance: 'insurance document' }[kind] || 'file';
     function finish() {
-      setUpMsg(failed
-        ? (done + ' sent, ' + failed + ' failed. Please try the failed one(s) again or contact the office.')
-        : ('✓ ' + done + ' ' + kindNoun + (done === 1 ? '' : 's') + ' sent to the housing office.'),
-        failed > 0);
+      setUpMsg((failed
+        ? (done + ' sent, ' + failed + ' failed' + (reasons.length ? ' (' + reasons.join('; ') + ')' : '') + '. Please try the failed one(s) again or contact the office.')
+        : ('✓ ' + done + ' ' + kindNoun + (done === 1 ? '' : 's') + ' sent to the housing office.'))
+        + (skipped.length ? ' Not sent (not a photo or PDF): ' + skipped.join(', ') + '.' : ''),
+        failed > 0 || skipped.length > 0);
       if (!failed && kind === 'invoice') { var a = el('cp_inv_amount'); if (a) a.value = ''; }
     }
     function next(i) {
@@ -471,12 +488,16 @@
           headers: { 'Content-Type': 'application/json', 'apikey': ANON, 'Authorization': 'Bearer ' + session.access_token },
           body: JSON.stringify({
             unitId: currentWO.sow_unit_id, projectNumber: currentWO.sow_project_number,
-            kind: kind, filename: f.name, contentType: f.type || 'application/octet-stream',
+            kind: kind, filename: f.name, contentType: _fileType(f) || 'application/octet-stream',
             amount: amount, dataBase64: b64
           })
         }).then(function (r) {
           return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; });
-        }).then(function (res) { if (res.ok && res.d && res.d.ok) done++; else failed++; next(i + 1); })
+        }).then(function (res) {
+          if (res.ok && res.d && res.d.ok) done++;
+          else { failed++; var why = (f.name || 'file') + ': ' + ((res.d && res.d.error) || 'not sent'); if (reasons.indexOf(why) === -1) reasons.push(why); }
+          next(i + 1);
+        })
           .catch(function () { failed++; next(i + 1); });
       };
       rd.onerror = function () { failed++; next(i + 1); };
@@ -606,10 +627,28 @@
     ['dragleave', 'dragend'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); hot(false); }); });
     dz.addEventListener('drop', function (e) {
       e.preventDefault(); e.stopPropagation(); hot(false);
-      var files = e.dataTransfer && e.dataTransfer.files;
-      if (files && files.length && typeof onFiles === 'function') onFiles(files);
+      var dt = e.dataTransfer, files = dt && dt.files;
+      if (files && files.length) { if (typeof onFiles === 'function') onFiles(files); return; }
+      // Nothing usable came across. A Google Drive (or other website) tab hands
+      // over a link instead of the file, and the browser can't download a
+      // private Drive file for us, so say what to do instead.
+      var types = dt && dt.types ? Array.prototype.slice.call(dt.types) : [];
+      var link = types.indexOf('text/uri-list') !== -1 || types.indexOf('text/html') !== -1;
+      setUpMsg(link
+        ? 'That came across as a link, not a file. Photos dragged from Google Drive (or another website) in your browser can\'t be dropped here. Download them to your device first and drag them from there, or tap this box and choose them.'
+        : 'Nothing to upload came across. Tap this box to choose your photos instead.', true);
     });
   }
+
+  // A drop that misses the box would make the browser open the file and leave
+  // the portal. Ignore drops anywhere else on the page.
+  ['dragover', 'drop'].forEach(function (ev) {
+    window.addEventListener(ev, function (e) {
+      var t = /** @type {Element} */ (e.target);
+      if (t && t.closest && t.closest('.cp-dropzone')) return;
+      if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') !== -1) e.preventDefault();
+    });
+  });
 
   function showWorkOrder(idx) {
     var w = workOrders[idx];
