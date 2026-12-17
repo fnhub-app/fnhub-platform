@@ -436,6 +436,19 @@
       others: function () { return S.apps.filter(function (x) { return x.id !== a.id && ['declined', 'withdrawn'].indexOf(x.status) === -1; }); },
       rerender: renderForm,
       focus: function (sel) { var t = el('fundModal').querySelector(sel); if (t) t.focus(); },
+      goTo: function (tab, sel) {
+        showFormTab(tab);
+        var t = el('fundModal').querySelector(sel); if (!t) return;
+        t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'center' });
+      },
+      // Open another page, keeping edits, so that Back returns to this tab.
+      leave: async function (url) {
+        if (S.dirty && !await saveApplication()) return;
+        history.replaceState(null, '', location.pathname + '?application=' + encodeURIComponent(a.id) + '&tab=' + S.formTab);
+        consumeNavReferrer();   // so the next page's Back button uses the browser's history
+        S.left = true;
+        location.href = url;
+      },
       dirty: markDirty, status: changeStatus,
       audit: function (action, detail) { audit('FUND:' + a.application_number, action, a.application_number + ': ' + detail); }
     };
@@ -621,6 +634,8 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && el('fundModal').classList.contains('is-open') && !document.querySelector('.modal-z-1100.is-open')) closeCard();
     });
+    // A page restored from the browser's memory still has the old records.
+    window.addEventListener('pageshow', function (e) { if (e.persisted && S.left) location.reload(); });
     window.addEventListener('beforeunload', function (e) { if (S.dirty || S.profileDirty) { e.preventDefault(); e.returnValue = ''; } });
   }
 
@@ -663,6 +678,12 @@
       bind();
       el('fundingView').style.display = 'flex';
       await loadAll();
+      // Back from a page opened by leave(): reopen the application where it was.
+      var from = new URLSearchParams(location.search), back = from.get('application');
+      if (back) {
+        history.replaceState(null, '', location.pathname);
+        if (S.apps.some(function (a) { return a.id === back; })) { setTab('applications'); openApplication(back, from.get('tab')); }
+      }
     } catch (e) {
       console.error('[funding] init error:', e);
     } finally { document.body.style.opacity = '1'; }

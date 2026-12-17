@@ -245,58 +245,71 @@
   }
 
   // ---- checks ---------------------------------------------------------------
-  // { stop: must be fixed before approval, warn: worth a look }
+  // { stop: must be fixed before approval, warn: worth a look }. Each entry is
+  // [group, parts]; a part is plain text or [text, target], which Review shows as
+  // a link. A target is { tab, sel } in this card, or { pn, unit } for a request.
   function review(F) {
     var d = F.data, out = { stop: [], warn: [] };
-    function stop(where, t) { out.stop.push([where, t]); }
-    function warn(where, t) { out.warn.push([where, t]); }
-    if (!d.homes.length) stop('Homes', 'Add at least one home.');
-    var missing = [], general = 'Application';
-    if (!num(d.allocation)) missing.push('allocation amount');
-    if (!d.visit.by) missing.push('who did the site visit');
-    if (!d.visit.role) missing.push('their position');
-    if (!d.visit.date) missing.push('site visit date');
-    if (!d.overAllocation) missing.push('whether the Nation pays costs above the allocation');
-    if (!d.overMax) missing.push('whether the Nation pays costs above the home maximum');
-    if (missing.length) stop(general, 'Still needed: ' + missing.join(', ') + '.');
+    function stop(where, parts) { out.stop.push([where, parts]); }
+    function warn(where, parts) { out.warn.push([where, parts]); }
+    function needs(lead, links) {
+      var parts = [lead];
+      links.forEach(function (l, i) { if (i) parts.push(', '); parts.push(l); });
+      return parts.concat('.');
+    }
+    function to(tab, sel) { return { tab: tab, sel: sel }; }
+    function field(tab, path) { return to(tab, '[data-rr="' + path + '"]'); }
+    if (!d.homes.length) stop('Homes', [['Add at least one home.', to('homes', '[data-rr-pick], [data-do="pick-open"]')]]);
+    var general = 'Application', missing = [
+      [num(d.allocation), 'allocation amount', 'allocation'], [d.visit.by, 'who did the site visit', 'visit.by'], [d.visit.role, 'their position', 'visit.role'],
+      [d.visit.date, 'site visit date', 'visit.date'], [d.overAllocation, 'whether the Nation pays costs above the allocation', 'overAllocation'], [d.overMax, 'whether the Nation pays costs above the home maximum', 'overMax']
+    ].filter(function (m) { return !m[0]; }).map(function (m) { return [m[1], field('answers', m[2])]; });
+    if (missing.length) stop(general, needs('Still needed: ', missing));
     QUESTIONS.forEach(function (q) {
       var a = answer(F, q.k);
-      if (!a.a) stop('Portal questions', 'Answer: ' + q.q);
-      else if (q.explain && a.a === 'No' && !a.n) stop('Portal questions', 'Explain the “No” answer: ' + q.q);
+      if (!a.a) stop('Portal questions', [['Answer: ' + q.q, to('answers', '[data-rr-q="' + q.k + '"]')]]);
+      else if (q.explain && a.a === 'No' && !a.n) stop('Portal questions', [['Explain the “No” answer: ' + q.q, to('answers', '[data-rr-qn="' + q.k + '"]')]]);
     });
     var seen = {}, total = 0;
     d.homes.forEach(function (h, i) {
-      var name = 'Home ' + (i + 1) + ': ' + (h.address || h.unitId).split(',')[0], need = [], t = homeTotal(h), max = homeMax(F, h), u = unitOf(h);
+      var name = 'Home ' + (i + 1) + ': ' + (h.address || h.unitId).split(',')[0], t = homeTotal(h), max = homeMax(F, h), u = unitOf(h), p = 'homes.' + i + '.';
+      function button(what) { return to('homes', '[data-do="' + what + '"][data-h="' + i + '"]'); }
+      var top = to('homes', '[data-home="' + i + '"] summary');
       total += t;
-      [['address', 'address'], ['postal', 'postal code'], ['owner', 'owner'], ['type', 'building type'], ['occupant', 'occupant'], ['senior', 'senior or disability'], ['income', 'income answer']].forEach(function (f) { if (!h[f[0]]) need.push(f[1]); });
-      if (need.length) stop(name, 'Still needed: ' + need.join(', ') + '.');
-      if (h.income === 'No') stop(name, 'Income is above the limit, so this home doesn’t qualify. Remove it.');
-      if (!h.repairs.length) stop(name, 'Add at least one repair.');
-      if (h.repairs.length > MAX_REPAIRS) stop(name, 'CMHC’s form holds ' + MAX_REPAIRS + ' repairs for each home. Combine or remove ' + (h.repairs.length - MAX_REPAIRS) + '.');
+      var need = [['address', 'address'], ['postal', 'postal code'], ['owner', 'owner'], ['type', 'building type'], ['occupant', 'occupant'], ['senior', 'senior or disability'], ['income', 'income answer']]
+        .filter(function (f) { return !h[f[0]]; }).map(function (f) { return [f[1], field('homes', p + f[0])]; });
+      if (need.length) stop(name, needs('Still needed: ', need));
+      if (h.income === 'No') stop(name, ['Income is above the limit, so this home doesn’t qualify. ', ['Remove it.', button('home-del')]]);
+      if (!h.repairs.length) stop(name, [['Add at least one repair.', button('repair-add')]]);
+      if (h.repairs.length > MAX_REPAIRS) stop(name, ['CMHC’s form holds ' + MAX_REPAIRS + ' repairs for each home. ', ['Combine or remove ' + (h.repairs.length - MAX_REPAIRS) + '.', top]]);
       h.repairs.forEach(function (r, n) {
-        var miss = [];
-        if (!r.loc) miss.push('location'); if (!r.work) miss.push('work'); if (!num(r.cost)) miss.push('cost');
-        if (OTHER_TEXT.test(r.work || '') && !r.details) miss.push('details');
-        if (miss.length) stop(name, 'Repair ' + (n + 1) + ' needs: ' + miss.join(', ') + '.');
-        if (r.flag) warn(name, 'Repair ' + (n + 1) + ' may not be covered: ' + r.flag);
+        var rp = p + 'repairs.' + n + '.', miss = [];
+        if (!r.loc) miss.push(['location', field('homes', rp + 'loc')]);
+        if (!r.work) miss.push(['work', field('homes', rp + 'work')]);
+        if (!num(r.cost)) miss.push(['cost', field('homes', rp + 'cost')]);
+        if (OTHER_TEXT.test(r.work || '') && !r.details) miss.push(['details', field('homes', rp + 'details')]);
+        if (miss.length) stop(name, needs('Repair ' + (n + 1) + ' needs: ', miss));
+        if (r.flag) warn(name, [['Repair ' + (n + 1), field('homes', rp + 'work')], ' may not be covered: ' + r.flag]);
       });
-      if (u && u.funder === 'CMHC_95' && h.repairs.some(function (r) { return r.loc && r.loc !== 'Accessibility/Adaptations'; })) stop(name, 'This is a Section 95 home. Only accessibility and senior work qualifies.');
+      var other = h.repairs.findIndex(function (r) { return r.loc && r.loc !== 'Accessibility/Adaptations'; });
+      if (u && u.funder === 'CMHC_95' && other !== -1) stop(name, ['This is a Section 95 home. Only accessibility and senior work qualifies. ', ['Check repair ' + (other + 1) + '.', field('homes', p + 'repairs.' + other + '.loc')]]);
       var reqs = {}; h.repairs.forEach(function (r) { if (/^SOW-/.test(r.from || '')) reqs[r.from] = 1; });
       getUnitSowList(h.unitId).forEach(function (s) {
         if (!reqs[s.project_number]) return;
-        if (started(s)) stop(name, s.project_number + ' is closed or has work recorded. Work done before CMHC receives the application isn’t covered.');
-        else if (s.startDate && s.startDate < F.ctx.today()) warn(name, s.project_number + ' has a start date that has passed. Confirm that no work has begun.');
-        if (s.fundSource && s.fundSource !== 'rrap') warn(name, s.project_number + ' is set to a different fund source.');
+        var req = [s.project_number, { pn: s.project_number, unit: h.unitId }];
+        if (started(s)) stop(name, [req, ' is closed or has work recorded. Work done before CMHC receives the application isn’t covered. ', ['Remove its repairs.', top]]);
+        else if (s.startDate && s.startDate < F.ctx.today()) warn(name, [req, ' has a start date that has passed. Confirm that no work has begun.']);
+        if (s.fundSource && s.fundSource !== 'rrap') warn(name, [req, ' is set to a different fund source.']);
       });
-      if (t > max) warn(name, money(t) + ' is above the ' + money(max) + ' maximum for this home. The Nation would pay the rest.');
-      else if (t > UNIT_MAX) warn(name, money(t) + ' is above the usual ' + money(UNIT_MAX) + ' maximum. Confirm with CMHC that the higher limit applies.');
-      if (seen[h.unitId]) stop(name, 'This home is listed twice.'); seen[h.unitId] = 1;
+      if (t > max) warn(name, [[money(t), top], ' is above the ' + money(max) + ' maximum for this home. The Nation would pay the rest.']);
+      else if (t > UNIT_MAX) warn(name, [[money(t), top], ' is above the usual ' + money(UNIT_MAX) + ' maximum. Confirm with CMHC that the higher limit applies.']);
+      if (seen[h.unitId]) stop(name, ['This home is listed twice. ', ['Remove one.', button('home-del')]]); seen[h.unitId] = 1;
       F.ctx.others().forEach(function (o) {
-        if (o.data && o.data.rrap && (o.data.rrap.homes || []).some(function (x) { return x.unitId === h.unitId; })) warn(name, 'Also on ' + o.application_number + '.');
+        if (o.data && o.data.rrap && (o.data.rrap.homes || []).some(function (x) { return x.unitId === h.unitId; })) warn(name, ['Also on ' + o.application_number + '. ', ['Check this home.', top]]);
       });
-      if (!h.checked) stop(name, 'Tick “I’ve checked this home”.');
+      if (!h.checked) stop(name, [['Tick “I’ve checked this home”.', field('homes', p + 'checked')]]);
     });
-    if (num(d.allocation) && total > num(d.allocation)) warn(general, 'The homes total ' + money(total) + ', which is above the allocation. Homes at the top of the list come first.');
+    if (num(d.allocation) && total > num(d.allocation)) warn(general, ['The homes total ' + money(total) + ', which is above the ', ['allocation', field('answers', 'allocation')], '. Homes at the top of the list come first.']);
     return out;
   }
 
@@ -415,11 +428,16 @@
     var from = f * HOMES_PER_FILE + 1, to = Math.min((f + 1) * HOMES_PER_FILE, n);
     return from === to ? 'home ' + from : 'homes ' + from + '–' + to;
   }
+  function partHtml(p) {
+    if (typeof p === 'string') return esc(p);
+    var g = p[1], at = g.pn ? 'data-do="request" data-unit="' + esc(g.unit) + '" data-pn="' + esc(g.pn) + '"' : 'data-do="go" data-tab="' + g.tab + '" data-sel="' + esc(g.sel) + '"';
+    return '<button type="button" class="fund-link" data-fund="rr" ' + at + '>' + esc(p[0]) + '</button>';
+  }
   function reviewHtml(F) {
     var rv = review(F), a = F.ctx.app, st = a.status, d = F.data;
     function group(list) {
       var by = {}; list.forEach(function (x) { (by[x[0]] = by[x[0]] || []).push(x[1]); });
-      return Object.keys(by).map(function (k) { return '<div class="fund-check"><strong>' + esc(k) + '</strong><ul class="fund-list">' + by[k].map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>'; }).join('');
+      return Object.keys(by).map(function (k) { return '<div class="fund-check"><strong>' + esc(k) + '</strong><ul class="fund-list">' + by[k].map(function (parts) { return '<li>' + parts.map(partHtml).join('') + '</li>'; }).join('') + '</ul></div>'; }).join('');
     }
     var total = d.homes.reduce(function (t, h) { return t + homeTotal(h); }, 0), files = Math.ceil(d.homes.length / HOMES_PER_FILE);
     var html = '<dl class="fund-facts"><dt>Homes</dt><dd>' + d.homes.length + '</dd><dt>Repair costs</dt><dd>' + money(total) + '</dd><dt>Amount requested</dt><dd>' + money(amount(F)) + '</dd></dl>';
@@ -534,6 +552,13 @@
     var what = b.getAttribute('data-do'), i = +b.getAttribute('data-h'), n = +b.getAttribute('data-r'), homes = F.data.homes, h = homes[i];
     var EDITS = ['pick-add', 'home-up', 'home-down', 'home-del', 'home-refill', 'repair-add', 'repair-del', 'ai'];
     if (EDITS.indexOf(what) !== -1 && !F.ctx.edit) return;
+    if (what === 'go') {   // from Review to the field that needs fixing
+      var sel = b.getAttribute('data-sel'), hm = /homes\.(\d+)\.|data-h(?:ome)?="(\d+)"/.exec(sel), home = hm && homes[+(hm[1] || hm[2])];
+      if (home) F.openHomes[home.unitId] = true;
+      F.ctx.goTo(b.getAttribute('data-tab'), sel);
+      return;
+    }
+    if (what === 'request') return F.ctx.leave('renos.html?sow=' + encodeURIComponent(b.getAttribute('data-unit')) + '&pn=' + encodeURIComponent(b.getAttribute('data-pn')));
     if (what === 'pick-open' || what === 'pick-close') { F.picking = what === 'pick-open'; F.ctx.rerender(); return; }
     if (what === 'pick-add') {
       var ids = [].slice.call(document.querySelectorAll('#fundModal [data-rr-pick]:checked')).map(function (c) { return c.getAttribute('data-rr-pick'); });

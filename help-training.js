@@ -869,7 +869,7 @@
     <li>Answer the income question for each home from proof of income and your CMHC allocation letter. The app never answers it for you.</li>
     <li>Tick <strong>I've checked this home</strong>. Changing the home afterwards clears the tick.</li>
     <li>On <strong>Answers</strong>, enter the allocation, site visit and portal questions. Never enter bank account numbers.</li>
-    <li>On <strong>Review</strong>, fix anything listed, then click <strong>Send for approval</strong> and let the approver know. No message is sent automatically.</li>
+    <li>On <strong>Review</strong>, fix anything listed. Each item has a link to the answer or Maintenance Request that needs attention. Then click <strong>Send for approval</strong> and let the approver know. No message is sent automatically.</li>
     <li>The approver clicks <strong>Approve</strong>, or returns it with a note.</li>
     <li>Download the <strong>CMHC checklist</strong> and <strong>Portal answers</strong>. Check both, then submit in CMHC's portal with your signed Preliminary Agreement.</li>
     </ol>

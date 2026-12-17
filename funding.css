@@ -69,3 +69,5 @@
 .fund-msg { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 12px 24px; background: var(--success-bg); border-top: 1px solid var(--success-border); color: var(--success); font-size: 14px; font-weight: 600; line-height: 1.45; }
 .fund-msg span { flex: 1; }
 .fund-msg.is-error { background: var(--danger-bg); border-top-color: var(--danger); color: var(--danger); }
+/* Review items link to the place to fix them. */
+.fund-link { background: none; border: 0; padding: 4px 0; font: inherit; font-weight: 600; color: var(--accent-ink); text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
