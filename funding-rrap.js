@@ -177,7 +177,8 @@
     var ins = F.inspections[u.id], a = appFor(u), h = { unitId: u.id, src: {}, checked: false };
     function set(k, v, how) { h[k] = v || ''; if (h[k]) h.src[k] = how; }
     set('address', [shortAddr(u), [u.city, u.province].filter(Boolean).join(' ')].filter(Boolean).join(', '), 'app');
-    set('postal', u.postal, 'app');
+    // Edit Unit falls back to the Nation's own postal code too, so suggest it.
+    set('postal', u.postal || (window.NATION_CONFIG || {}).mailing_postal, u.postal ? 'app' : 'check');
     set('lot', u.lotNumber, 'app');
     set('gps', (u.latitude != null && u.longitude != null) ? Number(u.latitude).toFixed(5) + ', ' + Number(u.longitude).toFixed(5) : '', 'app');
     set('owner', (u.funder === 'privately_owned' || u.classification === 'Owned') ? OWNERS[1] : OWNERS[0], 'check');
@@ -379,7 +380,8 @@
       + input(F, 'GPS location', p + 'gps', { optional: true }) + select(F, 'Who owns the home', p + 'owner', OWNERS) + select(F, 'Building type', p + 'type', TYPES)
       + input(F, 'Occupant names', p + 'occupant') + select(F, 'Senior or person with a disability', p + 'senior', SENIOR)
       + select(F, 'Is household income at or below CMHC’s limit?', p + 'income', ['Yes', 'No'], { hint: h.incomeBy ? 'Answered by ' + h.incomeBy + ' on ' + h.incomeAt : 'The limit is in your allocation letter. Check proof of income first.' })
-      + '</div>' + h.repairs.map(function (r, n) { return repairHtml(F, i, n); }).join('')
+      + '</div>' + (F.ctx.edit ? '<div class="fund-inv" data-rr-inv="' + i + '"' + (inventoryNote(h) ? '' : ' hidden') + '><span>' + esc(inventoryNote(h)) + '</span>' + btn('to-inventory', 'Save to Inventory', idx) + '</div>' : '')
+      + h.repairs.map(function (r, n) { return repairHtml(F, i, n); }).join('')
       + (F.ctx.edit ? '<div class="fund-actions">' + btn('repair-add', 'Add repair', idx) + '</div>' : '')
       + '<label class="fund-need"><input type="checkbox" data-rr="' + p + 'checked"' + (h.checked ? ' checked' : '') + dis(F) + '/><span>I’ve checked this home’s details and repairs'
       + (h.checkedBy ? '<small>' + esc(h.checkedBy) + '</small>' : '') + '</span></label></div></details>';
@@ -467,6 +469,10 @@
     });
     m.querySelectorAll('[data-rr-status]').forEach(function (s) { s.textContent = homeStatus(F, +s.getAttribute('data-rr-status'), rv); });
     m.querySelectorAll('input[data-rr$=".checked"]').forEach(function (c) { c.checked = !!at(F, c.getAttribute('data-rr')).o.checked; });
+    m.querySelectorAll('[data-rr-inv]').forEach(function (n) {
+      var t = inventoryNote(F.data.homes[+n.getAttribute('data-rr-inv')]);
+      n.hidden = !t; n.firstChild.textContent = t;
+    });
     var amt = document.getElementById('fa_amount'); if (amt) amt.value = moneyInput(amount(F));
   }
 
@@ -502,6 +508,64 @@
       }
     });
     F.picking = false;
+  }
+
+  // ---- sending answers back to Inventory --------------------------------------
+  // Only facts about the building, and only where Inventory is blank. `rec` is the
+  // unit as this page loaded it, or the latest row when saving.
+  function missingInInventory(h, rec) {
+    var out = [], set = {}, gps = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/.exec(h.gps || '');
+    if (!rec) return { names: out, set: set };
+    var postal = /^([A-Za-z]\d[A-Za-z])[ -]?(\d[A-Za-z]\d)$/.exec(String(h.postal || '').trim());
+    if (!rec.postal && postal) { set.postal = (postal[1] + ' ' + postal[2]).toUpperCase(); out.push(['postal code', set.postal]); }
+    if (!rec.lotNumber && String(h.lot || '').trim()) { set.lotNumber = h.lot.trim(); out.push(['lot number', set.lotNumber]); }
+    if (rec.latitude == null && rec.longitude == null && gps && Math.abs(+gps[1]) <= 90 && Math.abs(+gps[2]) <= 180) {
+      set.latitude = +gps[1]; set.longitude = +gps[2]; out.push(['GPS location', gps[1] + ', ' + gps[2]]);
+    }
+    // Inventory has no match for CMHC's other building types.
+    var type = { 'Single Dwelling': ['detached unit', 'Detached'], 'Duplex': ['duplex unit', 'Duplex'] }[h.type];
+    if (!rec.type && type) { set.type = type[0]; out.push(['building type', type[1]]); }
+    return { names: out, set: set };
+  }
+  function inventoryNote(h) {
+    var names = missingInInventory(h, unitOf(h)).names.map(function (n) { return n[0]; }), last = names.pop();
+    return last ? 'Inventory doesn’t have this home’s ' + (names.length ? names.join(', ') + ' or ' : '') + last + '.' : '';
+  }
+  async function saveToInventory(F, h, b) {
+    var u = unitOf(h), path = 'housing_units?id=eq.' + encodeURIComponent(h.unitId);
+    if (!u || b.disabled) return;
+    b.disabled = true;
+    try {
+      // Re-read first and write only the blanks, so nobody else's change is undone.
+      var latest = async function () {
+        var rows = await F.ctx.rest(path + '&select=type,latitude,longitude,data');
+        if (!rows || !rows[0]) throw new Error('unit not found');
+        var r = rows[0], data = r.data || {};
+        return { data: data, see: Object.assign({}, data, { type: r.type, latitude: r.latitude != null ? r.latitude : data.latitude, longitude: r.longitude != null ? r.longitude : data.longitude }) };
+      };
+      var now = await latest(), miss = missingInInventory(h, now.see);
+      if (!miss.names.length) { Object.assign(u, pickKnown(now.see)); refresh(F); F.ctx.toast('Inventory already has these details. Nothing was changed.'); return; }
+      if (!await showConfirm({ title: 'Save to Inventory?', message: 'This fills in blanks on ' + esc(shortAddr(u)) + '’s record. Nothing already there is replaced.<br><br>'
+        + miss.names.map(function (n) { return '<strong>' + esc(n[0].charAt(0).toUpperCase() + n[0].slice(1)) + ':</strong> ' + esc(n[1]); }).join('<br>'), confirmText: 'Save to Inventory' })) return;
+      now = await latest(); miss = missingInInventory(h, now.see);
+      var body = { data: Object.assign({}, now.data, miss.set) };
+      ['type', 'latitude', 'longitude'].forEach(function (k) { if (k in miss.set) body[k] = miss.set[k]; });
+      var done = miss.names.length ? await F.ctx.rest(path, { method: 'PATCH', headers: F.ctx.headers({ Prefer: 'return=representation' }), body: JSON.stringify(body) }) : [1];
+      if (!done || !done.length) throw new Error('not permitted');
+      Object.assign(u, pickKnown(now.see), miss.set);
+      var said = miss.names.map(function (n) { return n[0]; }).join(', ');
+      if (said && typeof auditEntry === 'function') auditEntry('UNIT:' + u.id, 'unit_edit', 'Filled in from ' + F.ctx.app.application_number + ': ' + said, window.currentRole);
+      refresh(F);
+      F.ctx.toast(said ? 'Saved to Inventory: ' + said + '.' : 'Inventory already has these details. Nothing was changed.');
+    } catch (e) {
+      console.error('[funding] save to inventory:', e);
+      F.ctx.toast('Inventory wasn’t updated. Check your connection and that your account can edit homes, then try again.', 'error');
+    } finally { b.disabled = false; }
+  }
+  function pickKnown(rec) {
+    var out = {};
+    ['postal', 'lotNumber', 'latitude', 'longitude', 'type'].forEach(function (k) { if (rec[k] != null && rec[k] !== '') out[k] = rec[k]; });
+    return out;
   }
 
   // ---- AI: which CMHC choice fits each repair ---------------------------------
@@ -550,7 +614,7 @@
   // ---- buttons --------------------------------------------------------------
   async function act(F, b) {
     var what = b.getAttribute('data-do'), i = +b.getAttribute('data-h'), n = +b.getAttribute('data-r'), homes = F.data.homes, h = homes[i];
-    var EDITS = ['pick-add', 'home-up', 'home-down', 'home-del', 'home-refill', 'repair-add', 'repair-del', 'ai'];
+    var EDITS = ['pick-add', 'home-up', 'home-down', 'home-del', 'home-refill', 'repair-add', 'repair-del', 'ai', 'to-inventory'];
     if (EDITS.indexOf(what) !== -1 && !F.ctx.edit) return;
     if (what === 'go') {   // from Review to the field that needs fixing
       var sel = b.getAttribute('data-sel'), hm = /homes\.(\d+)\.|data-h(?:ome)?="(\d+)"/.exec(sel), home = hm && homes[+(hm[1] || hm[2])];
@@ -567,6 +631,7 @@
       return matchWithAi(F);
     }
     if (what === 'ai') return matchWithAi(F);
+    if (what === 'to-inventory') return saveToInventory(F, h, b);
     if (what === 'home-up' || what === 'home-down') { var to = i + (what === 'home-up' ? -1 : 1); homes[i] = homes[to]; homes[to] = h; }
     else if (what === 'home-del') { if (!await showConfirm({ title: 'Remove this home?', message: 'Its answers are removed from this application. The home’s own records don’t change.', confirmText: 'Remove', danger: true })) return; homes.splice(i, 1); if (!homes.length) F.picking = true; }
     else if (what === 'home-refill') {

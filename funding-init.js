@@ -432,7 +432,7 @@
   // ---- programs the app can fill in (window.FUNDING_FORMS) -------------------
   function formContext(a, edit) {
     return {
-      app: a, edit: edit, canManage: canManage(), canApprove: canApprove(), rest: rest, me: me, today: today, toast: toast, profileValue: profileValue,
+      app: a, edit: edit, canManage: canManage(), canApprove: canApprove(), rest: rest, headers: headers, me: me, today: today, toast: toast, profileValue: profileValue,
       others: function () { return S.apps.filter(function (x) { return x.id !== a.id && ['declined', 'withdrawn'].indexOf(x.status) === -1; }); },
       rerender: renderForm,
       focus: function (sel) { var t = el('fundModal').querySelector(sel); if (t) t.focus(); },

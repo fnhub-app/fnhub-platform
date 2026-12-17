@@ -71,3 +71,7 @@
 .fund-msg.is-error { background: var(--danger-bg); border-top-color: var(--danger); color: var(--danger); }
 /* Review items link to the place to fix them. */
 .fund-link { background: none; border: 0; padding: 4px 0; font: inherit; font-weight: 600; color: var(--accent-ink); text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* Offer to fill blanks in Inventory from the application. */
+.fund-inv { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; padding: 12px 14px; background: var(--yellow-light); border: 1px solid var(--border); border-radius: 10px; font-size: 13px; line-height: 1.5; color: var(--text); }
+.fund-inv span { flex: 1 1 220px; }
+.fund-inv[hidden] { display: none; }

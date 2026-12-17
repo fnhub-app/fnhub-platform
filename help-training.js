@@ -867,6 +867,7 @@
     <li>Select the homes and click <strong>Add selected homes</strong>. The address, occupants, repairs and costs are filled in. Put the homes in order of need.</li>
     <li>Check every label: <strong>From your records</strong> was copied, <strong>Suggested: check</strong> and <strong>AI suggestion: check</strong> need a second look, and <strong>Needs you</strong> is missing.</li>
     <li>Answer the income question for each home from proof of income and your CMHC allocation letter. The app never answers it for you.</li>
+    <li>Answers you change here stay on this application. If Inventory is missing the postal code, lot number, GPS location or building type you entered, click <strong>Save to Inventory</strong> to fill in the blank there too. It never replaces what's already in Inventory.</li>
     <li>Tick <strong>I've checked this home</strong>. Changing the home afterwards clears the tick.</li>
     <li>On <strong>Answers</strong>, enter the allocation, site visit and portal questions. Never enter bank account numbers.</li>
     <li>On <strong>Review</strong>, fix anything listed. Each item has a link to the answer or Maintenance Request that needs attention. Then click <strong>Send for approval</strong> and let the approver know. No message is sent automatically.</li>
