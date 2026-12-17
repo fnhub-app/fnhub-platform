@@ -3104,14 +3104,11 @@ function _cicRefreshStrip() {
 }
 window._cicRefreshStrip = _cicRefreshStrip;
 
-// ── Approve from the Status tile ──────────────────────────────────────────────
-// Anyone holding the approveContractor authority can click the Status tile on
-// the contractor card to approve it, from draft onward. Declined contractors are
-// left out, so a refusal or a revoked approval isn't undone by one click.
-function _ctCanQuickApprove(ct) {
-  return !!ct && ['draft', 'pending_review', 'hm_recommended', 'returned'].indexOf(ct.status || 'pending_review') !== -1
-      && APPROVAL_AUTHORITY.can('approveContractor', window.currentRole || '');
-}
+// ── Status tile = the contractor's approval control ───────────────────────────
+// Everyone who can act on the open contractor (approve, recommend, return,
+// decline, revoke) does it by clicking the Status tile. The choices come from
+// _ctActionsFor, and confirmCtAction saves, audits and emails as usual.
+
 // The saved record behind the open card (null for a contractor not saved yet).
 function _cicOpenContractor() {
   return (typeof window._ctEditIdx === 'number' && window._ctEditIdx >= 0) ? ((window._contractors || [])[window._ctEditIdx] || null) : null;
@@ -3119,32 +3116,72 @@ function _cicOpenContractor() {
 function _cicSyncStatusTile() {
   var tile = document.getElementById('cic_status_tile'), hint = document.getElementById('cic_status_hint');
   if (!tile) return;
-  var on = _ctCanQuickApprove(_cicOpenContractor());
+  var ct = _cicOpenContractor(), acts = ct ? _ctActionsFor(ct).map(function(a){ return a.action; }) : [];
+  var on = acts.length > 0;
+  var text = acts.indexOf('approved') !== -1 ? 'Tap to approve' : acts.indexOf('hm_recommended') !== -1 ? 'Tap to recommend' : 'Tap to change';
   tile.classList.toggle('tic-strip-action', on);
-  if (hint) hint.style.display = on ? '' : 'none';
-  if (on) { tile.setAttribute('role', 'button'); tile.setAttribute('tabindex', '0'); tile.title = 'Approve this contractor'; }
+  if (hint) { hint.style.display = on ? '' : 'none'; hint.textContent = text; }
+  if (on) { tile.setAttribute('role', 'button'); tile.setAttribute('tabindex', '0'); tile.title = 'Change this contractor’s status'; }
   else    { tile.removeAttribute('role'); tile.removeAttribute('tabindex'); tile.removeAttribute('title'); }
-  tile.onclick   = on ? _cicApproveFromStatus : null;
-  tile.onkeydown = on ? function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); _cicApproveFromStatus(); } } : null;
+  tile.onclick   = on ? _cicOpenStatusDialog : null;
+  tile.onkeydown = on ? function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); _cicOpenStatusDialog(); } } : null;
 }
-async function _cicApproveFromStatus() {
-  var ct = _cicOpenContractor();
-  if (!_ctCanQuickApprove(ct)) return;
-  var today = new Date().toLocaleDateString('en-CA'), gaps = [];
-  [['WSIB clearance', ct.wsibExpiry], ['Liability insurance', ct.insExpiry]].forEach(function(p) {
-    if (!p[1]) gaps.push(p[0] + ': no expiry date on file');
-    else if (String(p[1]).slice(0, 10) < today) gaps.push(p[0] + ': expired ' + escapeHtml(String(p[1]).slice(0, 10)));
+function _cicOpenStatusDialog() {
+  var ct = _cicOpenContractor(), acts = ct ? _ctActionsFor(ct) : [];
+  if (!acts.length || document.getElementById('cic_status_dialog')) return;
+  var verbs = { returned: 'return', declined: ct.status === 'approved' ? 'revoke' : 'decline' };
+  var needs = acts.filter(function(a){ return a.needsNotes; }).map(function(a){ return verbs[a.action]; });
+  var badge = contractorStatusBadge(ct.status || 'pending_review') || { label: ct.status === 'draft' ? 'Draft' : ct.status, c: '' };
+  // Heads-up on compliance when approving or recommending (a warning, not a block).
+  var gaps = [], today = new Date().toLocaleDateString('en-CA');
+  if (acts.some(function(a){ return !a.needsNotes; })) {
+    [['WSIB clearance', ct.wsibExpiry], ['Liability insurance', ct.insExpiry]].forEach(function(p) {
+      var d = String(p[1] || '').slice(0, 10);
+      if (!d) gaps.push(p[0] + ': no expiry date on file');
+      else if (d < today) gaps.push(p[0] + ': expired ' + escapeHtml(d));
+    });
+  }
+  var ov = document.createElement('div');
+  ov.id = 'cic_status_dialog';
+  ov.className = 'modal-overlay modal-overlay-centered modal-z-1100 is-open';
+  ov.innerHTML =
+    '<div class="modal-body modal-body-sm" role="dialog" aria-modal="true" aria-labelledby="cic_status_dialog_t">' +
+      '<div class="dlg-hdr"><div class="dlg-hdr-title" id="cic_status_dialog_t">' + escapeHtml(ct.name || 'Contractor') + '</div>' +
+        '<button type="button" class="dlg-x" data-cs-close aria-label="Close">&times;</button></div>' +
+      '<div class="modal-body-stack">' +
+        '<p class="txt-help m-0">Status: <strong style="color:' + (badge.c || 'var(--text)') + ';">' + escapeHtml(badge.label || '') + '</strong></p>' +
+        (gaps.length ? '<p class="txt-help" style="margin:10px 0 0;">Please note:<br>' + gaps.join('<br>') + '<br>You can still go ahead and add these later.</p>' : '') +
+        '<label class="cic-notes-label" for="cic_notes" style="margin-top:14px;">Notes' + (needs.length ? ' (needed to ' + needs.join(' or ') + ')' : ' (optional)') + '</label>' +
+        '<textarea id="cic_notes" rows="3" class="cic-notes-input"></textarea>' +
+        '<div id="cic_status_err" role="alert" style="display:none;margin-top:6px;font-size:12px;color:var(--danger);">Please add a note explaining this decision.</div>' +
+      '</div>' +
+      '<div class="modal-footer flex-wrap"><button type="button" class="btn btn-ghost" data-cs-close>Cancel</button>' +
+        acts.slice().reverse().map(function(a){ return '<button type="button" class="btn ' + a.cls + '" data-cs-act="' + a.action + '">' + a.label + '</button>'; }).join('') +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(ov);
+  function close() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
+  ov.querySelectorAll('[data-cs-close]').forEach(function(b){ b.addEventListener('click', close); });
+  ov.addEventListener('click', function(e){ if (e.target === ov) close(); });
+  ov.addEventListener('keydown', function(e){ if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  ov.querySelectorAll('[data-cs-act]').forEach(function(b) {
+    b.addEventListener('click', function() {
+      var act = acts.filter(function(a){ return a.action === b.getAttribute('data-cs-act'); })[0];
+      var notes = /** @type {HTMLTextAreaElement} */ (document.getElementById('cic_notes'));
+      if (act.needsNotes && !notes.value.trim()) {
+        document.getElementById('cic_status_err').style.display = '';
+        notes.focus();
+        return;
+      }
+      if (_cicOpenContractor() !== ct) { close(); return; }   // the card changed underneath
+      _ctApprovalIdx = window._ctEditIdx;
+      _ctPendingAction = { action: act.action, needsNotes: act.needsNotes, prefix: 'cic' };
+      confirmCtAction();          // reads #cic_notes, so close only afterwards
+      close();
+    });
   });
-  var ok = await showConfirm({
-    title: 'Approve ' + escapeHtml(ct.name || 'this contractor') + '?',
-    message: gaps.length ? 'Please note:<br>' + gaps.join('<br>') + '<br><br>You can still approve and add these later.' : 'They will become an approved, active contractor.',
-    confirmText: 'Approve' });
-  // The card may have changed while the question was open.
-  if (!ok || _cicOpenContractor() !== ct || !_ctCanQuickApprove(ct)) return;
-  cancelCtAction();
-  _ctApprovalIdx = window._ctEditIdx;
-  _ctPendingAction = { action: 'approved', needsNotes: false, prefix: 'cic' };
-  confirmCtAction();
+  var first = /** @type {HTMLElement} */ (ov.querySelector('[data-cs-close]'));
+  if (first) first.focus();
 }
 
 // ── Contractor Notes tab (append-only log, same UX as unit/tenant notes) ──
@@ -3273,14 +3310,9 @@ function _updateCicSaveButtonState() {
   }
 }
 
-// prefix lets the same renderer feed two surfaces: the legacy side panel
-// (ctap_*) and the new inline CIC section in the edit modal (cic_*). The
-// host id is `${prefix}_actions`; action pill clicks pass the prefix
-// through to initCtAction so confirm/cancel target the right notes UI.
-function _ctRenderActions(ct, prefix) {
-  prefix = prefix || 'ctap';
-  var el = document.getElementById(prefix + '_actions');
-  if(!el) return;
+// What the signed-in person may do to this contractor right now. One list for
+// the contractor card's Status tile and the approval side panel.
+function _ctActionsFor(ct) {
   var role = window.currentRole || 'housing_employee_l1';
   var status = ct.status || 'pending_review';
   var actions = [];
@@ -3317,6 +3349,13 @@ function _ctRenderActions(ct, prefix) {
     }
   }
 
+  return actions;
+}
+// Approval side panel (ctap_*): the actions as buttons.
+function _ctRenderActions(ct) {
+  var el = document.getElementById('ctap_actions');
+  if(!el) return;
+  var actions = _ctActionsFor(ct);
   if(!actions.length) {
     el.innerHTML = '<div class="empty-state-ctr">No actions available for your role at this stage.</div>';
     return;
@@ -3325,7 +3364,7 @@ function _ctRenderActions(ct, prefix) {
     return '<button class="btn btn-sm ' + a.cls + '" data-act="' + a.action + '" data-notes="' + (a.needsNotes?'1':'0') + '">' + a.label + '</button>';
   }).join('') + '</div>';
   el.querySelectorAll('[data-act]').forEach(function(b){
-    b.addEventListener('click',function(){initCtAction(b.getAttribute('data-act'),b.getAttribute('data-notes')==='1',prefix);});
+    b.addEventListener('click',function(){initCtAction(b.getAttribute('data-act'),b.getAttribute('data-notes')==='1','ctap');});
   });
 }
 // Click handler for a row in the contractor card's Forms & SOWs list.
@@ -7658,7 +7697,7 @@ function confirmCtAction() {
   // the panel and return to the initiating screen (contractors list / worklist)
   // rather than leaving the form open on the post-action state.
   if(prefix === 'cic') {
-    _ctRenderCicApproval(ct);
+    _ctRenderCicApproval();
   } else {
     if(typeof closeCtApprovalPanel === 'function') closeCtApprovalPanel();
   }
@@ -7667,26 +7706,11 @@ function confirmCtAction() {
   // just-actioned contractor drops out of "Contractors Waiting Approval".
   if(typeof renderWorklist === 'function' && document.getElementById('worklist_body')) renderWorklist();
 }
-// Re-render the inline approval surface inside the edit modal. Used after
-// confirmCtAction lands, so the status banner / flow / action pills reflect
-// the new state without closing and reopening the CIC.
-function _ctRenderCicApproval(ct) {
-  if(!ct) return;
-  _ctSetCicStatusBanner(ct);
-  if(typeof _ctRenderActions === 'function')   _ctRenderActions(ct, 'cic');
-  if(typeof _ctRenderFlow === 'function')      _ctRenderFlow(ct.status || 'pending_review', ct, 'cic');
-  if(typeof _ctRenderFormsSows === 'function') _ctRenderFormsSows(ct.id, 'cic');
-  if(typeof _cicRefreshStrip === 'function')   _cicRefreshStrip();
-  // Past the drafting stage the footer button is a plain "Save Changes".
-  if(typeof _updateCicSaveButtonState === 'function') _updateCicSaveButtonState();
-}
-function _ctSetCicStatusBanner(ct) {
-  var banner = document.getElementById('cic_status_banner');
-  if(!banner) return;
-  var ss = contractorStatusBadge(ct.status || 'pending_review') || {bg:'#f4f4f0',c:'var(--gray)',label:ct.status||'Unknown'};
-  banner.textContent = ss.label;
-  banner.style.background = ss.bg;
-  banner.style.color = ss.c;
+// After a decision from the card: show the new status, and turn the footer
+// button into a plain "Save Changes" once past the drafting stage.
+function _ctRenderCicApproval() {
+  _cicRefreshStrip();
+  _updateCicSaveButtonState();
 }
 function ctFileDragLeave(zoneId){var z=document.getElementById(zoneId);if(z){z.style.borderColor='var(--border)';z.style.background='var(--bg)';}}
 function ctFileUpload(input,bucket){
@@ -8855,17 +8879,6 @@ function openAddContractorModal(editIdx){
   // Print/Email buttons (footer) are hidden until edit mode confirms we have
   // a saved contractor to print.
   ['ct_print_btn','ct_email_btn'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display='none';});
-  // Clear any stale approval pills from a previous edit-mode open — the footer
-  // now hosts #cic_actions, so leftover content would show on a fresh/new
-  // contractor. _ctRenderActions repopulates it in edit mode below.
-  var cicActs0 = document.getElementById('cic_actions'); if (cicActs0) cicActs0.innerHTML = '';
-  // Hide the inline CIC approval surface by default — only shown in edit
-  // mode below. The Approval Flow + Forms & SOWs cards were dropped from
-  // the CIC entirely (internal-only flow now), so only the inline action
-  // pills / status banner / notes wrap remain.
-  var cas = document.getElementById('cic_approval_surface');
-  if (cas) cas.style.display = 'none';
-  var cicNotesWrap=document.getElementById('cic_notes_wrap'); if(cicNotesWrap) cicNotesWrap.style.display='none';
   // Reset visited-tab tracking. The gate applies to:
   //   • new contractors (no _ctEditIdx)
   //   • re-opened drafts (still being authored)
@@ -8939,19 +8952,11 @@ function openAddContractorModal(editIdx){
     // Contractor) so we no longer set it here.
     var title = document.getElementById('ct_modal_title');
     if(title) title.textContent = (ct && ct.name) ? ct.name : 'Contractor Information';
-    // Wire the unified CIC: status banner + action pills + flow + Forms&SOWs.
-    // _ctApprovalIdx is what initCtAction / confirmCtAction key off of;
+    // _ctApprovalIdx is what confirmCtAction keys off of;
     // _ctLastSaved lets Print render the current record without a fresh save.
     if(ct) {
       _ctApprovalIdx = window._ctEditIdx;
       window._ctLastSaved = ct;
-      // Reveal the inline approval surface (banner + pills + notes).
-      // The Approval Flow diagram and Forms & SOWs cards are gone from
-      // the modal — those concerns moved to internal-only views.
-      cas = document.getElementById('cic_approval_surface');
-      if (cas) cas.style.display = '';
-      if(typeof _ctSetCicStatusBanner === 'function') _ctSetCicStatusBanner(ct);
-      if(typeof _ctRenderActions === 'function')      _ctRenderActions(ct, 'cic');
       // Reveal the hero Print (always) and Email (when the contractor OR any key
       // contact has an email on file) — the top-right doc-generation surface.
       var hp=document.getElementById('ct_print_btn'); if(hp){ hp.classList.remove('hidden'); hp.style.display=''; }
@@ -12165,15 +12170,12 @@ function saveContractorAndFinalize() {
       if(typeof _cicRefreshStrip === 'function') _cicRefreshStrip();
       if(typeof cicRenderNotes === 'function')   cicRenderNotes(window._ctLastSaved.id);
       // If we just saved a brand-new contractor, switch the modal into
-      // edit mode so the CIC approval surface appears for managers
+      // edit mode so the Status tile works for managers
       // without a second click.
       if(window._ctEditIdx < 0) {
         window._ctEditIdx = contractors.length - 1;
         _ctApprovalIdx = window._ctEditIdx;
-        var cas2 = document.getElementById('cic_approval_surface');
-        if (cas2) cas2.style.display = '';
-        if(typeof _ctSetCicStatusBanner === 'function') _ctSetCicStatusBanner(window._ctLastSaved);
-        if(typeof _ctRenderActions === 'function')      _ctRenderActions(window._ctLastSaved, 'cic');
+        _cicRefreshStrip();   // the Status tile can act on it now
         // Now that this is an edit (saved contractor exists), pre-fill
         // all tabs as visited and refresh the Save button — it'll flip
         // to "Save Changes" mode automatically.
@@ -12448,7 +12450,7 @@ function _buildAddContractorModalHTML() {
             // Document-generation actions (Print / Email the agreement) sit
             // top-right per convention; they stay hidden until a saved
             // contractor exists (revealed by the open/save logic by id). The
-            // other actions (Invite / Add Person / approval pills / Save) live
+            // other actions (Invite / Add Person / Save) live
             // in the footer.
             '<button type="button" id="ct_print_btn" class="btn btn-ghost hidden" onclick="printContractorAgreement()">🖨 Print / Save PDF</button>',
             '<button type="button" id="ct_email_btn" class="btn btn-ghost hidden" onclick="emailContractorAgreement()">✉ Email to Contractor</button>',
@@ -12691,24 +12693,6 @@ function _buildAddContractorModalHTML() {
           '</div>',
 
         '</div>', // end tic-body
-
-        // Inline approval surface (edit/view mode only). Relocated here — just
-        // above the footer — so every action button sits together near the
-        // bottom of the card. Sits outside .tic-body, so (like the footer) it
-        // stays fixed/visible while the tab body scrolls. Holds the status
-        // banner, the role-gated approval pills, and the contextual notes input.
-        '<div id="cic_approval_surface" class="cic-approval-surface" style="display:none;">',
-          '<div id="cic_status_banner" class="ct-status-banner"></div>',
-          '<div id="cic_actions"></div>',
-          '<div id="cic_notes_wrap" class="cic-notes-wrap" style="display:none;">',
-            '<label class="cic-notes-label">Notes <span id="cic_notes_req" class="cic-notes-req"></span></label>',
-            '<textarea id="cic_notes" rows="2" class="cic-notes-input"></textarea>',
-            '<div class="cic-notes-actions">',
-              '<button type="button" onclick="cancelCtAction()" class="btn btn-ghost btn-sm">Cancel</button>',
-              '<button type="button" id="cic_confirm_btn" onclick="confirmCtAction()" class="btn btn-primary btn-sm">Confirm</button>',
-            '</div>',
-          '</div>',
-        '</div>',
 
         // ── Footer (mirrors the TIC / Edit Unit / SOW footer) ───────────
         // Workflow actions: Add Person / Invite to portal are ghost actions,
