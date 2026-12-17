@@ -2030,21 +2030,54 @@ function _sowSafePreprintSave(){
 }
 window._sowSafePreprintSave = _sowSafePreprintSave;
 
-function sowOpenRfq(){
-  if(!(_sowUnitId && window._sowEditingProjectNumber)){
+//
+// The save must FINISH before we leave: navigating cancels it, and the RFQ page
+// then read the old record (no target dates, no new scope items).
+async function sowOpenRfq(){
+  var unitId = _sowUnitId, pn = window._sowEditingProjectNumber;
+  if(!(unitId && pn)){
     if(typeof showToast === 'function') showToast('Save the request first', {type:'error'});
     return;
   }
-  var _existing = (typeof getSowByProjectNumber === 'function')
-    ? getSowByProjectNumber(_sowUnitId, window._sowEditingProjectNumber) : null;
-  if(!_existing || !_sowIsApproved(_existing)){ if(typeof saveSOW === 'function') saveSOW(); }
+  var btn = document.getElementById('sow_rfq_btn');
+  if(btn && btn.disabled) return;
+  if(btn) btn.disabled = true;
   try {
-    var _c  = window._sowCache && window._sowCache[_sowUnitId];
-    var _sa = _c && Array.isArray(_c.sows) ? _c.sows : (_c && Array.isArray(_c) ? _c : []);
-    var _sh = _sa.find(function(s){ return s && s.project_number === window._sowEditingProjectNumber; }) || null;
-    if(_sh) sessionStorage.setItem('_rfq_sow_handoff', JSON.stringify(_sh));
+    // Let an earlier save land first, or the stale-save guard would reject ours.
+    try { await window._sowPendingSave; } catch(e){}
+    var existing = (typeof getSowByProjectNumber === 'function') ? getSowByProjectNumber(unitId, pn) : null;
+    if(!existing || !_sowIsApproved(existing)){
+      if(typeof saveSOW === 'function') saveSOW({ keepOpen: true });
+    } else {
+      _sowSaveTargetDates(unitId, existing);
+    }
+    await _sowGoToRfq(unitId, pn);
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+// An approved request isn't re-saved from the form (see above), but its target
+// dates are often set after approval. Save just those two onto the record.
+function _sowSaveTargetDates(unitId, existing){
+  var s = document.getElementById('sow_start_date'), e = document.getElementById('sow_end_date');
+  if(!s || !e || s.disabled || e.disabled) return;
+  if(s.value === (existing.startDate || '') && e.value === (existing.endDate || '')) return;
+  var next = Object.assign({}, existing, { startDate: s.value, endDate: e.value, savedAt: new Date().toISOString() });
+  upsertSowInList(unitId, next);
+  _sowSyncPortalProjection(next);
+  _sowNotifyTenantScheduled(next, unitId, existing);
+  if(typeof auditEntry === 'function') auditEntry('SOW:'+unitId, 'sow_updated',
+    'Target dates for '+(existing.project_number||'')+' set to '+(s.value||'none')+' / '+(e.value||'none'), window.currentRole || 'staff');
+}
+// Open the RFQ page once the request is saved. The session copy covers a save
+// that could only be queued on this device (slow or lost connection).
+async function _sowGoToRfq(unitId, pn){
+  try { await window._sowPendingSave; } catch(e){}
+  try {
+    var sow = getSowByProjectNumber(unitId, pn);
+    if(sow) sessionStorage.setItem('_rfq_sow_handoff', JSON.stringify({ unitId: unitId, sow: sow }));
   } catch(e){}
-  window.location.href = 'rfq.html?unit=' + encodeURIComponent(_sowUnitId) + '&sow=' + encodeURIComponent(window._sowEditingProjectNumber);
+  window.location.href = 'rfq.html?unit=' + encodeURIComponent(unitId) + '&sow=' + encodeURIComponent(pn);
 }
 window.sowOpenRfq = sowOpenRfq;
 
@@ -3246,13 +3279,7 @@ window._sowAfterApprovalPrompt = _sowAfterApprovalPrompt;
 // (print) the work order for this request.
 function _sowDoIssue(unitId, projectNumber, isRfq) {
   if (isRfq) {
-    try {
-      var _c  = window._sowCache && window._sowCache[unitId];
-      var _sa = _c && Array.isArray(_c.sows) ? _c.sows : [];
-      var _sh = _sa.find(function (s) { return s && s.project_number === projectNumber; }) || null;
-      if (_sh) sessionStorage.setItem('_rfq_sow_handoff', JSON.stringify(_sh));
-    } catch (e) {}
-    window.location.href = 'rfq.html?unit=' + encodeURIComponent(unitId) + '&sow=' + encodeURIComponent(projectNumber);
+    _sowGoToRfq(unitId, projectNumber);
   } else if (typeof udpPrintWorkOrder === 'function') {
     udpPrintWorkOrder(unitId, projectNumber);
   }

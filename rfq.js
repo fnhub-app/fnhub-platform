@@ -117,6 +117,49 @@ window.addEventListener('pageshow', function (e) {
     .catch(function () {});
 });
 
+// The Maintenance Request form leaves a copy of the request in the session when
+// it opens an RFQ. Use it only when it is newer than the server's copy, i.e. its
+// save is still queued on this device.
+function _rfqApplyHandoff() {
+  try {
+    var h = JSON.parse(sessionStorage.getItem('_rfq_sow_handoff') || 'null');
+    if (!h || !h.unitId || !h.sow || !h.sow.project_number) return;
+    var row  = window._sowCache[h.unitId] || {};
+    var list = (Array.isArray(row.sows) ? row.sows : (Array.isArray(row) ? row : [])).slice();
+    var i = list.findIndex(function(s){ return s && s.project_number === h.sow.project_number; });
+    if (i >= 0 && String(list[i].savedAt || '') >= String(h.sow.savedAt || '')) return;
+    if (i >= 0) list[i] = h.sow; else list.push(h.sow);
+    window._sowCache[h.unitId] = { sows: list };
+  } catch(e) { console.warn('[RFQ] hand-off copy:', e); }
+}
+
+// The request an RFQ belongs to. Never falls back to a different numbered
+// request on the same unit: that put another job's dates and scope on the RFQ.
+function _rfqFindSow(unitId, pn) {
+  var row  = (window._sowCache || {})[unitId];
+  if (!row) return null;
+  var list = Array.isArray(row.sows) ? row.sows : (Array.isArray(row) ? row : (row.items ? [row] : []));
+  return list.find(function(s){ return s && pn && s.project_number === pn; })
+      || list.find(function(s){ return s && (!pn || !s.project_number); })
+      || null;
+}
+
+// Target dates always mirror the request. The contract's own start / total
+// completion start from them, and follow a later change only while the RFQ is a
+// draft and nobody has typed a different contract date.
+function _rfqApplySowDates(sow) {
+  if (!sow) return;
+  var rec   = (window._rfqCache || {})[_rfqCurrentId];
+  var draft = !rec || (rec.status || 'draft') === 'draft';
+  [['rfq_target_start', 'rfq_contract_start', sow.startDate],
+   ['rfq_target_end',   'rfq_total_completion', sow.endDate]].forEach(function(m) {
+    var target = document.getElementById(m[0]), con = document.getElementById(m[1]);
+    if (!m[2] || !target) return;
+    if (con && (!con.value || (draft && con.value === target.value))) con.value = m[2];
+    target.value = m[2];
+  });
+}
+
 async function loadRfqPageData() {
   var results = await Promise.all([
     fetch(SUPABASE_URL + '/rest/v1/housing_units?select=*&order=street,num&limit=9999', { headers: HOUSING_HEADERS }),
@@ -157,6 +200,7 @@ async function loadRfqPageData() {
     var sd = await sowR.json();
     window._sowCache = {};
     sd.forEach(function(r) { window._sowCache[r.unit_id] = r.data; });
+    _rfqApplyHandoff();
   }
   if (stR && stR.ok) {
     var settings = await stR.json();
@@ -427,22 +471,18 @@ function renderRfqList() {
 // Called after showRfqForm() so the form is already visible.
 async function _fetchAndPopulateSow(unitId, sowPn) {
   try {
-    // (A sessionStorage '_rfq_sow_handoff' fast-path was removed here — no code
-    // ever WROTE that key, so the branch was dead and the network fetch below
-    // was always the real path. See AUDIT_2026-07.md storage-key inventory.)
     var r = await fetch(
       SUPABASE_URL + '/rest/v1/housing_sow?unit_id=eq.' + encodeURIComponent(unitId) + '&select=data',
       { headers: HOUSING_HEADERS }
     );
     if (!r.ok) return;
     var rows = await r.json();
-    if (!rows || !rows.length) return;
+    if (!rows || !rows.length) rows = [{}];
 
-    var data = rows[0].data || {};
-    var sowsArr = Array.isArray(data.sows) ? data.sows : (Array.isArray(data) ? data : []);
-    var sow = sowsArr.find(function(s){ return s && s.project_number === sowPn; })
-           || sowsArr[0]
-           || null;
+    if (!window._sowCache) window._sowCache = {};
+    window._sowCache[unitId] = rows[0].data || {};
+    _rfqApplyHandoff();
+    var sow = _rfqFindSow(unitId, sowPn);
     if (!sow) return;
 
     // Unit address from cached housingUnits (already loaded)
@@ -462,11 +502,8 @@ async function _fetchAndPopulateSow(unitId, sowPn) {
     if (budgDisp) budgDisp.value = amtStr;
     if (subLbl)   subLbl.textContent = addr;
 
-    // Populate target dates from SOW
-    var tsEl2 = document.getElementById('rfq_target_start');
-    var teEl2 = document.getElementById('rfq_target_end');
-    if (tsEl2 && sow.startDate) tsEl2.value = sow.startDate;
-    if (teEl2 && sow.endDate)   teEl2.value = sow.endDate;
+    // Populate target + contract dates from SOW
+    _rfqApplySowDates(sow);
 
     // Update module-level state so scope tab and context are correct
     _rfqSowData   = sow;
@@ -780,16 +817,7 @@ function _loadRfqSowContext() {
     || _rfqSowUnitId;
 
   // Find SOW in cache for scope items (secondary, best-effort)
-  var sowEntry = (window._sowCache || {})[_rfqSowUnitId];
-  if (sowEntry) {
-    var sowsArr = Array.isArray(sowEntry.sows) ? sowEntry.sows
-                : Array.isArray(sowEntry) ? sowEntry : null;
-    if (sowsArr && _rfqSowPn) {
-      _rfqSowData = sowsArr.find(function(s){ return s && s.project_number === _rfqSowPn; }) || null;
-    }
-    if (!_rfqSowData && sowsArr && sowsArr.length) _rfqSowData = sowsArr[0] || null;
-    if (!_rfqSowData && sowEntry && sowEntry.items) _rfqSowData = sowEntry;
-  }
+  _rfqSowData = _rfqFindSow(_rfqSowUnitId, _rfqSowPn);
 
   // Amount: nav context is authoritative (direct from SOW modal DOM), cache is fallback
   var raw = 0 || (_rfqSowData
@@ -810,12 +838,7 @@ function _loadRfqSowContext() {
   // not the RFQ's saved snapshot. Without this, editing the MR's dates after the
   // RFQ was first saved never showed on reopen. Only overwrite when the MR has a
   // value, so a missing cache entry can't wipe the snapshot from _populateFormFields.
-  if (_rfqSowData) {
-    var tsEl = document.getElementById('rfq_target_start');
-    var teEl = document.getElementById('rfq_target_end');
-    if (tsEl && _rfqSowData.startDate) tsEl.value = _rfqSowData.startDate;
-    if (teEl && _rfqSowData.endDate)   teEl.value = _rfqSowData.endDate;
-  }
+  _rfqApplySowDates(_rfqSowData);
 
   // Pre-populate scope items from SOW cache
   if (!_rfqScopeItems.length && _rfqSowData) {

@@ -400,6 +400,7 @@ declare var _sowFiles: any;
 declare var _sowForceNew: any;
 declare var _sowItemIdx: any;
 declare var _sowOnRequestSourceChange: any;
+declare var _sowPendingSave: Promise<boolean> | undefined;
 declare var _sowPopulateFieldEmployees: any;
 declare var _sowPopulateWorkOrder: any;
 declare var _sowPromptWorkOrderEmail: any;

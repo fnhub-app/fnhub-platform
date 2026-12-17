@@ -13177,11 +13177,13 @@ function saveSowData(unitId, data){
   // captured — the stale-replay guard in sbSaveSowRow compares it against the
   // server row so a delayed queue flush can't clobber newer changes.
   var payload = { unit_id: unitId, data: data, _snapshotAt: new Date().toISOString() };
-  if(typeof saveWithDraftFallback === 'function'){
-    return saveWithDraftFallback('sow', unitId, payload);
-  }
-  return sbSaveSowRow(payload)
-    .catch(function(e){ console.warn('SOW save failed:', e); return false; });
+  // _sowPendingSave lets a hand-off to another page (Start RFQ) wait for the
+  // write to finish: leaving the page cancels a request still in flight.
+  window._sowPendingSave = (typeof saveWithDraftFallback === 'function')
+    ? saveWithDraftFallback('sow', unitId, payload)
+    : sbSaveSowRow(payload)
+        .catch(function(e){ console.warn('SOW save failed:', e); return false; });
+  return window._sowPendingSave;
 }
 
 function saveSowList(unitId, sowList){
