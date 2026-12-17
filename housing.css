@@ -330,10 +330,6 @@
    .modal-hdr used by modals across the app is untouched. The section headers
    here carry only .btn-primary / .btn-ghost buttons, both of which read fine on
    a light surface. */
-#settingsView .settings-section .modal-hdr {
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
 #settingsView .settings-section .modal-hdr .lbl-yellow { color: var(--accent-ink); }
 #settingsView .settings-section .modal-hdr .modal-hdr-title,
 #settingsView .settings-section .modal-hdr h2 { color: var(--text); }

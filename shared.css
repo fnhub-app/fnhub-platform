@@ -822,28 +822,27 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .modal-xl { max-width: 920px; }
 
 /* ── Modal header — CLFN brand pattern ─────────────────────────────────────
-   Base class covers all modal headers: dark bg, yellow bottom border, flex row.
+   Base class covers all modal and card headers: light, accent band, flex row.
    Modifier classes handle sticky positioning and size variants.            */
 .modal-hdr {
   position: relative;
-  background: var(--surface);
   border-bottom: 1px solid var(--border);
-  border-radius: 14px 14px 0 0;
   padding: 16px 20px 13px;
   display: flex; align-items: flex-start;
   justify-content: space-between; gap: 10px;
   flex-shrink: 0;
 }
-/* 2026 app-wide light modal headers: a yellow accent rail (matching the card
-   heroes and the confirm/alert/prompt .dlg-hdr) replaces the old dark bar. */
-.modal-hdr::before {
-  content: ''; position: absolute; left: 0; top: 0; bottom: 0;
-  width: 4px; background: var(--yellow);
+/* Accent band across the top, drawn as a background so it is clipped by the
+   corners of whatever box holds the header (dialogs use .dlg-hdr). A bar down
+   the left side was cut by the rounded corner and looked like overflow. */
+.modal-hdr, .dlg-hdr {
+  background: linear-gradient(var(--yellow), var(--yellow)) top / 100% 4px no-repeat, var(--surface);
+  border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0;
 }
 .modal-hdr.sticky   { position: sticky; top: 0; z-index: 1; }
 .modal-hdr.compact  { padding: 10px 16px; }
 .modal-hdr.spacious { padding: 16px 24px; }
-.modal-hdr.icon-row { justify-content: flex-start; border-radius: 14px 14px 0 0; border-bottom-width: 3px; }
+.modal-hdr.icon-row { justify-content: flex-start; border-bottom-width: 3px; }
 /* Phones: stack the title above a single right-aligned action cluster (Print /
    Export / close) so the buttons don't wrap awkwardly next to a long title. */
 @media (max-width: 640px) {
@@ -1575,12 +1574,9 @@ tr.empty-row td { text-align: center; padding: 40px; color: var(--muted); }
                      border-radius: 7px; cursor: pointer; font-size: 16px; }
 
 /* Light dialog header (2026 design) for showAlert / showConfirm / showPrompt —
-   accent rail + serif title on a light surface, replacing the dark .modal-hdr
-   on these centred dialogs. .modal-hdr itself is unchanged (still used by the
-   CIC and other card modals). The card (.modal-body, overflow:hidden) clips the
-   header + rail to its rounded top corners. */
+   serif title on a light surface. The accent band across the top is shared with
+   .modal-hdr (section 12). */
 .dlg-hdr         { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 17px 20px 13px; border-bottom: 1px solid var(--border); }
-.dlg-hdr::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--yellow); }
 .dlg-hdr-title   { font-family: var(--serif); font-size: 19px; line-height: 1.2; letter-spacing: -.2px; color: var(--text); }
 .dlg-x           { background: none; border: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); flex-shrink: 0; padding: 0 2px; }
 .dlg-x:hover     { color: var(--text); }

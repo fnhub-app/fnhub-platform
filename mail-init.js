@@ -187,7 +187,7 @@ async function openMailTriage(id) {
     : '';
 
   modal.innerHTML =
-    '<div class="card" style="max-width:640px;width:100%;max-height:90vh;overflow:auto;padding:0;">'
+    '<div class="modal" style="max-width:640px;">'
     + '<div class="modal-hdr" style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;">'
     +   '<div class="modal-hdr-title">Triage forwarded email</div>'
     +   '<button type="button" class="btn-close-dark-30" onclick="closeMailTriage()">&times;</button>'
