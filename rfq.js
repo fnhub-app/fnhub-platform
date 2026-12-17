@@ -1344,16 +1344,16 @@ async function saveRfqDraft() {
 }
 
 // ── Preview PDF ───────────────────────────────────────────────────────────────
-function previewRfqPdf() {
-  var payload = _buildRfqPayload();
-  if (typeof buildRfqDocumentHtml !== 'function') { showToast('Document builder not available', {type:'error'}); return; }
-  var sow = _rfqSowData;
-  var unit = _rfqUnitData;
-  var html = buildRfqDocumentHtml(payload, sow, unit);
-  if (typeof showPrintPanel === 'function') showPrintPanel(html, payload.id);
-  else {
-    var w = window.open('','_blank');
-    if (w) { w.document.write(html); w.document.close(); }
+// Opens the same PDF that is attached to the contractors' email.
+async function previewRfqPdf() {
+  if (typeof window.pdfPreviewBegin === 'function') window.pdfPreviewBegin();   // iPad: open the tab in the tap (P6)
+  try {
+    await _generateRfqPdfBase64(_buildRfqPayload(), _rfqUnitData, 'print');
+  } catch (e) {
+    console.warn('[rfq] preview failed:', e);
+    showToast('Could not create the RFQ document. Check your connection and try again.', {type:'error'});
+  } finally {
+    if (typeof window.pdfPreviewFail === 'function') window.pdfPreviewFail();
   }
 }
 

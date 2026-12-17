@@ -2538,19 +2538,20 @@ window.notifySowTenantScheduled = notifySowTenantScheduled;
 window.notifySowTenantCompleted = notifySowTenantCompleted;
 
 // ── RFQ PDF generator ────────────────────────────────────────────────────
-// Generates the Request for Quotations document as a PDF base64 string.
-// Called by sendRfqToRecipients so it is auto-attached to every contractor
-// email. Mirrors the buildRfqDocumentHtml sections: Project Details, Scope,
-// Bid Form, Mandatory Inclusions, Submission Instructions, T&C, Authorization.
-async function _generateRfqPdfBase64(rfq, unit) {
+// The ONE Request for Quotes document, on the shared letterhead: Preview RFQ PDF
+// opens it (mode 'print') and sendRfqToRecipients attaches it to every
+// contractor email, so staff preview exactly what contractors receive.
+// Headings and labels come from Settings -> Contracts -> RFQ Bid Document.
+async function _generateRfqPdfBase64(rfq, unit, mode) {
   await _loadJsPdf();
   var logoDataUrl = await _fetchLogoForPdf();
   var nc       = window.NATION_CONFIG || {};
   var natShort = nationShort();
   var natDisp  = nc.display_name || nc.name || natShort;
   var ctx = _makePdfDoc({
-    headerTitle:    'Request for Quotations',
+    headerTitle:    'Request for Quotes',
     headerSubtitle: rfq.id || '',
+    footerLeft:     [natDisp ? natDisp + ' Housing' : '', rfq.id || ''].filter(Boolean).join('  |  '),
     logoDataUrl:    logoDataUrl || null
   });
   var pdf = ctx.pdf, marginL = ctx.marginL, contentW = ctx.contentW;
@@ -2558,238 +2559,221 @@ async function _generateRfqPdfBase64(rfq, unit) {
   var row           = ctx.row.bind(ctx);
   var paragraph     = ctx.paragraph.bind(ctx);
   var gap           = ctx.gap.bind(ctx);
+  var str           = function(k) { return _rfqDocSub(_rfqDocStr(k)); };
+  var longDate      = function(v) {
+    var dt = v ? new Date(String(v).slice(0, 10) + 'T12:00:00') : null;
+    return (dt && !isNaN(dt.getTime())) ? dt.toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+  };
 
-  var addr         = unit ? ((unit.num || '') + ' ' + (unit.street || '')).trim() : (rfq.sow_unit_id || '--');
+  var addr         = (unit ? ((unit.num || '') + ' ' + (unit.street || '')).trim() : '') || rfq.sow_unit_id || '';
   var d            = rfq.data || {};
-  var closing      = rfq.closes_at ? new Date(rfq.closes_at).toLocaleString('en-CA', { dateStyle: 'long', timeStyle: 'short' }) : '--';
+  var closing      = rfq.closes_at ? new Date(rfq.closes_at).toLocaleString('en-CA', { dateStyle: 'long', timeStyle: 'short' }) : '';
   var contact      = d.contact_person || '';
   var contactEmail = d.contact_email  || '';
-  var subMethod    = d.submission_method || 'email';
-  var officePhone  = nc.phone || '705-463-4511';
-  var today        = new Date().toLocaleDateString('en-CA');
-  var issueDate    = d.issue_date || today;
+  var sendTo       = contactEmail || contact || 'the Housing Department';
+  var office       = 'the ' + (natShort ? natShort + ' ' : '') + 'Housing Department office';
+  var issueDate    = longDate(d.issue_date || new Date().toLocaleDateString('en-CA'));
   var isBldgUnit   = unit && ['admin_building','band_building','commercial_building'].indexOf(unit.type || '') >= 0;
-  var buildingName = (isBldgUnit && unit && unit.buildingName) ? unit.buildingName : '';
-  var startDate    = d.target_start_date       ? new Date(d.target_start_date + 'T12:00:00').toLocaleDateString('en-CA', {year:'numeric',month:'long',day:'numeric'}) : '--';
-  var endDate      = d.target_completion_date  ? new Date(d.target_completion_date + 'T12:00:00').toLocaleDateString('en-CA', {year:'numeric',month:'long',day:'numeric'}) : '--';
   var items        = (d.scope_snapshot || []).filter(function(it){ return it && !it._hidden && (it.category || it.description); });
 
+  // Keep a heading with the first part of what follows it.
+  function section(title, keep) { ctx.needSpace(10 + (keep || 12)); sectionHeader(title); }
+
+  // Table in the same style as the app's contracts: grey labels over a hairline,
+  // no colour fills (dark text on a nation's dark accent was unreadable).
+  // cols: [{w, label, hint}] (w = share of the width). opts.grid draws cell
+  // borders, for the columns contractors write in. opts.total = [label, span].
+  function table(cols, rows, opts) {
+    opts = opts || {};
+    var xs = [], x = marginL;
+    cols.forEach(function(c) { xs.push(x); x += c.w * contentW; });
+    var pad = opts.grid ? 2 : 0, minH = opts.grid ? 9 : 6;
+    function box(h, from) {
+      pdf.setDrawColor(200); pdf.setLineWidth(0.2);
+      pdf.rect(marginL, ctx.y, contentW, h);
+      xs.slice(from || 1).forEach(function(v) { pdf.line(v, ctx.y, v, ctx.y + h); });
+    }
+    function head() {
+      var labels = cols.map(function(c) { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); return pdf.splitTextToSize(c.label, c.w * contentW - pad * 2 - 1); });
+      var hints  = cols.map(function(c) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); return c.hint ? pdf.splitTextToSize(c.hint, c.w * contentW - pad * 2 - 1) : []; });
+      var h = 0;
+      cols.forEach(function(c, i) { h = Math.max(h, labels[i].length * 3.6 + hints[i].length * 2.7 + 2.5); });
+      if (opts.grid) { pdf.setFillColor(245); pdf.rect(marginL, ctx.y, contentW, h, 'F'); box(h); }
+      cols.forEach(function(c, i) {
+        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(80);
+        pdf.text(labels[i], xs[i] + pad, ctx.y + 3.6);
+        if (!hints[i].length) return;
+        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(120);
+        pdf.text(hints[i], xs[i] + pad, ctx.y + 3.4 + labels[i].length * 3.6);
+      });
+      ctx.y += h;
+      if (!opts.grid) { pdf.setDrawColor(200); pdf.setLineWidth(0.2); pdf.line(marginL, ctx.y, marginL + contentW, ctx.y); }
+      body();
+    }
+    function body() { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(30); }
+    ctx.needSpace(20);
+    head();
+    rows.forEach(function(r) {
+      body();
+      var cells = cols.map(function(c, i) { return pdf.splitTextToSize(String(r[i] || ''), c.w * contentW - pad * 2 - 2); });
+      var h = cells.reduce(function(m, c) { return Math.max(m, c.length * 4 + (opts.grid ? 4 : 2.5)); }, minH);
+      var page = ctx.pageNum;
+      ctx.needSpace(h);
+      if (ctx.pageNum !== page) head();          // repeat the labels on a new page
+      if (opts.grid) box(h);
+      cells.forEach(function(c, i) { pdf.text(c, xs[i] + pad, ctx.y + (opts.grid ? 5 : 4)); });
+      ctx.y += h;
+      if (!opts.grid) { pdf.setDrawColor(230); pdf.setLineWidth(0.1); pdf.line(marginL, ctx.y, marginL + contentW, ctx.y); }
+    });
+    if (opts.total) {
+      ctx.needSpace(10);
+      pdf.setFillColor(245); pdf.rect(marginL, ctx.y, xs[opts.total[1]] - marginL, 10, 'F');
+      box(10, opts.total[1]);
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(20);
+      pdf.text(opts.total[0], xs[opts.total[1]] - 2, ctx.y + 6.2, { align: 'right' });
+      ctx.y += 10;
+    }
+    pdf.setDrawColor(0); pdf.setTextColor(0);
+  }
+
   // ── 1. Project Details ───────────────────────────────────────────────────
-  sectionHeader(_rfqDocStr('h_project'));
-  row('RFQ Number',             rfq.id || '--');
-  if (buildingName)             row('Building Name',           buildingName);
-  row('Project Address',        addr);
-  row('Maintenance Request Reference', rfq.sow_project_number || '--');
-  row('Issue Date',             issueDate);
+  sectionHeader(str('h_project'));
+  row('RFQ Number', rfq.id);
+  if (isBldgUnit && unit.buildingName) row('Building Name', unit.buildingName);
+  row('Project Address', addr);
+  row('Maintenance Request Reference', rfq.sow_project_number);
+  row('Issue Date', issueDate);
   row('Bid Closing Date & Time', closing);
-  row('Target Start Date',      startDate);
-  row('Target Completion Date', endDate);
-  row((natShort || 'Nation') + ' Contact', contact + (contactEmail ? '  <' + contactEmail + '>' : ''));
+  row('Target Start Date', longDate(d.target_start_date));
+  row('Target Completion Date', longDate(d.target_completion_date));
+  row((natShort ? natShort + ' ' : '') + 'Contact', [contact, contactEmail].filter(Boolean).join('  |  '));
   gap(4);
 
   // ── 2. Scope of Work ─────────────────────────────────────────────────────
+  section(str('h_scope'));
   if (items.length) {
-    sectionHeader('Maintenance Request');
-    var colW = [contentW * 0.32, contentW * 0.68];
-    ctx.needSpace(8);
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(80);
-    pdf.text('Category',    marginL,           ctx.y + 3);
-    pdf.text('Description of Work Required', marginL + colW[0], ctx.y + 3);
-    ctx.y += 5;
-    pdf.setDrawColor(200); pdf.line(marginL, ctx.y, marginL + contentW, ctx.y); ctx.y += 3;
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(20);
-    items.forEach(function(it) {
-      var catLines  = pdf.splitTextToSize(it.category || '--',    colW[0] - 3);
-      var descLines = pdf.splitTextToSize(it.description || '--', colW[1] - 3);
-      var lines = Math.max(catLines.length, descLines.length);
-      var rowH  = lines * 4 + 1;
-      ctx.needSpace(rowH + 1.5);
-      pdf.text(catLines,  marginL,           ctx.y + 3);
-      pdf.text(descLines, marginL + colW[0], ctx.y + 3);
-      ctx.y += rowH;
-      pdf.setDrawColor(230); pdf.line(marginL, ctx.y, marginL + contentW, ctx.y); ctx.y += 1.5;
-    });
-    gap(4);
+    table([{ w: 0.3, label: 'Category' }, { w: 0.7, label: 'Description of Work Required' }],
+      items.map(function(it) { return [it.category || '—', it.description || '—']; }));
+  } else {
+    paragraph('No line items specified.');
   }
+  gap(4);
 
   // ── 2b. Notes & access requirements from the initiating request ───────────
-  var _rfqSowNotes = String(d.sow_notes || '').trim();
-  if (!_rfqSowNotes && rfq.sow_unit_id && window._sowCache) {
+  var notes = String(d.sow_notes || '').trim();
+  if (!notes && rfq.sow_unit_id && window._sowCache) {
     // Fallback for RFQs saved before the notes snapshot existed.
-    var _sce = window._sowCache[rfq.sow_unit_id];
-    var _sarr = _sce && Array.isArray(_sce.sows) ? _sce.sows : [];
-    var _ssow = _sarr.find(function(s){ return s && s.project_number === rfq.sow_project_number; }) || _sarr[0];
-    if (_ssow && _ssow.notes) _rfqSowNotes = String(_ssow.notes).trim();
+    var _sce  = window._sowCache[rfq.sow_unit_id];
+    var _ssow = ((_sce && Array.isArray(_sce.sows)) ? _sce.sows : []).find(function(s){ return s && s.project_number === rfq.sow_project_number; });
+    if (_ssow && _ssow.notes) notes = String(_ssow.notes).trim();
   }
-  if (_rfqSowNotes) {
-    sectionHeader('Additional Notes & Access Requirements');
-    paragraph(_rfqSowNotes, 9);
+  if (notes) {
+    section('Additional Notes & Access Requirements');
+    notes.split(/\n+/).forEach(function(line) { if (line.trim()) paragraph(line.trim()); });
     gap(4);
   }
 
   // ── 3. Contractor Bid Form ────────────────────────────────────────────────
-  if (items.length) {
-    sectionHeader(_rfqDocStr('h_bidform'));
-    paragraph(_rfqDocStr('bidform_intro'), 8.5);
-    gap(3);
+  section(str('h_bidform'), 45);
+  paragraph(str('bidform_intro'));
+  paragraph(str('bidform_print_note'), 8);
+  gap(1);
+  table([
+    { w: 0.46, label: str('col_lineitem') },
+    { w: 0.18, label: str('col_unitprice'), hint: 'Price per unit of measure (per item, hour or metre)' },
+    { w: 0.18, label: str('col_extended'),  hint: 'Unit price × quantity = line total' },
+    { w: 0.18, label: str('col_notes') }
+  ], items.length ? items.map(function(it) { return [it.description || it.category]; }) : [[], [], []],
+  { grid: true, total: [str('total_bid_amount'), 2] });
+  gap(6);
 
-    var c1 = contentW * 0.50, c2 = contentW * 0.17, c3 = contentW * 0.17;
-    var tX = marginL, hH = 7;
-    ctx.needSpace(hH + 2);
-
-    // Header row (yellow fill)
-    pdf.setFillColor(window._themeAccentHex());
-    pdf.rect(tX, ctx.y, contentW, hH, 'F');
-    pdf.setDrawColor(160); pdf.setLineWidth(0.3);
-    pdf.rect(tX, ctx.y, contentW, hH);
-    [c1, c1+c2, c1+c2+c3].forEach(function(x){ pdf.line(tX+x, ctx.y, tX+x, ctx.y+hH); });
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(30);
-    pdf.text(_rfqDocStr('col_lineitem'),  tX + 2,         ctx.y + 4.5);
-    pdf.text(_rfqDocStr('col_unitprice'), tX + c1 + 2,    ctx.y + 4.5);
-    pdf.text(_rfqDocStr('col_extended'),  tX + c1+c2 + 2, ctx.y + 4.5);
-    pdf.text(_rfqDocStr('col_notes'),     tX + c1+c2+c3+2, ctx.y + 4.5);
-    ctx.y += hH;
-
-    // One row per scope item
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(30);
-    items.forEach(function(it) {
-      var txt   = it.description || it.category || '--';
-      var lines = pdf.splitTextToSize(txt, c1 - 4);
-      var rH    = Math.max(lines.length * 4 + 4, 10);
-      ctx.needSpace(rH + 1);
-      pdf.setDrawColor(200); pdf.setLineWidth(0.2);
-      pdf.rect(tX, ctx.y, contentW, rH);
-      [c1, c1+c2, c1+c2+c3].forEach(function(x){ pdf.line(tX+x, ctx.y, tX+x, ctx.y+rH); });
-      pdf.text(lines, tX + 2, ctx.y + 4);
-      ctx.y += rH;
-    });
-
-    // Total row
-    ctx.needSpace(9);
-    pdf.setFillColor(window._themeAccentHex());
-    pdf.rect(tX, ctx.y, contentW, 9, 'F');
-    pdf.setDrawColor(160); pdf.setLineWidth(0.3);
-    pdf.rect(tX, ctx.y, contentW, 9);
-    [c1, c1+c2, c1+c2+c3].forEach(function(x){ pdf.line(tX+x, ctx.y, tX+x, ctx.y+9); });
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); pdf.setTextColor(20);
-    pdf.text(_rfqDocStr('total_bid_amount'), tX + c1 - 2, ctx.y + 5.5, { align: 'right' });
-    ctx.y += 9;
-
-    // Bid Cost Breakdown — blank table for the contractor to break their total
-    // bid out by category (mirrors the RFQ Contracting-tab Price Breakdown).
-    gap(4);
-    ctx.needSpace(12);
-    paragraph(_rfqDocStr('h_breakdown') + ' - ' + _rfqDocStr('breakdown_intro'), 8.5);
-    gap(1);
-    var bc1 = contentW * 0.68, bH = 7;
-    ctx.needSpace(bH + 2);
-    pdf.setFillColor(window._themeAccentHex()); pdf.rect(tX, ctx.y, contentW, bH, 'F');
-    pdf.setDrawColor(160); pdf.setLineWidth(0.3); pdf.rect(tX, ctx.y, contentW, bH);
-    pdf.line(tX + bc1, ctx.y, tX + bc1, ctx.y + bH);
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(30);
-    pdf.text(_rfqDocStr('breakdown_col_cat'), tX + 2, ctx.y + 4.5);
-    pdf.text(_rfqDocStr('breakdown_col_amt'), tX + bc1 + 2, ctx.y + 4.5);
-    ctx.y += bH;
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(30);
-    _rfqDocList('breakdown_categories').forEach(function(cat){
-      ctx.needSpace(10);
-      pdf.setDrawColor(200); pdf.setLineWidth(0.2); pdf.rect(tX, ctx.y, contentW, 9);
-      pdf.line(tX + bc1, ctx.y, tX + bc1, ctx.y + 9);
-      pdf.text(cat, tX + 2, ctx.y + 5.5);
-      ctx.y += 9;
-    });
-    ctx.needSpace(9);
-    pdf.setFillColor(window._themeAccentHex()); pdf.rect(tX, ctx.y, contentW, 9, 'F');
-    pdf.setDrawColor(160); pdf.setLineWidth(0.3); pdf.rect(tX, ctx.y, contentW, 9);
-    pdf.line(tX + bc1, ctx.y, tX + bc1, ctx.y + 9);
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); pdf.setTextColor(20);
-    pdf.text(_rfqDocStr('breakdown_total'), tX + bc1 - 2, ctx.y + 5.5, { align: 'right' });
-    ctx.y += 9;
-    gap(2);
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(30);
-    pdf.text(_rfqDocStr('labour_hours_label') + ' __________ hrs', tX + 2, ctx.y + 4);
-    ctx.y += 6;
-    gap(4);
-  }
+  // Bid Cost Breakdown — blank table for the contractor to break their total
+  // bid out by category (mirrors the RFQ Contracting-tab Price Breakdown).
+  var cats = _rfqDocList('breakdown_categories');
+  ctx.needSpace(Math.min(30 + cats.length * 9, 120));
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9.5); pdf.setTextColor(40);
+  pdf.text(str('h_breakdown'), marginL, ctx.y + 3); ctx.y += 5;
+  var intro = str('breakdown_intro');
+  paragraph(intro.charAt(0).toUpperCase() + intro.slice(1), 8.5);
+  table([{ w: 0.64, label: str('breakdown_col_cat') }, { w: 0.36, label: str('breakdown_col_amt') }],
+    cats.map(function(c) { return [c]; }), { grid: true, total: [str('breakdown_total'), 1] });
+  gap(3);
+  ctx.needSpace(8);
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(40);
+  var hoursLbl = str('labour_hours_label');
+  pdf.text(hoursLbl, marginL, ctx.y + 4);
+  var hoursX = marginL + pdf.getTextWidth(hoursLbl) + 2;
+  pdf.setDrawColor(120); pdf.setLineWidth(0.3); pdf.line(hoursX, ctx.y + 4.8, hoursX + 28, ctx.y + 4.8);
+  pdf.text('hrs', hoursX + 30, ctx.y + 4);
+  ctx.y += 8;
+  paragraph('Supporting documents: attach anything that supports your bid, such as shop drawings, product specifications, material substitution notices or alternative scope notes.', 8.5);
+  gap(4);
 
   // ── 4. Mandatory Inclusions ───────────────────────────────────────────────
-  sectionHeader(_rfqDocStr('h_mandatory'));
-  paragraph(_rfqDocStr('mandatory_intro'), 8.5);
-  gap(3);
-  var checkList = _rfqDocList('mandatory_items').map(function(s){ return _rfqDocSub(s); });
-  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(40);
-  checkList.forEach(function(item) {
-    var lines = pdf.splitTextToSize(item, contentW - 9);
-    var rH = lines.length * 4 + 4;
-    ctx.needSpace(rH);
-    pdf.setDrawColor(80); pdf.setLineWidth(0.4);
-    pdf.rect(marginL, ctx.y + 0.5, 3.5, 3.5);
-    pdf.text(lines, marginL + 7, ctx.y + 3.5);
-    ctx.y += rH;
+  section(str('h_mandatory'), 18);
+  paragraph(str('mandatory_intro'));
+  gap(1);
+  _rfqDocList('mandatory_items').forEach(function(item) {
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(40);
+    var lines = pdf.splitTextToSize(_rfqDocSub(item), contentW - 7);
+    var h = lines.length * 4 + 2;
+    ctx.needSpace(h);
+    pdf.setDrawColor(120); pdf.setLineWidth(0.3);
+    pdf.rect(marginL, ctx.y + 0.3, 3.2, 3.2);
+    pdf.text(lines, marginL + 7, ctx.y + 3);
+    ctx.y += h;
   });
   gap(4);
 
   // ── 5. Submission Instructions ────────────────────────────────────────────
-  sectionHeader(_rfqDocStr('h_submission'));
-  var subInstr = subMethod === 'email'
-    ? 'Email your complete bid package to: ' + (contactEmail || contact)
-    : subMethod === 'office'
-    ? 'Deliver your complete bid package to the ' + (natShort || 'Housing') + ' Department office.'
-    : 'Submit by email to ' + (contactEmail || contact) + ' OR deliver to the ' + (natShort || 'Housing') + ' Department office.';
-  paragraph(subInstr);
-  paragraph('Bids must be received by: ' + closing + '. Late submissions will not be accepted under any circumstances.');
-  gap(2);
-  if (contact) row('Contact', contact + (contactEmail ? '  |  ' + contactEmail : ''));
-  row('Office Phone', officePhone);
+  section(str('h_submission'), 24);
+  var method = d.submission_method || 'email';
+  paragraph(method === 'email'  ? 'Email your complete bid package to ' + sendTo + '.'
+          : method === 'office' ? 'Deliver your complete bid package to ' + office + '.'
+          : 'Email your complete bid package to ' + sendTo + ', or deliver it to ' + office + '.');
+  if (closing) paragraph('Bids must be received by ' + closing.replace(/\.$/, '') + '. Late submissions will not be accepted under any circumstances.');
+  if (contact || contactEmail) row('Contact', [contact, contactEmail].filter(Boolean).join('  |  '));
+  if (nc.phone) row('Office Phone', nc.phone);
   gap(4);
 
-  // ── 6. Terms & Conditions (if saved in settings) ──────────────────────────
-  var rawTerms = window._appSettings && window._appSettings.rfq_terms;
-  if (rawTerms) {
-    var termsStr = typeof rawTerms === 'string' ? rawTerms : (rawTerms.bodyHtml || '');
-    var plainTerms = termsStr.replace(/<li[^>]*>/gi, '• ').replace(/<[^>]+>/g, ' ').replace(/\s{2,}/g, ' ').trim();
-    if (plainTerms) { sectionHeader('Terms & Conditions'); paragraph(plainTerms, 8); gap(4); }
+  // ── 6. Terms & Conditions (Settings -> Terms -> Request for Quotes) ───────
+  var terms = _parseHtmlToBlocks(getTermsBody('rfq_terms'));
+  if (terms.length) {
+    section('Terms & Conditions');
+    _renderBlocksToPdf(ctx, terms);
+    gap(4);
   }
 
   // ── 7. Authorization (signature) — omitted when signatures are hidden ──────
   if (!_docSigsHidden()) {
-  sectionHeader('Authorization');
-  gap(2);
-  var sigData  = d.sig_data  || '';
-  var sigName  = d.sig_name  || '';
-  var sigTitle = d.sig_title || '';
-
-  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(100);
-  pdf.text('ISSUED BY', marginL, ctx.y); ctx.y += 5;
-
-  if (sigData && sigData.indexOf('data:image/png;base64,') === 0) {
-    ctx.needSpace(20);
-    try { window.pdfAddSig(pdf, sigData, marginL, ctx.y, 55, 15); ctx.y += 17; } catch(e) { ctx.y += 14; }
-  } else if (sigData && sigData.indexOf('typed:') === 0) {
-    ctx.needSpace(12);
-    pdf.setFont('helvetica', 'italic'); pdf.setFontSize(14); pdf.setTextColor(20);
-    pdf.text(sigData.replace('typed:', ''), marginL, ctx.y + 7); ctx.y += 12;
-  } else {
-    ctx.needSpace(16);
-    pdf.setDrawColor(80); pdf.setLineWidth(0.5);
-    pdf.line(marginL, ctx.y + 12, marginL + contentW * 0.45, ctx.y + 12); ctx.y += 14;
+    section(str('h_authorization'), 42);
+    var sig = d.sig_data || '', colR = marginL + contentW * 0.56, top = ctx.y + 2;
+    var put = function(text, x, y, size, style, shade) {
+      pdf.setFont('helvetica', style || 'normal'); pdf.setFontSize(size); pdf.setTextColor(shade);
+      pdf.text(String(text), x, y);
+    };
+    put('Issued by',    marginL, top + 2, 8, 'bold', 110);
+    put('On behalf of', colR,    top + 2, 8, 'bold', 110);
+    put(natDisp, colR, top + 10, 11, 'bold', 20);
+    put('Housing Department', colR, top + 15, 9, 'normal', 80);
+    if (sig.indexOf('data:image/png;base64,') === 0) {
+      try { window.pdfAddSig(pdf, sig, marginL, top + 4, 55, 13); } catch (e) {}
+    } else if (sig.indexOf('typed:') === 0) {
+      put(sig.slice(6), marginL, top + 14, 14, 'italic', 20);
+    } else if (sig.indexOf('wet:') === 0) {
+      var ref = sig.slice(4);
+      put(ref === 'pending' ? 'Wet signature on file' : 'E-sign ref: ' + ref, marginL, top + 14, 9, 'normal', 80);
+    }
+    pdf.setDrawColor(160); pdf.setLineWidth(0.3);
+    pdf.line(marginL, top + 18, marginL + contentW * 0.45, top + 18);
+    put('Name:  '  + (d.sig_name  || '____________________________'), marginL, top + 23, 9, 'normal', 60);
+    put('Title:  ' + (d.sig_title || '____________________________'), marginL, top + 28, 9, 'normal', 60);
+    put('Date:  '  + issueDate, marginL, top + 33, 9, 'normal', 60);
+    ctx.y = top + 36;
+    pdf.setTextColor(0);
   }
 
-  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(60);
-  pdf.text('Date: ' + issueDate, marginL, ctx.y); ctx.y += 5;
-  pdf.text('Print name: ' + (sigName  || '___________________________'), marginL, ctx.y); ctx.y += 5;
-  pdf.text('Title: '      + (sigTitle || '___________________________'), marginL, ctx.y); ctx.y += 6;
-
-  gap(3);
-  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(100);
-  pdf.text('ON BEHALF OF', marginL, ctx.y); ctx.y += 5;
-  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); pdf.setTextColor(20);
-  pdf.text(natDisp, marginL, ctx.y); ctx.y += 5;
-  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(80);
-  pdf.text('Housing Department', marginL, ctx.y);
-  }
-
-  return ctx.finish();
+  return mode === 'print' ? ctx.openDoc((rfq.id || 'RFQ') + '.pdf') : ctx.finish();
 }
 
 // ── Work Order PDF generator ──────────────────────────────────────────────
@@ -5948,9 +5932,8 @@ var _CONTRACT_DEFAULT_CLAUSES = [
 // Every fixed string in the RFQ bid document (headings, bid-form labels/columns,
 // cost-breakdown labels, mandatory-inclusions list, submission text). Defaults
 // equal the current hard-coded text, so the document is unchanged until an ED
-// edits it in Settings -> Contracts -> RFQ Bid Document. Both generators
-// (buildRfqDocumentHtml in shared-data.js + _generateRfqPdfBase64 here) read
-// these via _rfqDocStr()/_rfqDocList(). Saved overrides live in
+// edits it in Settings -> Contracts -> RFQ Bid Document. The generator
+// (_generateRfqPdfBase64 above) reads these via _rfqDocStr()/_rfqDocList(). Saved overrides live in
 // _appSettings.rfq_document (housing_settings key 'rfq_document').
 var RFQ_DOC_DEFAULTS = {
   h_project:            'Project Details',

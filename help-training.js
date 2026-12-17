@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-17', change: 'RFQ: <strong>Preview RFQ PDF</strong> now opens the same document contractors receive, on the current letterhead. The RFQ <strong>Terms &amp; Conditions</strong> from Settings now print on it.' },
     { date: '2026-12-17', change: 'New <strong>Passwords &amp; My Mobile Number</strong> procedure: reset a forgotten password with a <strong>texted code</strong>, and add your own mobile from the avatar menu. Resetting a password now also asks for your two-factor code if you use one.' },
     { date: '2026-12-17', change: 'Landing page: tap the <strong>total count</strong> on the worklist card to open the full worklist. It replaces the Open worklist button.' },
     { date: '2026-12-16', change: 'Funding: every application now has a <strong>Tracking</strong> tab to record when it was submitted, the funder&rsquo;s decision, and report dates. An award can be <strong>added to a Capital Project as a grant</strong>. The Section 95 Costs tab has a <strong>?</strong> beside each line that explains it.' },
