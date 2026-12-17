@@ -42,7 +42,11 @@
   var NOT_HOMES = ['admin_building', 'band_building', 'commercial_building'];
 
   var QUESTIONS = [
-    { k: 'sections', q: 'Are any of the properties currently under Section 26, 27, 61 or 95?' },
+    { k: 'sections', q: 'Are any of the properties currently under Section 26, 27, 61 or 95?',
+      tip: ['These are parts of the National Housing Act that CMHC has used to fund housing. Answer Yes if any home on this application is still under one of these agreements.',
+        '<strong>Section 26:</strong> older low-rent housing loans (limited dividend)<br><strong>Section 27:</strong> older non-profit housing, before 1979<br><strong>Section 61:</strong> older co-operative housing, before 1979<br><strong>Section 95:</strong> non-profit housing, including CMHC’s current on-reserve program',
+        '<strong>Why it matters:</strong> for these homes, RRAP only covers changes for seniors and people with disabilities.',
+        '<strong>Not sure?</strong> Check the home’s CMHC agreement or ask your CMHC contact. The app can only spot homes whose funder is set to CMHC Section 95.'] },
     { k: 'timeline', q: 'Can the work start within 3 months of approval and finish within 12 months?', explain: true },
     { k: 'trades', q: 'Are trades or laborers available for the planned dates?', explain: true },
     { k: 'access', q: 'Do you have access to the homes for repairs, inspections and monitoring?', explain: true },
@@ -388,6 +392,12 @@
         : '<div class="fund-actions">' + btn('pick-open', 'Add homes', '', 'btn-primary') + (aiOn() ? btn('ai', F.busy ? 'Matching…' : 'Match repairs with AI', F.busy ? ' disabled' : '') : '') + '</div>'
           + (aiOn() ? '<p class="fund-note">AI reads only the repair category and wording, with known names and addresses taken out.</p>' : '')) : '');
   }
+  function tipHtml(q) {
+    var id = 'rr_tip_' + q.k;
+    return '<span class="tip-host"><button type="button" class="tip-btn" aria-label="What does this mean?" aria-controls="' + id + '" onclick="toggleTip(\'' + id + '\')">?</button></span>'
+      + '<div class="tip-panel" id="' + id + '">' + q.tip.map(function (p) { return '<p class="tip-panel-body">' + p + '</p>'; }).join('')
+      + '<button type="button" class="btn btn-ghost btn-sm" onclick="closeTip(\'' + id + '\')">Close</button></div>';
+  }
   function answersHtml(F) {
     var yn = ['Yes', 'No'];
     return '<div class="tic-section"><div class="tic-section-h">Allocation and site visit</div><div class="tic-grid-2">'
@@ -396,8 +406,8 @@
       + select(F, 'Will the Nation pay costs above the allocation?', 'overAllocation', yn) + select(F, 'Will the Nation pay costs above a home’s maximum?', 'overMax', yn) + '</div></div>'
       + '<div class="tic-section"><div class="tic-section-h">CMHC’s portal questions</div>' + QUESTIONS.map(function (q) {
         var a = answer(F, q.k), opts = q.k === 'occupants' ? ['Yes', 'No', 'N/A'] : yn;
-        return '<div class="fund-q"><label class="tic-field"><span class="tic-field-lbl fund-q-t">' + esc(q.q) + '<span class="fund-badge' + (!a.a ? ' is-need">Needs you' : a.src ? ' is-app">From your records' : '">') + '</span></span>'
-          + '<select class="tic-input" data-rr-q="' + q.k + '"' + dis(F) + '><option value="">Select</option>' + opts.map(function (x) { return '<option' + (x === a.a ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>'
+        return '<div class="fund-q"><div class="tic-field"><div class="tic-field-lbl fund-q-t"><label for="rr_q_' + q.k + '">' + esc(q.q) + '</label>' + (q.tip ? tipHtml(q) : '') + '<span class="fund-badge' + (!a.a ? ' is-need">Needs you' : a.src ? ' is-app">From your records' : '">') + '</span></div>'
+          + '<select class="tic-input" id="rr_q_' + q.k + '" data-rr-q="' + q.k + '"' + dis(F) + '><option value="">Select</option>' + opts.map(function (x) { return '<option' + (x === a.a ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div>'
           + (q.explain && a.a === 'No' ? '<textarea class="tic-textarea" data-rr-qn="' + q.k + '" maxlength="2000" aria-label="Explain why" placeholder="Explain why"' + dis(F) + '>' + esc(a.n) + '</textarea>' : '') + '</div>';
       }).join('') + '<p class="fund-note">The portal also asks for the last 4 digits of the bank account. Type those straight into CMHC’s portal, never here.</p></div>';
   }

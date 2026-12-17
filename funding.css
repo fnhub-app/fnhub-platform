@@ -60,3 +60,8 @@
 .fund-check { margin-bottom: 12px; font-size: 13px; color: var(--text); }
 #fundModal [data-form-panel="review"] .fund-facts { margin-bottom: 20px; }
 #fundModal [data-form-panel] .fund-actions + .fund-note { margin-top: 14px; }
+/* Question help: the panel lines up with the question, so it fits on a phone. */
+.fund-q-t { position: relative; }
+.fund-q-t .tip-host { position: static; margin-left: 8px; }
+.fund-q-t .tip-panel { left: 0; right: 0; top: 100%; width: auto; margin-top: 4px; }
+.fund-q-t .tip-panel-body { font-size: 13px; margin: 0 0 10px; }
