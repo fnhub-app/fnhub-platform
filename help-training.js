@@ -38,6 +38,7 @@
   // (keep newest first) whenever the procedures change; a DOCS entry may
   // override it with its own `history` array once its change log diverges.
   var SOP_HISTORY = [
+    { date: '2026-12-16', change: 'Funding: the app now also <strong>fills in CMHC&rsquo;s Section 95 form</strong> from a Capital Project, its lots and your units, and estimates the lifetime subsidy. Add CMHC&rsquo;s blank form once each year.' },
     { date: '2026-12-16', change: 'Funding: the app now <strong>fills in the CMHC RRAP On-Reserve application</strong> from your units, inspections and Maintenance Requests. Staff check it, the ED approves it, then the CMHC checklist and portal answers can be downloaded.' },
     { date: '2026-12-16', change: 'New <strong>Funding</strong> module (off until your administrator turns it on): find housing programs, start funding applications, and save the Nation details funders ask for.' },
     { date: '2026-12-16', change: 'Housing applications: the income <strong>amount and period</strong> (per month or per year) are now kept when an application is saved and reopened. An income amount needs a period before you can move to the next step.' },
@@ -841,7 +842,7 @@
 
   var MOD_FUNDING = `
     <p>Funding helps you find housing programs, keep track of each application, and save the Nation details funders ask for. Reference numbers are FA-YYYY-NN. The module is off until your administrator turns it on.</p>
-    <p><strong>The app never sends anything to a funder.</strong> Staff submit every application. Programs marked <strong>App fills it in</strong> (RRAP On-Reserve for now) are prepared from your records. For the rest, use the card to track what you've gathered.</p>
+    <p><strong>The app never sends anything to a funder.</strong> Staff submit every application. Programs marked <strong>App fills it in</strong> (RRAP On-Reserve and Section 95) are prepared from your records. For the rest, use the card to track what you've gathered.</p>
     <h2>Who can use it</h2>
     <ul>
     <li><strong>Start and edit applications, edit the Nation profile:</strong> Start / edit funding applications authority (HM/ED default).</li>
@@ -875,6 +876,18 @@
     <li>Download the <strong>CMHC checklist</strong> and <strong>Portal answers</strong>. Check both, then submit in CMHC's portal with your signed Preliminary Agreement.</li>
     </ol>
     <p>AI only suggests which of CMHC's choices fits a repair. It is sent the repair category and wording, with known names, addresses, phone numbers and emails taken out. Avoid typing personal details into repair descriptions.</p>
+    <h2>Let the app fill in a Section 95 application</h2>
+    <ol>
+    <li>Start the Section 95 program and open the <strong>Project</strong> tab. Add the blank <strong>Section 95 Budget Take-Up Form</strong> (Excel) that CMHC emailed with your allocation. You do this once a year, and later applications use the same form. Don't add a form someone has already filled in.</li>
+    <li>Choose the <strong>Capital Project</strong>. Its name, dates, lots, homes, awarded bids and ISC funding fill in any blanks. You can also fill everything in by hand.</li>
+    <li>Complete the applicant, contact, project and declaration details. Pick the applicant name exactly as CMHC lists it.</li>
+    <li>On <strong>Homes</strong>, fill in the first home, then click <strong>Copy building details to the other homes</strong>. Check the bedrooms and bathrooms of each home, then tick <strong>I've checked this home</strong>.</li>
+    <li>On <strong>Costs</strong>, enter the allocation from CMHC's letter, construction costs for the whole project, the Nation's share, the loan, and yearly operating costs for one home. Rents left blank use CMHC's minimum. The totals at the top show the estimated subsidy and whether it fits the allocation.</li>
+    <li>On <strong>Documents</strong>, answer Yes only when the document is ready.</li>
+    <li>On <strong>Review</strong>, fix anything listed. <strong>Download a draft copy</strong> lets you look at the form in Excel first. Then click <strong>Send for approval</strong> and let the approver know.</li>
+    <li>After approval, download the form, open it in Excel and save it once so CMHC's own totals are worked out. Add anything CMHC shows in red, have it signed, then submit it with your documents in CMHC's portal.</li>
+    </ol>
+    <p>The subsidy in the app is an estimate. CMHC's spreadsheet gives the final figure. Never enter bank account numbers.</p>
     <h2>Nation profile</h2>
     <p>Save the legal name, business number, population, contacts and signing officers once. Answers marked <strong>From Settings</strong> come from Nation settings (name, address, province, website, phone and email) and Config (band number). They follow those settings until you type something different here. Don't enter bank account details: those go straight into the funder's own form.</p>
   `;

@@ -394,12 +394,12 @@
       var hint = needHint(n);
       return '<label class="fund-need"><input type="checkbox" data-need="' + i + '"' + ((d.checklist || {})[n.item] ? ' checked' : '') + dis + '/><span>' + esc(n.item) + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</span></label>';
     }).join('');
-    return '<div class="fund-warn">' + (form ? 'Add homes and the app fills in the application from your records. Staff check it, then submit it in the funder’s portal.'
+    return '<div class="fund-warn">' + (form ? form.intro
         : 'Use this card to track what you’ve gathered. It doesn’t fill in the funder’s form or send anything to them.') + '</div>'
       + section('Application', '<div class="tic-grid-2">'
         + field('Title', '<input class="tic-input" id="fa_title" maxlength="200" value="' + esc(a.title) + '"' + dis + '/>', true)
         + field('Deadline', '<input class="tic-input" id="fa_deadline" type="date" value="' + esc(a.deadline || '') + '"' + dis + '/>')
-        + field(form ? 'Amount requested (from the homes)' : 'Amount requested', '<input class="tic-input" id="fa_amount" inputmode="decimal" placeholder="$0" data-fund-money value="' + esc(a.amount_requested == null ? '' : Number(a.amount_requested).toLocaleString('en-CA')) + '"' + (form ? ' disabled' : dis) + '/>')
+        + field(form ? form.amountLabel : 'Amount requested', '<input class="tic-input" id="fa_amount" inputmode="decimal" placeholder="$0" data-fund-money value="' + esc(a.amount_requested == null ? '' : Number(a.amount_requested).toLocaleString('en-CA')) + '"' + (form ? ' disabled' : dis) + '/>')
         + field('Person responsible', '<input class="tic-input" id="fa_contact" maxlength="200" value="' + esc(d.contact || '') + '"' + dis + '/>')
         + field('Status', '<input class="tic-input" value="' + esc(STATUS[a.status] || a.status) + '" disabled/>')
         + field('Notes', '<textarea class="tic-textarea" id="fa_notes" maxlength="5000"' + dis + '>' + esc(d.notes || '') + '</textarea>', true)
@@ -433,6 +433,7 @@
   function formContext(a, edit) {
     return {
       app: a, edit: edit, canManage: canManage(), canApprove: canApprove(), rest: rest, headers: headers, me: me, today: today, toast: toast, profileValue: profileValue,
+      region: REGIONS[regionCode(profileValue('province'))] || '',
       others: function () { return S.apps.filter(function (x) { return x.id !== a.id && ['declined', 'withdrawn'].indexOf(x.status) === -1; }); },
       rerender: renderForm,
       focus: function (sel) { var t = el('fundModal').querySelector(sel); if (t) t.focus(); },

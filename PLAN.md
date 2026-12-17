@@ -986,7 +986,9 @@ submits. Code fills facts; AI never supplies counts, dollars, addresses or incom
   fields on units and requests, opening a filled workbook in Excel to confirm it.
 - **FN3 Tracking** ⬜ submitted / awarded / declined; award becomes a Capital
   Project grant (`data.grants[]`).
-- **FN4 More programs** ⬜
+- **FN4 More programs** ⏳ Section 95 ✅ `funding-s95.js`: fills CMHC's Budget Take-Up
+  Form from a Capital Project; subsidy preview matched the 2025-26 workbook in Excel.
+  No migration. 🔖 Waiting on CMHC's 2026-27 form to check its layout.
 
 ## Phase DEMO — Demo nation for marketing  ⬜ (planned)
 

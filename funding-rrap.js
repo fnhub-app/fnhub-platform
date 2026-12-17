@@ -435,23 +435,34 @@
     var g = p[1], at = g.pn ? 'data-do="request" data-unit="' + esc(g.unit) + '" data-pn="' + esc(g.pn) + '"' : 'data-do="go" data-tab="' + g.tab + '" data-sel="' + esc(g.sel) + '"';
     return '<button type="button" class="fund-link" data-fund="rr" ' + at + '>' + esc(p[0]) + '</button>';
   }
-  function reviewHtml(F) {
-    var rv = review(F), a = F.ctx.app, st = a.status, d = F.data;
+  // What to fix, and the note from the approver. Shared by every program's Review tab.
+  function issuesHtml(F, rv) {
+    var a = F.ctx.app, html = '';
     function group(list) {
       var by = {}; list.forEach(function (x) { (by[x[0]] = by[x[0]] || []).push(x[1]); });
       return Object.keys(by).map(function (k) { return '<div class="fund-check"><strong>' + esc(k) + '</strong><ul class="fund-list">' + by[k].map(function (parts) { return '<li>' + parts.map(partHtml).join('') + '</li>'; }).join('') + '</ul></div>'; }).join('');
     }
-    var total = d.homes.reduce(function (t, h) { return t + homeTotal(h); }, 0), files = Math.ceil(d.homes.length / HOMES_PER_FILE);
-    var html = '<dl class="fund-facts"><dt>Homes</dt><dd>' + d.homes.length + '</dd><dt>Repair costs</dt><dd>' + money(total) + '</dd><dt>Amount requested</dt><dd>' + money(amount(F)) + '</dd></dl>';
-    if (a.data && a.data.review && a.data.review.note && st !== 'approved') html += '<div class="fund-warn"><strong>Returned by ' + esc(a.data.review.by) + ':</strong> ' + esc(a.data.review.note) + '</div>';
+    if (a.data && a.data.review && a.data.review.note && a.status !== 'approved') html += '<div class="fund-warn"><strong>Returned by ' + esc(a.data.review.by) + ':</strong> ' + esc(a.data.review.note) + '</div>';
     if (rv.stop.length) html += '<div class="tic-section"><div class="tic-section-h">Fix before approval</div>' + group(rv.stop) + '</div>';
     if (rv.warn.length) html += '<div class="tic-section"><div class="tic-section-h">Worth checking</div>' + group(rv.warn) + '</div>';
+    return html;
+  }
+  // Send, approve, return or reopen. Downloads are added by the program itself.
+  function approvalHtml(F, rv, readThrough) {
+    var a = F.ctx.app, st = a.status, html = '';
     if (st === 'draft') html += '<div class="tic-section"><div class="tic-section-h">Approval</div><p class="fund-note">' + (rv.stop.length ? 'Fix the items above, then send the application for approval.' : 'Everything CMHC needs from the app is here. Send it for approval to unlock the downloads.') + '</p>'
       + (F.ctx.edit ? btn('send', 'Send for approval', rv.stop.length ? ' disabled' : '', 'btn-primary') : '') + '</div>';
-    if (st === 'in_review') html += '<div class="tic-section"><div class="tic-section-h">Approval</div><p class="fund-note">Sent by ' + esc((a.data.sent && a.data.sent.by) || a.updated_by || '') + '. Read through Homes and Answers before you decide.</p>'
+    if (st === 'in_review') html += '<div class="tic-section"><div class="tic-section-h">Approval</div><p class="fund-note">Sent by ' + esc((a.data.sent && a.data.sent.by) || a.updated_by || '') + '. Read through ' + readThrough + ' before you decide.</p>'
       + (F.ctx.canApprove ? '<textarea class="tic-textarea" id="rr_note" maxlength="1000" aria-label="Note to staff" placeholder="Note to staff, needed if you return it"></textarea><div class="fund-actions">' + btn('approve', 'Approve', rv.stop.length ? ' disabled' : '', 'btn-primary') + btn('return', 'Return to staff') + '</div>'
         : (F.ctx.canManage ? btn('reopen', 'Take back to edit') : '')) + '</div>';
-    if (st === 'approved') {
+    return html;
+  }
+  function reviewHtml(F) {
+    var rv = review(F), a = F.ctx.app, d = F.data;
+    var total = d.homes.reduce(function (t, h) { return t + homeTotal(h); }, 0), files = Math.ceil(d.homes.length / HOMES_PER_FILE);
+    var html = '<dl class="fund-facts"><dt>Homes</dt><dd>' + d.homes.length + '</dd><dt>Repair costs</dt><dd>' + money(total) + '</dd><dt>Amount requested</dt><dd>' + money(amount(F)) + '</dd></dl>'
+      + issuesHtml(F, rv) + approvalHtml(F, rv, 'Homes and Answers');
+    if (a.status === 'approved') {
       html += '<div class="tic-section"><div class="tic-section-h">Download and submit</div><p class="fund-note">Approved by ' + esc((a.data.approval && a.data.approval.by) || '') + '. Open each file and check it, then attach the checklist and your signed Preliminary Agreement in CMHC’s portal and submit.</p><div class="fund-actions">';
       for (var f = 0; f < files; f++) html += btn('xlsx', files > 1 ? 'CMHC checklist, ' + homeRange(f, d.homes.length) : 'CMHC checklist (Excel)', ' data-f="' + f + '"' + (rv.stop.length ? ' disabled' : ''), 'btn-primary');
       html += btn('pdf', 'Portal answers (PDF)', rv.stop.length ? ' disabled' : '') + '</div>'
@@ -460,13 +471,16 @@
     return html;
   }
   function render(F, tab) { return tab === 'homes' ? homesHtml(F) : tab === 'answers' ? answersHtml(F) : reviewHtml(F); }
-  // Refresh labels without rebuilding the inputs, so nobody loses their place.
-  function refresh(F) {
-    var m = document.getElementById('fundModal'), rv = review(F);
-    m.querySelectorAll('[data-rr-badge]').forEach(function (b) {
+  function refreshBadges(F) {
+    document.querySelectorAll('#fundModal [data-rr-badge]').forEach(function (b) {
       var x = badge(F, b.getAttribute('data-rr-badge'), b.hasAttribute('data-opt'));
       b.textContent = x[0]; b.className = 'fund-badge' + (x[1] ? ' is-' + x[1] : '');
     });
+  }
+  // Refresh labels without rebuilding the inputs, so nobody loses their place.
+  function refresh(F) {
+    var m = document.getElementById('fundModal'), rv = review(F);
+    refreshBadges(F);
     m.querySelectorAll('[data-rr-status]').forEach(function (s) { s.textContent = homeStatus(F, +s.getAttribute('data-rr-status'), rv); });
     m.querySelectorAll('input[data-rr$=".checked"]').forEach(function (c) { c.checked = !!at(F, c.getAttribute('data-rr')).o.checked; });
     m.querySelectorAll('[data-rr-inv]').forEach(function (n) {
@@ -612,16 +626,31 @@
   }
 
   // ---- buttons --------------------------------------------------------------
+  // From Review to the field that needs fixing.
+  function goToField(F, b) {
+    var sel = b.getAttribute('data-sel'), hm = /homes\.(\d+)\.|data-h(?:ome)?="(\d+)"/.exec(sel), home = hm && F.data.homes[+(hm[1] || hm[2])];
+    if (home) F.openHomes[home.unitId] = true;
+    F.ctx.goTo(b.getAttribute('data-tab'), sel);
+  }
+  // The approval buttons, the same for every program. Returns true when handled.
+  function workflow(F, what, review) {
+    if (what === 'send') F.ctx.status('in_review', { sent: { by: F.ctx.me(), at: new Date().toISOString() }, review: null }, 'funding_application_sent', 'Sent for approval.');
+    else if (what === 'approve') { if (!review(F).stop.length) F.ctx.status('approved', { approval: { by: F.ctx.me(), at: new Date().toISOString() }, review: null }, 'funding_application_approved', 'Approved. The downloads are ready.'); }
+    else if (what === 'return') {
+      var note = document.getElementById('rr_note').value.trim();
+      if (!note) { F.ctx.toast('Add a note so staff know what to change.', 'error'); document.getElementById('rr_note').focus(); return true; }
+      F.ctx.status('draft', { review: { by: F.ctx.me(), at: new Date().toISOString(), note: note } }, 'funding_application_returned', 'Returned to staff.');
+    }
+    else if (what === 'reopen') F.ctx.status('draft', { approval: null }, 'funding_application_reopened', 'Open for editing.');
+    else return false;
+    return true;
+  }
+
   async function act(F, b) {
     var what = b.getAttribute('data-do'), i = +b.getAttribute('data-h'), n = +b.getAttribute('data-r'), homes = F.data.homes, h = homes[i];
     var EDITS = ['pick-add', 'home-up', 'home-down', 'home-del', 'home-refill', 'repair-add', 'repair-del', 'ai', 'to-inventory'];
     if (EDITS.indexOf(what) !== -1 && !F.ctx.edit) return;
-    if (what === 'go') {   // from Review to the field that needs fixing
-      var sel = b.getAttribute('data-sel'), hm = /homes\.(\d+)\.|data-h(?:ome)?="(\d+)"/.exec(sel), home = hm && homes[+(hm[1] || hm[2])];
-      if (home) F.openHomes[home.unitId] = true;
-      F.ctx.goTo(b.getAttribute('data-tab'), sel);
-      return;
-    }
+    if (what === 'go') return goToField(F, b);
     if (what === 'request') return F.ctx.leave('renos.html?sow=' + encodeURIComponent(b.getAttribute('data-unit')) + '&pn=' + encodeURIComponent(b.getAttribute('data-pn')));
     if (what === 'pick-open' || what === 'pick-close') { F.picking = what === 'pick-open'; F.ctx.rerender(); return; }
     if (what === 'pick-add') {
@@ -641,14 +670,7 @@
     }
     else if (what === 'repair-add') { h.repairs.push({ from: '', cat: '', desc: '', loc: '', work: '', details: '', mould: '', qty: '', cost: '', src: {} }); h.checked = false; }
     else if (what === 'repair-del') { h.repairs.splice(n, 1); h.checked = false; }
-    else if (what === 'send') return F.ctx.status('in_review', { sent: { by: F.ctx.me(), at: new Date().toISOString() }, review: null }, 'funding_application_sent', 'Sent for approval.');
-    else if (what === 'approve') { if (review(F).stop.length) return; return F.ctx.status('approved', { approval: { by: F.ctx.me(), at: new Date().toISOString() }, review: null }, 'funding_application_approved', 'Approved. The downloads are ready.'); }
-    else if (what === 'return') {
-      var note = document.getElementById('rr_note').value.trim();
-      if (!note) { F.ctx.toast('Add a note so staff know what to change.', 'error'); document.getElementById('rr_note').focus(); return; }
-      return F.ctx.status('draft', { review: { by: F.ctx.me(), at: new Date().toISOString(), note: note } }, 'funding_application_returned', 'Returned to staff.');
-    }
-    else if (what === 'reopen') return F.ctx.status('draft', { approval: null }, 'funding_application_reopened', 'Open for editing.');
+    else if (workflow(F, what, review)) return;
     else if (what === 'xlsx' || what === 'pdf') return download(F, what, +b.getAttribute('data-f') || 0, b);
     else return;
     F.ctx.dirty(); F.ctx.rerender();
@@ -725,13 +747,17 @@
     for (var p = 1; p <= pages; p++) { doc.setPage(p); doc.setFontSize(8); doc.text('Page ' + p + ' of ' + pages, 14, 272); }
     return doc.output('blob');
   }
-  async function download(F, what, part, b) {
+  function download(F, what, part, b) {
     if (F.ctx.app.status !== 'approved' || review(F).stop.length) return;
+    return saveFile(F, b, what === 'pdf' ? '_Portal_Answers.pdf' : '_RRAP_Checklist' + (F.data.homes.length > HOMES_PER_FILE ? '_' + (part + 1) : '') + '.xlsx',
+      function () { return what === 'pdf' ? portalPdf(F) : workbook(F, part); });
+  }
+  async function saveFile(F, b, name, make) {
     var label = b.textContent; b.disabled = true; b.textContent = 'Preparing…';
     try {
-      var blob = what === 'pdf' ? await portalPdf(F) : await workbook(F, part), link = document.createElement('a');
+      var blob = await make(), link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = F.ctx.app.application_number + (what === 'pdf' ? '_Portal_Answers.pdf' : '_RRAP_Checklist' + (F.data.homes.length > HOMES_PER_FILE ? '_' + (part + 1) : '') + '.xlsx');
+      link.download = F.ctx.app.application_number + name;
       document.body.appendChild(link); link.click(); link.remove();
       setTimeout(function () { URL.revokeObjectURL(link.href); }, 10000);
       F.ctx.audit('funding_application_exported', link.download);
@@ -739,6 +765,10 @@
     b.disabled = false; b.textContent = label;
   }
 
+  // Shared with the other program forms (funding-s95.js), which load after this file.
+  window.FUNDING_KIT = { esc: esc, num: num, money: money, moneyInput: moneyInput, plural: plural, pick: pick, at: at, input: input, select: select, btn: btn, dis: dis,
+    refreshBadges: refreshBadges, issuesHtml: issuesHtml, approvalHtml: approvalHtml, workflow: workflow, goToField: goToField, saveFile: saveFile, put: put, serial: serial };
   window.FUNDING_FORMS = window.FUNDING_FORMS || {};
-  window.FUNDING_FORMS['cmhc-rrap'] = { key: 'rrap', tabs: [['homes', 'Homes'], ['answers', 'Answers'], ['review', 'Review']], open: open, load: load, render: render, refresh: refresh, edited: edited, act: act, amount: amount };
+  window.FUNDING_FORMS['cmhc-rrap'] = { key: 'rrap', intro: 'Add homes and the app fills in the application from your records. Staff check it, then submit it in the funder’s portal.', amountLabel: 'Amount requested (from the homes)',
+    tabs: [['homes', 'Homes'], ['answers', 'Answers'], ['review', 'Review']], open: open, load: load, render: render, refresh: refresh, edited: edited, act: act, amount: amount };
 }());
